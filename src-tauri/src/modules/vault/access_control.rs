@@ -268,10 +268,11 @@ impl VaultSession {
         };
 
         // 1. Fecha imediatamente a barreira de admissão: nenhuma nova operação pode entrar
+        let lock_epoch = state.epoch;
         state.admission_closed = true;
 
         // 2. Aguarda a conclusão e liberação do guard das operações já em trânsito (drain)
-        while state.active_operations > 0 {
+        while state.active_operations > 0 && state.epoch == lock_epoch {
             state = match self.drain_cvar.wait(state) {
                 Ok(s) => s,
                 Err(poisoned) => {
@@ -283,7 +284,12 @@ impl VaultSession {
             };
         }
 
-        // 3. Com todas as operações concluídas e nenhum novo ingresso permitido:
+        // 3. Caso outra thread concorrente já tenha concluído o ciclo de bloqueio para `lock_epoch`, não repete
+        if state.epoch != lock_epoch {
+            return;
+        }
+
+        // 4. Com todas as operações concluídas e nenhum novo ingresso permitido:
         state.unlocked = false;
         state.dek = None; // ZeroizeOnDrop atua instantaneamente
 
@@ -363,12 +369,15 @@ impl VaultSession {
             }
         };
 
-        if state.epoch_exhausted || !state.unlocked || state.admission_closed {
+        if state.epoch_exhausted
+            || !state.unlocked
+            || (state.admission_closed && state.active_operations == 0)
+        {
             return Err(AccessControlError::Locked);
         }
 
         match state.dek.as_ref() {
-            Some(dek) => f(dek.as_slice().try_into().unwrap()),
+            Some(dek) => f(dek),
             None => Err(AccessControlError::Locked),
         }
     }
@@ -408,7 +417,10 @@ impl VaultSession {
     pub fn try_unlock(&self, expected_epoch: u64) -> bool {
         match self.state.lock() {
             Ok(mut state) => {
-                if state.epoch_exhausted || state.epoch != expected_epoch || state.admission_closed
+                if state.epoch_exhausted
+                    || state.epoch != expected_epoch
+                    || state.unlocked
+                    || state.active_operations > 0
                 {
                     return false;
                 }
@@ -416,6 +428,7 @@ impl VaultSession {
                     return false;
                 }
                 state.unlocked = true;
+                state.admission_closed = false;
                 true
             }
             Err(poisoned) => {
@@ -436,9 +449,9 @@ impl VaultSession {
         if let Ok(mut state) = self.state.lock() {
             state.unlocked = true;
             state.admission_closed = false;
-            let mut buf = [0u8; 32];
+            let mut buf = Zeroizing::new([0u8; 32]);
             buf.copy_from_slice(dek);
-            state.dek = Some(Zeroizing::new(buf));
+            state.dek = Some(buf);
         }
     }
 
@@ -494,6 +507,9 @@ impl VaultHeaderV2 {
         password: &str,
         app_id: &str,
     ) -> Result<(Self, Zeroizing<[u8; 32]>), AccessControlError> {
+        VaultCrypto::validate_password_size(password)?;
+        VaultCrypto::validate_app_id(app_id)?;
+
         let mut salt = [0u8; 16];
         OsRng
             .try_fill_bytes(&mut salt)
@@ -521,6 +537,10 @@ impl VaultHeaderV2 {
         if self.version != Self::CURRENT_VERSION {
             return Err(AccessControlError::InvalidPassword);
         }
+        VaultCrypto::validate_password_size(password)
+            .map_err(|_| AccessControlError::InvalidPassword)?;
+        VaultCrypto::validate_app_id(app_id)
+            .map_err(|_| AccessControlError::InvalidPassword)?;
 
         let (salt, _, _) = KdfProfile::validate_and_decode(&self.wrapped_dek)
             .map_err(|_| AccessControlError::InvalidPassword)?;
@@ -541,6 +561,10 @@ impl VaultHeaderV2 {
         new_password: &str,
         app_id: &str,
     ) -> Result<Self, AccessControlError> {
+        // Fail-fast O(1) na nova senha e no app_id antes de executar Argon2id na senha atual
+        VaultCrypto::validate_password_size(new_password)?;
+        VaultCrypto::validate_app_id(app_id)?;
+
         let dek = self.unlock(current_password, app_id)?;
 
         let mut new_salt = [0u8; 16];
@@ -954,5 +978,109 @@ mod tests {
         assert_eq!(session.state.lock().unwrap().active_operations, 0);
         assert!(!session.is_unlocked());
         assert!(!session.has_dek());
+    }
+
+    #[test]
+    fn test_try_unlock_succeeds_after_lock_and_rejects_when_already_unlocked() {
+        let session = VaultSession::new();
+
+        // 1º ciclo: unlock -> lock
+        let e0 = session.current_epoch();
+        assert!(session.try_unlock(e0));
+        assert!(session.is_unlocked());
+
+        // Rejeita try_unlock duplicado quando já está desbloqueado
+        let e1 = session.current_epoch();
+        assert!(!session.try_unlock(e1));
+
+        session.lock();
+        assert!(!session.is_unlocked());
+
+        // 2º ciclo após lock(): deve permitir re-desbloqueio limpando admission_closed
+        let e2 = session.current_epoch();
+        assert!(
+            session.try_unlock(e2),
+            "try_unlock deve funcionar normalmente após um ciclo de lock()"
+        );
+        assert!(session.is_unlocked());
+    }
+
+    #[test]
+    fn test_admitted_operation_accesses_dek_during_lock_drain_and_concurrent_locks_are_idempotent()
+    {
+        use std::sync::{Arc, Barrier};
+        use std::thread;
+        use std::time::Duration;
+
+        let session = Arc::new(VaultSession::new());
+        let e0 = session.current_epoch();
+        session
+            .unlock_with_dek(e0, Zeroizing::new([0xAAu8; 32]))
+            .unwrap();
+        let unlocked_epoch = session.current_epoch();
+
+        let barrier_guard_acquired = Arc::new(Barrier::new(3));
+        let barrier_release_guard = Arc::new(Barrier::new(1));
+
+        // Thread A: adquire guard ANTES do lock(), mas só chama with_dek() DEPOIS que lock() fechou admission_closed
+        let sess_a = Arc::clone(&session);
+        let b_acq_a = Arc::clone(&barrier_guard_acquired);
+        let _b_rel_a = Arc::clone(&barrier_release_guard);
+        let handle_a = thread::spawn(move || {
+            let guard = sess_a.acquire_operation().expect("Guard admitido");
+            b_acq_a.wait();
+
+            // Aguarda as duas threads de lock() entrarem em drain_cvar.wait() com admission_closed = true
+            thread::sleep(Duration::from_millis(25));
+
+            // Operação já admitida DEVE conseguir ler a DEK durante o drain antes de soltar o guard
+            let byte = sess_a
+                .with_dek(|dek| Ok(dek[0]))
+                .expect("Operação admitida antes do lock deve acessar with_dek durante o drain");
+            assert_eq!(byte, 0xAA);
+
+            drop(guard);
+        });
+
+        // Threads B e C: disparam lock() concorrentemente enquanto Thread A detém o guard
+        let sess_b = Arc::clone(&session);
+        let b_acq_b = Arc::clone(&barrier_guard_acquired);
+        let handle_b = thread::spawn(move || {
+            b_acq_b.wait();
+            sess_b.lock();
+        });
+
+        let sess_c = Arc::clone(&session);
+        let b_acq_c = Arc::clone(&barrier_guard_acquired);
+        let handle_c = thread::spawn(move || {
+            b_acq_c.wait();
+            sess_c.lock();
+        });
+
+        handle_a.join().unwrap();
+        handle_b.join().unwrap();
+        handle_c.join().unwrap();
+
+        assert!(!session.is_unlocked());
+        assert!(!session.has_dek());
+        // As duas chamadas concorrentes de lock() para a mesma época só devem avançar o epoch uma única vez
+        assert_eq!(session.current_epoch(), unlocked_epoch + 1);
+    }
+
+    #[test]
+    fn test_vault_header_v2_rejects_empty_passwords_and_empty_app_id_fast() {
+        assert!(VaultHeaderV2::init("", "br.aspp.devos").is_err());
+        assert!(VaultHeaderV2::init("ValidMasterPassword#2026", "").is_err());
+        assert!(VaultHeaderV2::init("ValidMasterPassword#2026", "   ").is_err());
+
+        let (header, _) =
+            VaultHeaderV2::init("ValidMasterPassword#2026", "br.aspp.devos").unwrap();
+        assert!(header.unlock("", "br.aspp.devos").is_err());
+        assert!(header.unlock("ValidMasterPassword#2026", "").is_err());
+        assert!(
+            header
+                .rotate_password("ValidMasterPassword#2026", "", "br.aspp.devos")
+                .is_err()
+        );
     }
 }
