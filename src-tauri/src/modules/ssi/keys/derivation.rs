@@ -31,8 +31,19 @@ pub const DEVOS_DEFAULT_SSI_PATH: [u32; 4] = [
     HARDENED_OFFSET,
 ];
 
+/// Comprimento mínimo de semente permitido pelo SLIP-0010 / BIP-0032 (128 bits = 16 bytes).
+pub const MIN_SEED_BYTES: usize = 16;
+
+/// Comprimento máximo de semente permitido pelo SLIP-0010 / BIP-0032 (512 bits = 64 bytes).
+pub const MAX_SEED_BYTES: usize = 64;
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum Slip10Error {
+    #[error(
+        "Tamanho de semente inválido para SLIP-0010 (esperado entre 16 e 64 bytes, recebido {0} bytes)"
+    )]
+    InvalidSeedLength(usize),
+
     #[error("SLIP-0010 para Ed25519 suporta apenas derivação hardened (índice recebido: {0})")]
     NonHardenedIndex(u32),
 
@@ -62,20 +73,24 @@ impl std::fmt::Debug for ExtendedEd25519Key {
 impl ExtendedEd25519Key {
     /// Cria a chave estendida raiz (master) a partir de uma semente BIP-39 (16 a 64 bytes).
     pub fn master_from_seed(seed: &[u8]) -> Result<Self, Slip10Error> {
+        if !(MIN_SEED_BYTES..=MAX_SEED_BYTES).contains(&seed.len()) {
+            return Err(Slip10Error::InvalidSeedLength(seed.len()));
+        }
+
         let mut mac =
             HmacSha512::new_from_slice(ED25519_SEED_KEY).map_err(|_| Slip10Error::HmacInitError)?;
         mac.update(seed);
-        let result = mac.finalize().into_bytes();
+        let mut result = mac.finalize().into_bytes();
 
-        let mut private_key = [0u8; 32];
-        let mut chain_code = [0u8; 32];
-        private_key.copy_from_slice(&result[0..32]);
-        chain_code.copy_from_slice(&result[32..64]);
+        let mut key = Self {
+            private_key: [0u8; 32],
+            chain_code: [0u8; 32],
+        };
+        key.private_key.copy_from_slice(&result[0..32]);
+        key.chain_code.copy_from_slice(&result[32..64]);
+        result.as_mut_slice().zeroize();
 
-        Ok(Self {
-            private_key,
-            chain_code,
-        })
+        Ok(key)
     }
 
     /// Deriva um filho hardened conforme o passo do SLIP-0010:
@@ -90,20 +105,28 @@ impl ExtendedEd25519Key {
         data[1..33].copy_from_slice(&self.private_key);
         data[33..37].copy_from_slice(&index.to_be_bytes());
 
-        let mut mac =
-            HmacSha512::new_from_slice(&self.chain_code).map_err(|_| Slip10Error::HmacInitError)?;
+        let mac_init = HmacSha512::new_from_slice(&self.chain_code);
+        let mut mac = match mac_init {
+            Ok(m) => m,
+            Err(_) => {
+                data.zeroize();
+                return Err(Slip10Error::HmacInitError);
+            }
+        };
         mac.update(&data);
-        let result = mac.finalize().into_bytes();
+        data.zeroize();
 
-        let mut private_key = [0u8; 32];
-        let mut chain_code = [0u8; 32];
-        private_key.copy_from_slice(&result[0..32]);
-        chain_code.copy_from_slice(&result[32..64]);
+        let mut result = mac.finalize().into_bytes();
 
-        Ok(Self {
-            private_key,
-            chain_code,
-        })
+        let mut key = Self {
+            private_key: [0u8; 32],
+            chain_code: [0u8; 32],
+        };
+        key.private_key.copy_from_slice(&result[0..32]);
+        key.chain_code.copy_from_slice(&result[32..64]);
+        result.as_mut_slice().zeroize();
+
+        Ok(key)
     }
 
     /// Deriva a chave pública Ed25519 de 32 bytes correspondente à chave privada.
@@ -186,5 +209,23 @@ mod tests {
         let pub1 = key1.public_key().expect("pub1");
         let pub2 = key2.public_key().expect("pub2");
         assert_eq!(pub1, pub2);
+    }
+
+    #[test]
+    fn test_rejects_empty_or_out_of_bounds_seed_length() {
+        assert_eq!(
+            ExtendedEd25519Key::master_from_seed(&[]).unwrap_err(),
+            Slip10Error::InvalidSeedLength(0)
+        );
+        assert_eq!(
+            ExtendedEd25519Key::master_from_seed(&[0x42; 15]).unwrap_err(),
+            Slip10Error::InvalidSeedLength(15)
+        );
+        assert_eq!(
+            ExtendedEd25519Key::master_from_seed(&[0x42; 65]).unwrap_err(),
+            Slip10Error::InvalidSeedLength(65)
+        );
+        assert!(ExtendedEd25519Key::master_from_seed(&[0x42; 16]).is_ok());
+        assert!(ExtendedEd25519Key::master_from_seed(&[0x42; 64]).is_ok());
     }
 }
