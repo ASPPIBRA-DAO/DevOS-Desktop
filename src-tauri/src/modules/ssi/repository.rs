@@ -64,22 +64,23 @@ impl SsiRepository {
 
         let is_primary_int = if record.is_primary { 1 } else { 0 };
 
-        conn.execute(
+        let mut stmt = conn.prepare_cached(
             "INSERT INTO local_dids (
                 did, method, public_key, derivation_scheme, derivation_path, 
                 key_version, is_primary, created_at
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![
-                record.did,
-                record.method,
-                record.public_key.as_slice(),
-                record.derivation_scheme,
-                record.derivation_path,
-                record.key_version,
-                is_primary_int,
-                record.created_at,
-            ],
-        )
+        )?;
+
+        stmt.execute(params![
+            record.did,
+            record.method,
+            record.public_key.as_slice(),
+            record.derivation_scheme,
+            record.derivation_path,
+            record.key_version,
+            is_primary_int,
+            record.created_at,
+        ])
         .map_err(|err| match &err {
             rusqlite::Error::SqliteFailure(_sqlite_err, Some(msg)) => {
                 if msg.contains("idx_local_dids_single_primary")
@@ -89,11 +90,16 @@ impl SsiRepository {
                         .ok()
                         .flatten()
                         .map(|r| r.did)
-                        .unwrap_or_else(|| record.did.clone());
+                        .unwrap_or_else(|| "<unknown_primary_did>".to_string());
                     SsiStorageError::PrimaryDidAlreadyExists(existing_did)
                 } else if msg.contains("UNIQUE constraint failed: local_dids.public_key")
                     || msg.contains("UNIQUE constraint failed: local_dids.did")
                 {
+                    if record.is_primary
+                        && let Ok(Some(primary)) = Self::get_primary_did(conn)
+                    {
+                        return SsiStorageError::PrimaryDidAlreadyExists(primary.did);
+                    }
                     SsiStorageError::DuplicatePublicKey
                 } else {
                     SsiStorageError::Sqlite(err)
@@ -107,7 +113,7 @@ impl SsiRepository {
 
     /// Consulta a identidade primária do titular no banco SQLite.
     pub fn get_primary_did(conn: &Connection) -> Result<Option<LocalDidRecord>, SsiStorageError> {
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare_cached(
             "SELECT did, method, public_key, derivation_scheme, derivation_path,
                     key_version, is_primary, created_at
              FROM local_dids
@@ -125,7 +131,7 @@ impl SsiRepository {
         conn: &Connection,
         did: &str,
     ) -> Result<Option<LocalDidRecord>, SsiStorageError> {
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare_cached(
             "SELECT did, method, public_key, derivation_scheme, derivation_path,
                     key_version, is_primary, created_at
              FROM local_dids
@@ -141,7 +147,7 @@ impl SsiRepository {
 
     /// Lista todas as identidades registradas localmente.
     pub fn list_dids(conn: &Connection) -> Result<Vec<LocalDidRecord>, SsiStorageError> {
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare_cached(
             "SELECT did, method, public_key, derivation_scheme, derivation_path,
                     key_version, is_primary, created_at
              FROM local_dids
@@ -198,6 +204,21 @@ impl SsiRepository {
         let is_primary_int: i32 = row.get(6)?;
         let created_at: i64 = row.get(7)?;
 
+        if !did.starts_with("did:key:z")
+            || derivation_scheme.trim().is_empty()
+            || derivation_path.trim().is_empty()
+            || key_version == 0
+        {
+            return Err(rusqlite::Error::FromSqlConversionFailure(
+                0,
+                rusqlite::types::Type::Text,
+                Box::new(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "Invalid DID record metadata in local_dids",
+                )),
+            ));
+        }
+
         if method != "key" {
             return Err(rusqlite::Error::FromSqlConversionFailure(
                 1,
@@ -208,6 +229,21 @@ impl SsiRepository {
                 )),
             ));
         }
+
+        let is_primary = match is_primary_int {
+            0 => false,
+            1 => true,
+            _ => {
+                return Err(rusqlite::Error::FromSqlConversionFailure(
+                    6,
+                    rusqlite::types::Type::Integer,
+                    Box::new(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "Invalid is_primary flag in local_dids (expected 0 or 1)",
+                    )),
+                ));
+            }
+        };
 
         let mut public_key = [0u8; 32];
         if pubkey_bytes.len() == 32 {
@@ -230,7 +266,7 @@ impl SsiRepository {
             derivation_scheme,
             derivation_path,
             key_version,
-            is_primary: is_primary_int == 1,
+            is_primary,
             created_at,
         })
     }

@@ -1,12 +1,39 @@
 use rand::RngCore;
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
-use std::sync::{Condvar, Mutex};
+use std::cell::Cell;
+use std::sync::{Condvar, Mutex, MutexGuard};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use super::encryption::{
     EncryptedEnvelope, KdfProfile, VaultCrypto, VaultCryptoError, WrappedDekEnvelope,
 };
+
+thread_local! {
+    /// Rastreia quantos `VaultOperationGuard` ativos a thread atual detém.
+    /// Permite que apenas threads previamente admitidas antes de `admission_closed`
+    /// acessem `VaultSession::with_dek` durante a fase de drenagem do `lock()`.
+    static ADMITTED_THREAD_GUARDS: Cell<usize> = const { Cell::new(0) };
+}
+
+struct ThreadAdmissionTracker;
+
+impl ThreadAdmissionTracker {
+    fn enter() -> Self {
+        ADMITTED_THREAD_GUARDS.with(|c| c.set(c.get().saturating_add(1)));
+        Self
+    }
+
+    fn is_current_thread_admitted() -> bool {
+        ADMITTED_THREAD_GUARDS.with(|c| c.get() > 0)
+    }
+}
+
+impl Drop for ThreadAdmissionTracker {
+    fn drop(&mut self) {
+        ADMITTED_THREAD_GUARDS.with(|c| c.set(c.get().saturating_sub(1)));
+    }
+}
 
 // ----------------------------------------------------------------------
 // Erros de controle de acesso
@@ -91,31 +118,37 @@ struct SessionState {
 pub struct VaultOperationGuard<'a> {
     session: &'a VaultSession,
     epoch: u64,
+    _thread_tracker: ThreadAdmissionTracker,
 }
 
 impl<'a> VaultOperationGuard<'a> {
     pub fn epoch(&self) -> u64 {
         self.epoch
     }
+
+    /// Executa uma operação utilizando a DEK vinculada estritamente à época deste guard.
+    pub fn with_dek<F, R>(&self, f: F) -> Result<R, AccessControlError>
+    where
+        F: FnOnce(&[u8; 32]) -> Result<R, AccessControlError>,
+    {
+        self.session.with_dek_for_epoch(Some(self.epoch), f)
+    }
 }
 
 impl<'a> Drop for VaultOperationGuard<'a> {
     fn drop(&mut self) {
-        let mut state = match self.session.state.lock() {
-            Ok(s) => s,
-            Err(poisoned) => {
-                let mut s = poisoned.into_inner();
-                VaultSession::fail_closed(&mut s);
-                self.session.state.clear_poison();
-                s
-            }
-        };
-        if state.active_operations > 0 {
-            state.active_operations -= 1;
-            if state.active_operations == 0 && state.admission_closed {
-                self.session.drain_cvar.notify_all();
-            }
-        }
+        self.session.release_active_operation();
+    }
+}
+
+/// Guard RAII interno para escopos transitórios de leitura da DEK em `with_dek`.
+struct ScopedDekOperation<'a> {
+    session: &'a VaultSession,
+}
+
+impl<'a> Drop for ScopedDekOperation<'a> {
+    fn drop(&mut self) {
+        self.session.release_active_operation();
     }
 }
 
@@ -183,6 +216,38 @@ impl VaultSession {
         let _ = Self::advance_epoch(state);
     }
 
+    /// Recupera um Mutex envenenado aplicando Fail-Closed, limpando o flag de poison
+    /// e notificando todas as threads aguardando na Condvar de drenagem.
+    fn recover_poisoned_guard<'a>(
+        &'a self,
+        poisoned: std::sync::PoisonError<MutexGuard<'a, SessionState>>,
+        context: &str,
+    ) -> MutexGuard<'a, SessionState> {
+        log::error!(
+            "[Vault Security] Mutex envenenado em {}. Aplicando Fail-Closed.",
+            context
+        );
+        let mut state = poisoned.into_inner();
+        Self::fail_closed(&mut state);
+        self.state.clear_poison();
+        self.drain_cvar.notify_all();
+        state
+    }
+
+    /// Decrementa o contador de operações ativas e notifica `drain_cvar` ao atingir zero.
+    fn release_active_operation(&self) {
+        let mut state = match self.state.lock() {
+            Ok(s) => s,
+            Err(poisoned) => self.recover_poisoned_guard(poisoned, "release_active_operation()"),
+        };
+        if state.active_operations > 0 {
+            state.active_operations -= 1;
+            if state.active_operations == 0 && state.admission_closed {
+                self.drain_cvar.notify_all();
+            }
+        }
+    }
+
     // --------------------------------------------------------------
     // Consulta do estado
     // --------------------------------------------------------------
@@ -192,17 +257,8 @@ impl VaultSession {
     pub fn is_unlocked(&self) -> bool {
         match self.state.lock() {
             Ok(state) => state.unlocked && !state.epoch_exhausted && !state.admission_closed,
-
             Err(poisoned) => {
-                log::error!(
-                    "[Vault Security] Mutex envenenado em is_unlocked(). \
-                     Aplicando Fail-Closed."
-                );
-
-                let mut state = poisoned.into_inner();
-                Self::fail_closed(&mut state);
-                self.state.clear_poison();
-
+                let _state = self.recover_poisoned_guard(poisoned, "is_unlocked()");
                 false
             }
         }
@@ -212,17 +268,8 @@ impl VaultSession {
     pub fn current_epoch(&self) -> u64 {
         match self.state.lock() {
             Ok(state) => state.epoch,
-
             Err(poisoned) => {
-                log::error!(
-                    "[Vault Security] Mutex envenenado em current_epoch(). \
-                     Invalidando a sessão."
-                );
-
-                let mut state = poisoned.into_inner();
-                Self::fail_closed(&mut state);
-                self.state.clear_poison();
-
+                let state = self.recover_poisoned_guard(poisoned, "current_epoch()");
                 state.epoch
             }
         }
@@ -239,9 +286,7 @@ impl VaultSession {
                     && !state.admission_closed
             }
             Err(poisoned) => {
-                let mut state = poisoned.into_inner();
-                Self::fail_closed(&mut state);
-                self.state.clear_poison();
+                let _state = self.recover_poisoned_guard(poisoned, "has_dek()");
                 false
             }
         }
@@ -256,13 +301,13 @@ impl VaultSession {
         let mut state = match self.state.lock() {
             Ok(state) => state,
             Err(poisoned) => {
-                log::error!(
-                    "[Vault Security] Mutex envenenado em lock(). \
-                     Restaurando o estado seguro."
-                );
-                let mut state = poisoned.into_inner();
-                Self::fail_closed(&mut state);
-                self.state.clear_poison();
+                let mut state = self.recover_poisoned_guard(poisoned, "lock()");
+                while state.active_operations > 0 {
+                    state = match self.drain_cvar.wait(state) {
+                        Ok(s) => s,
+                        Err(p) => self.recover_poisoned_guard(p, "lock()::wait_after_poison"),
+                    };
+                }
                 return;
             }
         };
@@ -271,20 +316,24 @@ impl VaultSession {
         let lock_epoch = state.epoch;
         state.admission_closed = true;
 
-        // 2. Aguarda a conclusão e liberação do guard das operações já em trânsito (drain)
-        while state.active_operations > 0 && state.epoch == lock_epoch {
+        // 2. Aguarda a conclusão e liberação do guard de TODAS as operações já em trânsito (drain)
+        while state.active_operations > 0 {
             state = match self.drain_cvar.wait(state) {
                 Ok(s) => s,
                 Err(poisoned) => {
-                    let mut s = poisoned.into_inner();
-                    Self::fail_closed(&mut s);
-                    self.state.clear_poison();
+                    let mut s = self.recover_poisoned_guard(poisoned, "lock()::drain_wait");
+                    while s.active_operations > 0 {
+                        s = match self.drain_cvar.wait(s) {
+                            Ok(inner) => inner,
+                            Err(p) => self.recover_poisoned_guard(p, "lock()::drain_wait_nested"),
+                        };
+                    }
                     return;
                 }
             };
         }
 
-        // 3. Caso outra thread concorrente já tenha concluído o ciclo de bloqueio para `lock_epoch`, não repete
+        // 3. Caso outra thread concorrente (ou fail_closed) já tenha concluído o ciclo de bloqueio para `lock_epoch`, não repete
         if state.epoch != lock_epoch {
             return;
         }
@@ -294,7 +343,7 @@ impl VaultSession {
         state.dek = None; // ZeroizeOnDrop atua instantaneamente
 
         let _ = Self::advance_epoch(&mut state);
-        self.state.clear_poison();
+        self.drain_cvar.notify_all();
     }
 
     // --------------------------------------------------------------
@@ -310,13 +359,7 @@ impl VaultSession {
         let mut state = match self.state.lock() {
             Ok(state) => state,
             Err(poisoned) => {
-                log::error!(
-                    "[Vault Security] Mutex envenenado em unlock_with_dek(). \
-                     Aplicando Fail-Closed."
-                );
-                let mut state = poisoned.into_inner();
-                Self::fail_closed(&mut state);
-                self.state.clear_poison();
+                let _state = self.recover_poisoned_guard(poisoned, "unlock_with_dek()");
                 return Err(AccessControlError::Locked);
             }
         };
@@ -348,38 +391,76 @@ impl VaultSession {
         Ok(new_epoch)
     }
 
-    /// Executa uma operação estritamente síncrona retendo acesso seguro à DEK em memória.
+    /// Executa uma operação síncrona com acesso seguro à DEK em memória.
     ///
-    /// O lock é mantido durante a execução da closure para impedir descarte concorrente da chave.
+    /// A operação é registrada em `active_operations` e a closure é executada fora do lock
+    /// global da sessão sobre uma cópia efêmera `Zeroizing` na stack, que é zeroizada
+    /// antes da liberação da barreira de drenagem.
     pub fn with_dek<F, R>(&self, f: F) -> Result<R, AccessControlError>
     where
         F: FnOnce(&[u8; 32]) -> Result<R, AccessControlError>,
     {
-        let state = match self.state.lock() {
-            Ok(state) => state,
-            Err(poisoned) => {
-                log::error!(
-                    "[Vault Security] Mutex envenenado em with_dek(). \
-                     Aplicando Fail-Closed."
-                );
-                let mut state = poisoned.into_inner();
-                Self::fail_closed(&mut state);
-                self.state.clear_poison();
+        self.with_dek_for_epoch(None, f)
+    }
+
+    fn with_dek_for_epoch<F, R>(
+        &self,
+        expected_epoch: Option<u64>,
+        f: F,
+    ) -> Result<R, AccessControlError>
+    where
+        F: FnOnce(&[u8; 32]) -> Result<R, AccessControlError>,
+    {
+        let (dek_copy, _op_guard) = {
+            let mut state = match self.state.lock() {
+                Ok(state) => state,
+                Err(poisoned) => {
+                    let _state = self.recover_poisoned_guard(poisoned, "with_dek()");
+                    return Err(AccessControlError::Locked);
+                }
+            };
+
+            if state.epoch_exhausted || !state.unlocked {
                 return Err(AccessControlError::Locked);
             }
+
+            if let Some(ep) = expected_epoch
+                && state.epoch != ep
+            {
+                return Err(AccessControlError::InvalidEpoch);
+            }
+
+            // Se a barreira de admissão já foi fechada por `lock()`, apenas threads que já
+            // detêm um `VaultOperationGuard` previamente admitido podem acessar a DEK durante o drain.
+            if state.admission_closed
+                && (state.active_operations == 0
+                    || (expected_epoch.is_none()
+                        && !ThreadAdmissionTracker::is_current_thread_admitted()))
+            {
+                return Err(AccessControlError::Locked);
+            }
+
+            let dek_ref = state.dek.as_ref().ok_or(AccessControlError::Locked)?;
+            let mut local_dek = Zeroizing::new([0u8; 32]);
+            local_dek.copy_from_slice(dek_ref.as_slice());
+
+            state.active_operations = state
+                .active_operations
+                .checked_add(1)
+                .ok_or(AccessControlError::Locked)?;
+
+            (local_dek, ScopedDekOperation { session: self })
         };
 
-        if state.epoch_exhausted
-            || !state.unlocked
-            || (state.admission_closed && state.active_operations == 0)
-        {
-            return Err(AccessControlError::Locked);
-        }
+        // Executa a closure fora do Mutex<SessionState> (evita self-deadlock e contenção global).
+        let result = f(&dek_copy);
 
-        match state.dek.as_ref() {
-            Some(dek) => f(dek),
-            None => Err(AccessControlError::Locked),
-        }
+        // Garante que a cópia na stack seja zeroizada ANTES de `_op_guard` decrementar
+        // `active_operations` e liberar um eventual `lock()` aguardando em `drain_cvar`.
+        drop(dek_copy);
+        drop(_op_guard);
+
+        result
     }
 
     /// Registra uma operação autorizada ativa na sessão retornando um guard RAII.
@@ -387,9 +468,7 @@ impl VaultSession {
         let mut state = match self.state.lock() {
             Ok(state) => state,
             Err(poisoned) => {
-                let mut state = poisoned.into_inner();
-                Self::fail_closed(&mut state);
-                self.state.clear_poison();
+                let _state = self.recover_poisoned_guard(poisoned, "acquire_operation()");
                 return Err(AccessControlError::Locked);
             }
         };
@@ -407,6 +486,7 @@ impl VaultSession {
         Ok(VaultOperationGuard {
             session: self,
             epoch: state.epoch,
+            _thread_tracker: ThreadAdmissionTracker::enter(),
         })
     }
 
@@ -429,12 +509,11 @@ impl VaultSession {
                 }
                 state.unlocked = true;
                 state.admission_closed = false;
+                state.dek = None;
                 true
             }
             Err(poisoned) => {
-                let mut state = poisoned.into_inner();
-                Self::fail_closed(&mut state);
-                self.state.clear_poison();
+                let _state = self.recover_poisoned_guard(poisoned, "try_unlock()");
                 false
             }
         }
@@ -446,12 +525,22 @@ impl VaultSession {
 
     #[cfg(test)]
     pub fn set_dek_for_test(&self, dek: &[u8; 32]) {
-        if let Ok(mut state) = self.state.lock() {
-            state.unlocked = true;
-            state.admission_closed = false;
-            let mut buf = Zeroizing::new([0u8; 32]);
-            buf.copy_from_slice(dek);
-            state.dek = Some(buf);
+        match self.state.lock() {
+            Ok(mut state) => {
+                if state.epoch_exhausted {
+                    state.unlocked = false;
+                    state.dek = None;
+                    return;
+                }
+                state.unlocked = true;
+                state.admission_closed = false;
+                let mut buf = Zeroizing::new([0u8; 32]);
+                buf.copy_from_slice(dek);
+                state.dek = Some(buf);
+            }
+            Err(poisoned) => {
+                let _state = self.recover_poisoned_guard(poisoned, "set_dek_for_test()");
+            }
         }
     }
 
@@ -472,9 +561,7 @@ impl VaultSession {
                 }
             }
             Err(poisoned) => {
-                let mut state = poisoned.into_inner();
-                Self::fail_closed(&mut state);
-                self.state.clear_poison();
+                let _state = self.recover_poisoned_guard(poisoned, "set_unlocked()");
             }
         }
     }
@@ -528,33 +615,42 @@ impl VaultHeaderV2 {
         Ok((header, dek))
     }
 
-    /// Desbloqueia o cofre e recupera a DEK validando estritamente os parâmetros do envelope.
+    /// Desbloqueia o cofre e recupera a DEK validando estritamente os parâmetros do envelope
+    /// uma única vez antes da derivação Argon2id.
     pub fn unlock(
         &self,
         password: &str,
         app_id: &str,
     ) -> Result<Zeroizing<[u8; 32]>, AccessControlError> {
         if self.version != Self::CURRENT_VERSION {
-            return Err(AccessControlError::InvalidPassword);
+            return Err(AccessControlError::Crypto(
+                VaultCryptoError::CorruptedOrUnsupportedParameters,
+            ));
         }
         VaultCrypto::validate_password_size(password)
             .map_err(|_| AccessControlError::InvalidPassword)?;
-        VaultCrypto::validate_app_id(app_id)
-            .map_err(|_| AccessControlError::InvalidPassword)?;
+        VaultCrypto::validate_app_id(app_id)?;
 
-        let (salt, _, _) = KdfProfile::validate_and_decode(&self.wrapped_dek)
-            .map_err(|_| AccessControlError::InvalidPassword)?;
+        let (salt, nonce, ciphertext) = KdfProfile::validate_and_decode(&self.wrapped_dek)?;
 
         let kek = VaultCrypto::derive_kek(password, &salt)
             .map_err(|_| AccessControlError::InvalidPassword)?;
 
-        let dek = VaultCrypto::unwrap_dek(&kek, &self.wrapped_dek, app_id)
-            .map_err(|_| AccessControlError::InvalidPassword)?;
+        let dek = VaultCrypto::unwrap_dek_prevalidated(
+            &kek,
+            &self.wrapped_dek,
+            &salt,
+            &nonce,
+            &ciphertext,
+            app_id,
+        )
+        .map_err(|_| AccessControlError::InvalidPassword)?;
 
         Ok(dek)
     }
 
-    /// Rotação da senha mestre com custo independente da quantidade de registros (O(1)).
+    /// Rotação da senha mestre com custo independente da quantidade de registros (O(1)),
+    /// preservando o timestamp original `created_at` do cofre.
     pub fn rotate_password(
         &self,
         current_password: &str,
@@ -578,7 +674,7 @@ impl VaultHeaderV2 {
         Ok(Self {
             version: Self::CURRENT_VERSION,
             wrapped_dek: new_wrapped_dek,
-            created_at: chrono::Utc::now().to_rfc3339(),
+            created_at: self.created_at.clone(),
         })
     }
 }
@@ -626,7 +722,7 @@ impl VaultHeader {
 }
 
 // ----------------------------------------------------------------------
-// Testes unitários (Fases 1 e 2)
+// Testes unitários (Fases 1 e 2 + Regressão de Auditoria)
 // ----------------------------------------------------------------------
 
 #[cfg(test)]
@@ -1081,6 +1177,112 @@ mod tests {
             header
                 .rotate_password("ValidMasterPassword#2026", "", "br.aspp.devos")
                 .is_err()
+        );
+    }
+
+    // --------------------------------------------------------------
+    // Testes de Regressão da Auditoria AppSec
+    // --------------------------------------------------------------
+
+    #[test]
+    fn test_with_dek_blocks_unadmitted_thread_during_lock_drain() {
+        use std::sync::{Arc, Barrier};
+        use std::thread;
+        use std::time::Duration;
+
+        let session = Arc::new(VaultSession::new());
+        let epoch = session.current_epoch();
+        session
+            .unlock_with_dek(epoch, Zeroizing::new([0x42u8; 32]))
+            .unwrap();
+
+        let barrier_guard_held = Arc::new(Barrier::new(2));
+        let barrier_unadmitted_checked = Arc::new(Barrier::new(2));
+
+        // Thread A: adquire um VaultOperationGuard legítimo ANTES do lock()
+        let sess_a = Arc::clone(&session);
+        let b_held_a = Arc::clone(&barrier_guard_held);
+        let b_checked_a = Arc::clone(&barrier_unadmitted_checked);
+        let handle_a = thread::spawn(move || {
+            let guard = sess_a.acquire_operation().expect("Guard admitido");
+            b_held_a.wait();
+
+            // Aguarda Thread C (não admitida) tentar acessar with_dek durante o drain
+            b_checked_a.wait();
+
+            // A própria Thread A (admitida) continua podendo acessar via guard ou session
+            assert_eq!(guard.with_dek(|d| Ok(d[0])).unwrap(), 0x42);
+            assert_eq!(sess_a.with_dek(|d| Ok(d[0])).unwrap(), 0x42);
+            drop(guard);
+        });
+
+        barrier_guard_held.wait();
+
+        // Thread B: inicia lock(), fechando admission_closed e aguardando drain
+        let sess_b = Arc::clone(&session);
+        let handle_b = thread::spawn(move || {
+            sess_b.lock();
+        });
+
+        // Aguarda lock() fechar a barreira de admissão
+        thread::sleep(Duration::from_millis(20));
+
+        // Thread C (NÃO admitida): tenta chamar with_dek() diretamente durante o drain de Thread A
+        let sess_c = Arc::clone(&session);
+        let unadmitted_result = thread::spawn(move || sess_c.with_dek(|d| Ok(d[0])))
+            .join()
+            .unwrap();
+
+        assert!(
+            matches!(unadmitted_result, Err(AccessControlError::Locked)),
+            "Thread não admitida NÃO pode contornar admission_closed durante o drain"
+        );
+
+        barrier_unadmitted_checked.wait();
+        handle_a.join().unwrap();
+        handle_b.join().unwrap();
+    }
+
+    #[test]
+    fn test_with_dek_does_not_deadlock_on_reentrant_session_queries() {
+        let session = VaultSession::new();
+        let epoch = session.current_epoch();
+        session
+            .unlock_with_dek(epoch, Zeroizing::new([0x99u8; 32]))
+            .unwrap();
+
+        // Chamadas a métodos de VaultSession dentro da closure de with_dek não devem causar self-deadlock
+        let result = session.with_dek(|dek| {
+            assert!(session.is_unlocked());
+            assert!(session.has_dek());
+            assert_eq!(session.current_epoch(), epoch + 1);
+            let nested = session.with_dek(|inner_dek| Ok(inner_dek[0]))?;
+            Ok(dek[0] ^ nested)
+        });
+
+        assert_eq!(result.unwrap(), 0);
+    }
+
+    #[test]
+    fn test_rotate_password_preserves_original_created_at_and_rejects_whitespace_password() {
+        let password = "SuperMasterPasswordDevOS#2026";
+        let new_password = "NewRotatedPasswordDevOS#2027";
+        let app_id = "br.aspp.devos";
+
+        assert!(VaultHeaderV2::init("    ", app_id).is_err());
+
+        let (mut header, _) = VaultHeaderV2::init(password, app_id).unwrap();
+        header.created_at = "2026-01-01T00:00:00+00:00".to_string();
+
+        assert!(header.rotate_password(password, "   \t\n ", app_id).is_err());
+
+        let rotated = header
+            .rotate_password(password, new_password, app_id)
+            .expect("Rotação deve suceder");
+
+        assert_eq!(
+            rotated.created_at, "2026-01-01T00:00:00+00:00",
+            "rotate_password deve preservar o timestamp original de criação do cofre"
         );
     }
 }

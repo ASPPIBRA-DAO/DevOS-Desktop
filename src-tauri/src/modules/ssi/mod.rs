@@ -10,10 +10,16 @@ pub mod keys;
 pub mod repository;
 pub mod vault_integration;
 
-pub use did::*;
-pub use keys::*;
-pub use repository::*;
-pub use vault_integration::*;
+pub use self::did::{
+    DID_KEY_PREFIX, DidKeyError, DidKeyIdentity, ED25519_MULTICODEC_PREFIX, decode_did_key,
+    encode_did_key,
+};
+pub use self::keys::{
+    DEVOS_DEFAULT_SSI_PATH, DEVOS_SSI_PURPOSE, ExtendedEd25519Key, HARDENED_OFFSET,
+    MAX_SEED_BYTES, MIN_SEED_BYTES, Slip10Error, derive_holder_ssi_key,
+};
+pub use self::repository::{LocalDidRecord, SsiRepository, SsiStorageError};
+pub use self::vault_integration::{SsiVaultError, SsiVaultService};
 
 use thiserror::Error;
 
@@ -240,5 +246,71 @@ mod tests {
             }
             other => panic!("Expected IntegrityMismatch on tampered public DID, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn test_reconstruct_detects_tampered_public_key_and_tampered_derivation_metadata() {
+        let mut conn = setup_in_memory_db();
+        let seed_alice = [0x42u8; 64];
+
+        let record = SsiVaultService::initialize_or_verify_primary_identity(&mut conn, &seed_alice)
+            .expect("initialization must succeed");
+
+        // 1. Adulteração apenas da coluna `public_key` mantendo `did` intacto:
+        // stored_did reportado no erro DEVE ser diferente de expected_did
+        let forged_pubkey = [0xEEu8; 32];
+        conn.execute(
+            "UPDATE local_dids SET public_key = ?1 WHERE is_primary = 1",
+            rusqlite::params![forged_pubkey.as_slice()],
+        )
+        .unwrap();
+
+        match SsiVaultService::reconstruct_and_verify(&conn, &seed_alice) {
+            Err(SsiVaultError::IntegrityMismatch {
+                expected_did,
+                stored_did,
+            }) => {
+                assert_eq!(expected_did, record.did);
+                assert_ne!(
+                    expected_did, stored_did,
+                    "Quando public_key é adulterada, stored_did deve refletir o DID da chave adulterada"
+                );
+            }
+            other => panic!("Esperado IntegrityMismatch, recebido: {:?}", other),
+        }
+
+        // Restaura public_key original e adultera derivation_path
+        conn.execute(
+            "UPDATE local_dids SET public_key = ?1, derivation_path = 'm/44''/60''/0''/0''' WHERE is_primary = 1",
+            rusqlite::params![record.public_key.as_slice()],
+        )
+        .unwrap();
+
+        assert!(matches!(
+            SsiVaultService::reconstruct_and_verify(&conn, &seed_alice),
+            Err(SsiVaultError::IntegrityMismatch { .. })
+        ));
+    }
+
+    #[test]
+    fn test_duplicate_primary_insert_with_same_did_reports_primary_already_exists() {
+        let conn = setup_in_memory_db();
+        let rec = LocalDidRecord {
+            did: "did:key:z6MkPrimaryDup".to_string(),
+            method: "key".to_string(),
+            public_key: [0x11u8; 32],
+            derivation_scheme: "SLIP-0010".to_string(),
+            derivation_path: "m/7391'/0'/0'/0'".to_string(),
+            key_version: 1,
+            is_primary: true,
+            created_at: 1000,
+        };
+
+        SsiRepository::save_did(&conn, &rec).unwrap();
+        let err = SsiRepository::save_did(&conn, &rec).unwrap_err();
+        assert!(matches!(
+            err,
+            SsiStorageError::PrimaryDidAlreadyExists(ref d) if d == "did:key:z6MkPrimaryDup"
+        ));
     }
 }

@@ -1,12 +1,12 @@
-use aes_gcm::aead::{Aead, KeyInit, Payload};
-use aes_gcm::{Aes256Gcm, Nonce};
+use aes_gcm::aead::{Aead, AeadInPlace, KeyInit, Payload};
+use aes_gcm::{Aes256Gcm, Nonce, Tag};
 use argon2::{Algorithm, Argon2, Params, Version};
 use hmac::{Hmac, Mac};
 use rand::RngCore;
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+use zeroize::{Zeroize, Zeroizing};
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -25,10 +25,6 @@ const NONCE_BYTES: usize = 12;
 const KEY_BYTES: usize = 32;
 const GCM_TAG_BYTES: usize = 16;
 
-const ARGON2_MEMORY_KIB: u32 = 64 * 1024;
-const ARGON2_ITERATIONS: u32 = 3;
-const ARGON2_LANES: u32 = 1;
-
 const MAX_PASSWORD_CHARS: usize = 128;
 const MAX_PASSWORD_BYTES: usize = 512;
 
@@ -36,6 +32,7 @@ const MAX_PASSWORD_BYTES: usize = 512;
 const MAX_PLAINTEXT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_CIPHERTEXT_BYTES: usize = MAX_PLAINTEXT_BYTES + GCM_TAG_BYTES;
 const MAX_CIPHERTEXT_HEX_CHARS: usize = MAX_CIPHERTEXT_BYTES * 2;
+const MAX_AAD_BYTES: usize = 256 * 1024;
 
 // ----------------------------------------------------------------------
 // Erros públicos
@@ -116,14 +113,14 @@ pub enum KdfProfile {
 
 impl KdfProfile {
     pub const PROFILE_NAME: &'static str = "Argon2idV2Profile1";
-    pub const ALGORITHM: &'static str = "Argon2id";
+    pub const ALGORITHM: &'static str = KDF_NAME;
     pub const VERSION: u32 = 0x13;
     pub const MEMORY_KIB: u32 = 65536; // 64 MiB
     pub const ITERATIONS: u32 = 3;
     pub const PARALLELISM: u32 = 1;
-    pub const SALT_LEN: usize = 16;
-    pub const NONCE_LEN: usize = 12;
-    pub const WRAPPED_DEK_LEN: usize = 48; // 32 bytes chave + 16 bytes tag GCM
+    pub const SALT_LEN: usize = SALT_BYTES;
+    pub const NONCE_LEN: usize = NONCE_BYTES;
+    pub const WRAPPED_DEK_LEN: usize = KEY_BYTES + GCM_TAG_BYTES; // 48 bytes (32 chave + 16 tag GCM)
 
     /// Valida estritamente os parâmetros do envelope ANTES de qualquer alocação ou cálculo Argon2id.
     pub fn validate_and_decode(
@@ -136,7 +133,7 @@ impl KdfProfile {
             || env.memory_kib != Self::MEMORY_KIB
             || env.iterations != Self::ITERATIONS
             || env.parallelism != Self::PARALLELISM
-            || env.cipher != "AES-256-GCM"
+            || env.cipher != CIPHER_NAME
             || env.kdf_salt_hex.len() != Self::SALT_LEN * 2
             || env.nonce_hex.len() != Self::NONCE_LEN * 2
             || env.wrapped_dek_hex.len() != Self::WRAPPED_DEK_LEN * 2
@@ -152,11 +149,9 @@ impl KdfProfile {
         hex::decode_to_slice(&env.nonce_hex, &mut nonce)
             .map_err(|_| VaultCryptoError::CorruptedOrUnsupportedParameters)?;
 
-        let wrapped_dek = hex::decode(&env.wrapped_dek_hex)
+        let mut wrapped_dek = vec![0u8; Self::WRAPPED_DEK_LEN];
+        hex::decode_to_slice(&env.wrapped_dek_hex, &mut wrapped_dek)
             .map_err(|_| VaultCryptoError::CorruptedOrUnsupportedParameters)?;
-        if wrapped_dek.len() != Self::WRAPPED_DEK_LEN {
-            return Err(VaultCryptoError::CorruptedOrUnsupportedParameters);
-        }
 
         Ok((salt, nonce, wrapped_dek))
     }
@@ -202,7 +197,17 @@ impl<'a> AadDomain<'a> {
     pub const MAGIC: [u8; 4] = *b"DEV0";
     pub const FORMAT_VERSION: u16 = 2;
 
-    pub fn to_canonical_bytes(&self) -> Vec<u8> {
+    fn push_length_prefixed_str(buf: &mut Vec<u8>, s: &str) -> Result<(), VaultCryptoError> {
+        let bytes = s.as_bytes();
+        let len_u16 = u16::try_from(bytes.len())
+            .map_err(|_| VaultCryptoError::CorruptedOrUnsupportedParameters)?;
+        buf.extend_from_slice(&len_u16.to_be_bytes());
+        buf.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    /// Serializa o domínio de AAD validando estritamente que nenhum campo textual exceda `u16::MAX`.
+    pub fn try_to_canonical_bytes(&self) -> Result<Vec<u8>, VaultCryptoError> {
         let mut buf = Vec::with_capacity(64);
         buf.extend_from_slice(&Self::MAGIC);
         buf.extend_from_slice(&Self::FORMAT_VERSION.to_be_bytes());
@@ -213,16 +218,12 @@ impl<'a> AadDomain<'a> {
                 kdf_metadata_hash,
             } => {
                 buf.push(0x01);
-                let app_bytes = app_id.as_bytes();
-                buf.extend_from_slice(&(app_bytes.len() as u16).to_be_bytes());
-                buf.extend_from_slice(app_bytes);
+                Self::push_length_prefixed_str(&mut buf, app_id)?;
                 buf.extend_from_slice(kdf_metadata_hash);
             }
             AadDomain::WalletMnemonic { vault_id, target } => {
                 buf.push(0x02);
-                let vault_bytes = vault_id.as_bytes();
-                buf.extend_from_slice(&(vault_bytes.len() as u16).to_be_bytes());
-                buf.extend_from_slice(vault_bytes);
+                Self::push_length_prefixed_str(&mut buf, vault_id)?;
                 buf.push(*target as u8);
             }
             AadDomain::UserProfile {
@@ -231,28 +232,27 @@ impl<'a> AadDomain<'a> {
             } => {
                 buf.push(0x03);
                 buf.extend_from_slice(&profile_id.to_be_bytes());
-                let inst_bytes = vault_instance_id.as_bytes();
-                buf.extend_from_slice(&(inst_bytes.len() as u16).to_be_bytes());
-                buf.extend_from_slice(inst_bytes);
+                Self::push_length_prefixed_str(&mut buf, vault_instance_id)?;
             }
             AadDomain::SsiRootSecret { ssi_vault_id } => {
                 buf.push(0x04);
-                let ssi_bytes = ssi_vault_id.as_bytes();
-                buf.extend_from_slice(&(ssi_bytes.len() as u16).to_be_bytes());
-                buf.extend_from_slice(ssi_bytes);
+                Self::push_length_prefixed_str(&mut buf, ssi_vault_id)?;
             }
             AadDomain::SsiCredential { credential_id } => {
                 buf.push(0x05);
-                let cred_bytes = credential_id.as_bytes();
-                buf.extend_from_slice(&(cred_bytes.len() as u16).to_be_bytes());
-                buf.extend_from_slice(cred_bytes);
+                Self::push_length_prefixed_str(&mut buf, credential_id)?;
             }
             AadDomain::BackupPayload { timestamp } => {
                 buf.push(0x06);
                 buf.extend_from_slice(&timestamp.to_be_bytes());
             }
         }
-        buf
+        Ok(buf)
+    }
+
+    pub fn to_canonical_bytes(&self) -> Vec<u8> {
+        self.try_to_canonical_bytes()
+            .expect("AAD domain identifier length exceeds u16::MAX (65535 bytes)")
     }
 }
 
@@ -269,23 +269,23 @@ impl Subkeys {
     pub const BACKUP_INFO: &'static [u8] = b"DEVOS/BACKUP/V2";
 
     /// Deriva uma subchave de 256 bits a partir da Master DEK utilizando HKDF-SHA256.
-    /// Zeroiza explicitamente o PRK e o OKM intermediários na stack antes de retornar.
+    /// Protege o PRK e o OKM intermediários com `Zeroizing` contra unwind/vazamento na stack.
     pub fn derive_subkey(master_dek: &[u8; 32], info: &[u8]) -> Zeroizing<[u8; 32]> {
         let salt = [0u8; 32]; // RFC 5869 §2.2 default zero salt
         let mut extractor =
             <HmacSha256 as hmac::Mac>::new_from_slice(&salt).expect("Valid HMAC key");
         extractor.update(master_dek);
-        let mut prk = extractor.finalize().into_bytes();
+        let prk = Zeroizing::new(extractor.finalize().into_bytes());
 
         let mut expander = <HmacSha256 as hmac::Mac>::new_from_slice(&prk).expect("Valid PRK");
-        prk.as_mut_slice().zeroize();
+        drop(prk);
         expander.update(info);
         expander.update(&[0x01]);
-        let mut okm = expander.finalize().into_bytes();
+        let okm = Zeroizing::new(expander.finalize().into_bytes());
 
         let mut subkey = Zeroizing::new([0u8; 32]);
         subkey.copy_from_slice(&okm[0..32]);
-        okm.as_mut_slice().zeroize();
+        drop(okm);
         subkey
     }
 
@@ -307,13 +307,6 @@ impl Subkeys {
 }
 
 // ----------------------------------------------------------------------
-// Chave derivada V1 (Legada)
-// ----------------------------------------------------------------------
-
-#[derive(Zeroize, ZeroizeOnDrop)]
-struct DerivedKey([u8; KEY_BYTES]);
-
-// ----------------------------------------------------------------------
 // Implementação Criptográfica Central
 // ----------------------------------------------------------------------
 
@@ -325,7 +318,7 @@ impl VaultCrypto {
     // --------------------------------------------------------------
 
     pub(crate) fn validate_password_size(password: &str) -> Result<(), VaultCryptoError> {
-        if password.is_empty()
+        if password.trim().is_empty()
             || password.len() > MAX_PASSWORD_BYTES
             || password.chars().count() > MAX_PASSWORD_CHARS
         {
@@ -370,7 +363,7 @@ impl VaultCrypto {
 
     /// Gera uma DEK criptograficamente segura de 256 bits usando CSPRNG do sistema operacional (OsRng).
     pub fn generate_dek() -> Result<Zeroizing<[u8; 32]>, VaultCryptoError> {
-        let mut dek = Zeroizing::new([0u8; 32]);
+        let mut dek = Zeroizing::new([0u8; KEY_BYTES]);
         OsRng.try_fill_bytes(&mut *dek).map_err(|e| {
             VaultCryptoError::EntropyFailed(format!("Falha no CSPRNG do SO: {}", e))
         })?;
@@ -387,12 +380,12 @@ impl VaultCrypto {
             KdfProfile::MEMORY_KIB,
             KdfProfile::ITERATIONS,
             KdfProfile::PARALLELISM,
-            Some(32),
+            Some(KEY_BYTES),
         )
         .map_err(|_| VaultCryptoError::CorruptedOrUnsupportedParameters)?;
 
         let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
-        let mut kek = Zeroizing::new([0u8; 32]);
+        let mut kek = Zeroizing::new([0u8; KEY_BYTES]);
         argon2
             .hash_password_into(password.as_bytes(), salt, &mut *kek)
             .map_err(|_| {
@@ -401,7 +394,8 @@ impl VaultCrypto {
         Ok(kek)
     }
 
-    /// Calcula o hash SHA-256 canônico dos metadados da KDF para injeção no AAD do Wrapped DEK.
+    /// Calcula o hash SHA-256 canônico (com prefixo de comprimento nos campos variáveis)
+    /// dos metadados da KDF para injeção no AAD do Wrapped DEK.
     pub fn compute_kdf_metadata_hash(
         profile: &str,
         algorithm: &str,
@@ -414,13 +408,16 @@ impl VaultCrypto {
         envelope_version: u32,
     ) -> [u8; 32] {
         let mut hasher = Sha256::new();
+        hasher.update((profile.len() as u32).to_be_bytes());
         hasher.update(profile.as_bytes());
+        hasher.update((algorithm.len() as u32).to_be_bytes());
         hasher.update(algorithm.as_bytes());
         hasher.update(version.to_be_bytes());
         hasher.update(salt);
         hasher.update(memory_kib.to_be_bytes());
         hasher.update(iterations.to_be_bytes());
         hasher.update(parallelism.to_be_bytes());
+        hasher.update((cipher.len() as u32).to_be_bytes());
         hasher.update(cipher.as_bytes());
         hasher.update(envelope_version.to_be_bytes());
         let result = hasher.finalize();
@@ -438,7 +435,7 @@ impl VaultCrypto {
     ) -> Result<WrappedDekEnvelope, VaultCryptoError> {
         Self::validate_app_id(app_id)?;
 
-        let mut nonce = [0u8; 12];
+        let mut nonce = [0u8; NONCE_BYTES];
         OsRng.try_fill_bytes(&mut nonce).map_err(|e| {
             VaultCryptoError::EntropyFailed(format!("Falha no CSPRNG ao gerar nonce: {}", e))
         })?;
@@ -451,15 +448,15 @@ impl VaultCrypto {
             KdfProfile::MEMORY_KIB,
             KdfProfile::ITERATIONS,
             KdfProfile::PARALLELISM,
-            "AES-256-GCM",
-            2,
+            CIPHER_NAME,
+            ENVELOPE_VERSION_V2,
         );
 
         let aad = AadDomain::DekWrap {
             app_id,
             kdf_metadata_hash: kdf_hash,
         }
-        .to_canonical_bytes();
+        .try_to_canonical_bytes()?;
 
         let cipher = Aes256Gcm::new_from_slice(kek).map_err(|_| {
             VaultCryptoError::EncryptionFailed("AES-256-GCM init failed".to_string())
@@ -478,7 +475,7 @@ impl VaultCrypto {
             })?;
 
         Ok(WrappedDekEnvelope {
-            version: 2,
+            version: ENVELOPE_VERSION_V2,
             kdf_profile: KdfProfile::PROFILE_NAME.to_string(),
             kdf_algorithm: KdfProfile::ALGORITHM.to_string(),
             kdf_version: KdfProfile::VERSION,
@@ -486,7 +483,7 @@ impl VaultCrypto {
             memory_kib: KdfProfile::MEMORY_KIB,
             iterations: KdfProfile::ITERATIONS,
             parallelism: KdfProfile::PARALLELISM,
-            cipher: "AES-256-GCM".to_string(),
+            cipher: CIPHER_NAME.to_string(),
             nonce_hex: hex::encode(nonce),
             wrapped_dek_hex: hex::encode(ciphertext),
         })
@@ -500,12 +497,28 @@ impl VaultCrypto {
     ) -> Result<Zeroizing<[u8; 32]>, VaultCryptoError> {
         Self::validate_app_id(app_id)?;
         let (salt, nonce, ciphertext) = KdfProfile::validate_and_decode(env)?;
+        Self::unwrap_dek_prevalidated(kek, env, &salt, &nonce, &ciphertext, app_id)
+    }
+
+    /// Desenvolve a DEK in-place sobre `Zeroizing<[u8; 32]>` na stack (sem alocar plaintext no heap)
+    /// reutilizando parâmetros já decodificados por `KdfProfile::validate_and_decode`.
+    pub(crate) fn unwrap_dek_prevalidated(
+        kek: &[u8; 32],
+        env: &WrappedDekEnvelope,
+        salt: &[u8; 16],
+        nonce: &[u8; 12],
+        ciphertext: &[u8],
+        app_id: &str,
+    ) -> Result<Zeroizing<[u8; 32]>, VaultCryptoError> {
+        if ciphertext.len() != KdfProfile::WRAPPED_DEK_LEN {
+            return Err(VaultCryptoError::CorruptedOrUnsupportedParameters);
+        }
 
         let kdf_hash = Self::compute_kdf_metadata_hash(
             &env.kdf_profile,
             &env.kdf_algorithm,
             env.kdf_version,
-            &salt,
+            salt,
             env.memory_kib,
             env.iterations,
             env.parallelism,
@@ -517,29 +530,27 @@ impl VaultCrypto {
             app_id,
             kdf_metadata_hash: kdf_hash,
         }
-        .to_canonical_bytes();
+        .try_to_canonical_bytes()?;
 
         let cipher =
             Aes256Gcm::new_from_slice(kek).map_err(|_| VaultCryptoError::DecryptionFailed)?;
 
-        let decrypted = Zeroizing::new(
-            cipher
-                .decrypt(
-                    Nonce::from_slice(&nonce),
-                    Payload {
-                        msg: &ciphertext,
-                        aad: &aad,
-                    },
-                )
-                .map_err(|_| VaultCryptoError::DecryptionFailed)?,
-        );
+        let (encrypted_key, tag_bytes) = ciphertext.split_at(KEY_BYTES);
+        let mut dek = Zeroizing::new([0u8; KEY_BYTES]);
+        dek.copy_from_slice(encrypted_key);
 
-        if decrypted.len() != 32 {
-            return Err(VaultCryptoError::DecryptionFailed);
-        }
+        cipher
+            .decrypt_in_place_detached(
+                Nonce::from_slice(nonce),
+                &aad,
+                &mut *dek,
+                Tag::from_slice(tag_bytes),
+            )
+            .map_err(|_| {
+                dek.zeroize();
+                VaultCryptoError::DecryptionFailed
+            })?;
 
-        let mut dek = Zeroizing::new([0u8; 32]);
-        dek.copy_from_slice(&decrypted);
         Ok(dek)
     }
 
@@ -554,8 +565,13 @@ impl VaultCrypto {
                 "Plaintext exceeds size limit".to_string(),
             ));
         }
+        if aad.len() > MAX_AAD_BYTES {
+            return Err(VaultCryptoError::EncryptionFailed(
+                "AAD exceeds size limit".to_string(),
+            ));
+        }
 
-        let mut nonce = [0u8; 12];
+        let mut nonce = [0u8; NONCE_BYTES];
         OsRng
             .try_fill_bytes(&mut nonce)
             .map_err(|e| VaultCryptoError::EntropyFailed(format!("Falha no CSPRNG: {}", e)))?;
@@ -577,24 +593,27 @@ impl VaultCrypto {
             })?;
 
         Ok(AeadEnvelope {
-            version: 2,
-            cipher: "AES-256-GCM".to_string(),
+            version: ENVELOPE_VERSION_V2,
+            cipher: CIPHER_NAME.to_string(),
             nonce_hex: hex::encode(nonce),
             ciphertext_hex: hex::encode(ciphertext),
         })
     }
 
-    /// Decifra dados locais autenticando estritamente contra o AAD canônico.
+    /// Decifra dados locais in-place autenticando estritamente contra o AAD canônico.
     pub fn decrypt_with_aead(
         key: &[u8; 32],
         env: &AeadEnvelope,
         aad: &[u8],
     ) -> Result<Zeroizing<Vec<u8>>, VaultCryptoError> {
-        if env.version != 2 || env.cipher != "AES-256-GCM" {
+        if env.version != ENVELOPE_VERSION_V2
+            || env.cipher != CIPHER_NAME
+            || aad.len() > MAX_AAD_BYTES
+        {
             return Err(VaultCryptoError::DecryptionFailed);
         }
 
-        if env.nonce_hex.len() != 24 {
+        if env.nonce_hex.len() != NONCE_BYTES * 2 {
             return Err(VaultCryptoError::DecryptionFailed);
         }
 
@@ -603,23 +622,19 @@ impl VaultCrypto {
         let mut nonce_bytes = [0u8; NONCE_BYTES];
         hex::decode_to_slice(&env.nonce_hex, &mut nonce_bytes)
             .map_err(|_| VaultCryptoError::DecryptionFailed)?;
-        let ciphertext =
-            hex::decode(&env.ciphertext_hex).map_err(|_| VaultCryptoError::DecryptionFailed)?;
+
+        let mut buffer = Zeroizing::new(
+            hex::decode(&env.ciphertext_hex).map_err(|_| VaultCryptoError::DecryptionFailed)?,
+        );
 
         let cipher =
             Aes256Gcm::new_from_slice(key).map_err(|_| VaultCryptoError::DecryptionFailed)?;
 
-        let decrypted = cipher
-            .decrypt(
-                Nonce::from_slice(&nonce_bytes),
-                Payload {
-                    msg: &ciphertext,
-                    aad,
-                },
-            )
+        cipher
+            .decrypt_in_place(Nonce::from_slice(&nonce_bytes), aad, &mut *buffer)
             .map_err(|_| VaultCryptoError::DecryptionFailed)?;
 
-        Ok(Zeroizing::new(decrypted))
+        Ok(buffer)
     }
 
     /// Cifra um payload de backup institucional utilizando a subchave de domínio DEVOS/BACKUP/V2 e AAD canônico.
@@ -648,31 +663,6 @@ impl VaultCrypto {
     // Métodos Legados V1 (Mantidos para Migração e Compatibilidade)
     // --------------------------------------------------------------
 
-    fn derive_key(password: &str, salt: &[u8; SALT_BYTES]) -> Result<DerivedKey, VaultCryptoError> {
-        Self::validate_password_size(password)?;
-
-        let params = Params::new(
-            ARGON2_MEMORY_KIB,
-            ARGON2_ITERATIONS,
-            ARGON2_LANES,
-            Some(KEY_BYTES),
-        )
-        .map_err(|_| {
-            VaultCryptoError::EncryptionFailed("Invalid Argon2id parameters.".to_string())
-        })?;
-
-        let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
-        let mut derived_key = DerivedKey([0u8; KEY_BYTES]);
-
-        argon2
-            .hash_password_into(password.as_bytes(), salt, &mut derived_key.0)
-            .map_err(|_| {
-                VaultCryptoError::EncryptionFailed("Argon2id key derivation failed.".to_string())
-            })?;
-
-        Ok(derived_key)
-    }
-
     pub fn encrypt(
         password: &str,
         plaintext: &[u8],
@@ -695,8 +685,8 @@ impl VaultCrypto {
             .try_fill_bytes(&mut nonce_bytes)
             .map_err(|e| VaultCryptoError::EntropyFailed(format!("CSPRNG error: {}", e)))?;
 
-        let derived_key = Self::derive_key(password, &salt)?;
-        let cipher = Aes256Gcm::new_from_slice(&derived_key.0).map_err(|_| {
+        let derived_key = Self::derive_kek(password, &salt)?;
+        let cipher = Aes256Gcm::new_from_slice(&*derived_key).map_err(|_| {
             VaultCryptoError::EncryptionFailed("AES-256-GCM initialization failed.".to_string())
         })?;
 
@@ -720,13 +710,7 @@ impl VaultCrypto {
         envelope: &EncryptedEnvelope,
     ) -> Result<Vec<u8>, VaultCryptoError> {
         Self::validate_envelope_metadata(envelope)?;
-
-        if password.is_empty()
-            || password.len() > MAX_PASSWORD_BYTES
-            || password.chars().count() > MAX_PASSWORD_CHARS
-        {
-            return Err(VaultCryptoError::DecryptionFailed);
-        }
+        Self::validate_password_size(password).map_err(|_| VaultCryptoError::DecryptionFailed)?;
 
         if envelope.salt_hex.len() != SALT_BYTES * 2 || envelope.nonce_hex.len() != NONCE_BYTES * 2
         {
@@ -743,28 +727,32 @@ impl VaultCrypto {
         hex::decode_to_slice(&envelope.nonce_hex, &mut nonce_bytes)
             .map_err(|_| VaultCryptoError::DecryptionFailed)?;
 
-        let ciphertext = hex::decode(&envelope.ciphertext_hex)
-            .map_err(|_| VaultCryptoError::DecryptionFailed)?;
+        let mut buffer = Zeroizing::new(
+            hex::decode(&envelope.ciphertext_hex)
+                .map_err(|_| VaultCryptoError::DecryptionFailed)?,
+        );
 
-        if ciphertext.len() < GCM_TAG_BYTES || ciphertext.len() > MAX_CIPHERTEXT_BYTES {
+        if buffer.len() < GCM_TAG_BYTES || buffer.len() > MAX_CIPHERTEXT_BYTES {
             return Err(VaultCryptoError::DecryptionFailed);
         }
 
         let derived_key =
-            Self::derive_key(password, &salt).map_err(|_| VaultCryptoError::DecryptionFailed)?;
+            Self::derive_kek(password, &salt).map_err(|_| VaultCryptoError::DecryptionFailed)?;
 
-        let cipher = Aes256Gcm::new_from_slice(&derived_key.0)
+        let cipher = Aes256Gcm::new_from_slice(&*derived_key)
             .map_err(|_| VaultCryptoError::DecryptionFailed)?;
 
         let nonce = Nonce::from_slice(&nonce_bytes);
         cipher
-            .decrypt(nonce, ciphertext.as_ref())
-            .map_err(|_| VaultCryptoError::DecryptionFailed)
+            .decrypt_in_place(nonce, b"", &mut *buffer)
+            .map_err(|_| VaultCryptoError::DecryptionFailed)?;
+
+        Ok(std::mem::take(&mut *buffer))
     }
 }
 
 // ----------------------------------------------------------------------
-// Testes unitários (Fase 0)
+// Testes unitários (Fase 0 + Regressão de Auditoria)
 // ----------------------------------------------------------------------
 
 #[cfg(test)]
@@ -1062,5 +1050,64 @@ mod tests {
             KdfProfile::validate_and_decode(&bad_hex_len),
             Err(VaultCryptoError::CorruptedOrUnsupportedParameters)
         ));
+    }
+
+    // --------------------------------------------------------------
+    // Testes de Regressão da Auditoria AppSec
+    // --------------------------------------------------------------
+
+    #[test]
+    fn test_aad_domain_rejects_identifier_exceeding_u16_max_without_silent_truncation() {
+        let oversized_id = "a".repeat((u16::MAX as usize) + 1);
+        let domain = AadDomain::SsiCredential {
+            credential_id: &oversized_id,
+        };
+
+        assert!(matches!(
+            domain.try_to_canonical_bytes(),
+            Err(VaultCryptoError::CorruptedOrUnsupportedParameters)
+        ));
+    }
+
+    #[test]
+    fn test_aead_rejects_oversized_aad_payload() {
+        let key = [0x11u8; 32];
+        let oversized_aad = vec![0xAAu8; (256 * 1024) + 1];
+
+        assert!(matches!(
+            VaultCrypto::encrypt_with_aead(&key, b"secret", &oversized_aad),
+            Err(VaultCryptoError::EncryptionFailed(_))
+        ));
+    }
+
+    #[test]
+    fn test_kdf_metadata_hash_prevents_boundary_collision_between_variable_fields() {
+        let salt = [0x33u8; 16];
+        let h1 = VaultCrypto::compute_kdf_metadata_hash(
+            "Argon2idV2Profile1",
+            "Argon2id",
+            0x13,
+            &salt,
+            65536,
+            3,
+            1,
+            "AES-256-GCM",
+            2,
+        );
+        let h2 = VaultCrypto::compute_kdf_metadata_hash(
+            "Argon2idV2",
+            "Profile1Argon2id",
+            0x13,
+            &salt,
+            65536,
+            3,
+            1,
+            "AES-256-GCM",
+            2,
+        );
+        assert_ne!(
+            h1, h2,
+            "Campos de tamanho variável com fronteiras deslocadas NÃO podem colidir no hash de metadados"
+        );
     }
 }

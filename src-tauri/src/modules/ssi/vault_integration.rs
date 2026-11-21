@@ -6,6 +6,8 @@
 //! - Validar a integridade criptográfica após reinicializações (Fail-Closed).
 //! - Falhar explicitamente (nunca sobrescrever) em qualquer divergência entre semente e registro local.
 
+use rand::RngCore;
+use rand::rngs::OsRng;
 use rusqlite::{Connection, TransactionBehavior};
 use thiserror::Error;
 use zeroize::Zeroizing;
@@ -20,6 +22,10 @@ use super::keys::{self, MAX_SEED_BYTES, MIN_SEED_BYTES};
 use super::repository::{LocalDidRecord, SsiRepository, SsiStorageError};
 
 const MAX_SSI_DOMAIN_ID_BYTES: usize = 256;
+const MAX_SSI_CREDENTIAL_BYTES: usize = 256 * 1024;
+const EXPECTED_DERIVATION_SCHEME: &str = "SLIP-0010";
+const EXPECTED_DERIVATION_PATH: &str = "m/7391'/0'/0'/0'";
+const EXPECTED_KEY_VERSION: u32 = 1;
 
 fn validate_ssi_domain_id(id: &str) -> Result<(), SsiVaultError> {
     let trimmed = id.trim();
@@ -63,6 +69,58 @@ pub enum SsiVaultError {
 pub struct SsiVaultService;
 
 impl SsiVaultService {
+    /// Deriva a chave pública Ed25519 e o `did:key` correspondente a partir da semente SLIP-0010.
+    fn derive_expected_identity(seed: &[u8]) -> Result<([u8; 32], String), SsiVaultError> {
+        let ssi_key = keys::derive_holder_ssi_key(seed).map_err(SsiError::Slip10)?;
+        let public_key = ssi_key.public_key().map_err(SsiError::Slip10)?;
+        let expected_did = did::encode_did_key(&public_key);
+        Ok((public_key, expected_did))
+    }
+
+    /// Valida a integridade criptográfica e os metadados normativos de um `LocalDidRecord`
+    /// contra o DID e a chave pública esperados.
+    fn verify_record_integrity(
+        record: &LocalDidRecord,
+        expected_did: &str,
+        expected_public_key: &[u8; 32],
+    ) -> Result<(), SsiVaultError> {
+        if record.did != expected_did {
+            return Err(SsiVaultError::IntegrityMismatch {
+                expected_did: expected_did.to_string(),
+                stored_did: record.did.clone(),
+            });
+        }
+
+        if &record.public_key != expected_public_key {
+            let stored_pubkey_did = did::encode_did_key(&record.public_key);
+            return Err(SsiVaultError::IntegrityMismatch {
+                expected_did: expected_did.to_string(),
+                stored_did: stored_pubkey_did,
+            });
+        }
+
+        if record.method != "key"
+            || record.derivation_scheme != EXPECTED_DERIVATION_SCHEME
+            || record.derivation_path != EXPECTED_DERIVATION_PATH
+            || record.key_version != EXPECTED_KEY_VERSION
+            || !record.is_primary
+        {
+            return Err(SsiVaultError::IntegrityMismatch {
+                expected_did: expected_did.to_string(),
+                stored_did: format!(
+                    "{} (metadata tampered: scheme={}, path={}, v={}, primary={})",
+                    record.did,
+                    record.derivation_scheme,
+                    record.derivation_path,
+                    record.key_version,
+                    record.is_primary
+                ),
+            });
+        }
+
+        Ok(())
+    }
+
     /// Inicializa a identidade soberana primária do holder a partir da semente BIP-39 desbloqueada,
     /// ou verifica com rigor se o registro persistido confere com a semente fornecida.
     ///
@@ -75,9 +133,7 @@ impl SsiVaultService {
         seed: &[u8],
     ) -> Result<LocalDidRecord, SsiVaultError> {
         // 1. Derivação determinística no caminho SLIP-0010 m/7391'/0'/0'/0'
-        let ssi_key = keys::derive_holder_ssi_key(seed).map_err(SsiError::Slip10)?;
-        let public_key = ssi_key.public_key().map_err(SsiError::Slip10)?;
-        let expected_did = did::encode_did_key(&public_key);
+        let (public_key, expected_did) = Self::derive_expected_identity(seed)?;
 
         // 2. Transação IMMEDIATE atômica para leitura-verificação-inserção sem TOCTOU
         let tx = conn
@@ -87,12 +143,7 @@ impl SsiVaultService {
         let existing = SsiRepository::get_primary_did(&tx)?;
 
         if let Some(record) = existing {
-            if record.did != expected_did || record.public_key != public_key {
-                return Err(SsiVaultError::IntegrityMismatch {
-                    expected_did,
-                    stored_did: record.did,
-                });
-            }
+            Self::verify_record_integrity(&record, &expected_did, &public_key)?;
 
             tx.commit().map_err(SsiStorageError::Sqlite)?;
             Ok(record)
@@ -103,9 +154,9 @@ impl SsiVaultService {
                 did: expected_did,
                 method: "key".to_string(),
                 public_key,
-                derivation_scheme: "SLIP-0010".to_string(),
-                derivation_path: "m/7391'/0'/0'/0'".to_string(),
-                key_version: 1,
+                derivation_scheme: EXPECTED_DERIVATION_SCHEME.to_string(),
+                derivation_path: EXPECTED_DERIVATION_PATH.to_string(),
+                key_version: EXPECTED_KEY_VERSION,
                 is_primary: true,
                 created_at: now,
             };
@@ -121,19 +172,12 @@ impl SsiVaultService {
         conn: &Connection,
         seed: &[u8],
     ) -> Result<LocalDidRecord, SsiVaultError> {
-        let ssi_key = keys::derive_holder_ssi_key(seed).map_err(SsiError::Slip10)?;
-        let public_key = ssi_key.public_key().map_err(SsiError::Slip10)?;
-        let expected_did = did::encode_did_key(&public_key);
+        let (public_key, expected_did) = Self::derive_expected_identity(seed)?;
 
         let stored =
             SsiRepository::get_primary_did(conn)?.ok_or(SsiVaultError::PrimaryIdentityNotFound)?;
 
-        if stored.did != expected_did || stored.public_key != public_key {
-            return Err(SsiVaultError::IntegrityMismatch {
-                expected_did,
-                stored_did: stored.did,
-            });
-        }
+        Self::verify_record_integrity(&stored, &expected_did, &public_key)?;
 
         Ok(stored)
     }
@@ -148,12 +192,7 @@ impl SsiVaultService {
         };
 
         let expected_did = did::encode_did_key(&record.public_key);
-        if record.did != expected_did {
-            return Err(SsiVaultError::IntegrityMismatch {
-                expected_did,
-                stored_did: record.did,
-            });
-        }
+        Self::verify_record_integrity(&record, &expected_did, &record.public_key)?;
 
         Ok(Some(record))
     }
@@ -173,7 +212,7 @@ impl SsiVaultService {
         }
 
         let subkey = Subkeys::derive_ssi_key(dek);
-        let aad = AadDomain::SsiRootSecret { ssi_vault_id }.to_canonical_bytes();
+        let aad = AadDomain::SsiRootSecret { ssi_vault_id }.try_to_canonical_bytes()?;
         let envelope = VaultCrypto::encrypt_with_aead(&subkey, secret_bytes, &aad)?;
         Ok(envelope)
     }
@@ -187,7 +226,7 @@ impl SsiVaultService {
         validate_ssi_domain_id(ssi_vault_id)?;
 
         let subkey = Subkeys::derive_ssi_key(dek);
-        let aad = AadDomain::SsiRootSecret { ssi_vault_id }.to_canonical_bytes();
+        let aad = AadDomain::SsiRootSecret { ssi_vault_id }.try_to_canonical_bytes()?;
         let decrypted = VaultCrypto::decrypt_with_aead(&subkey, envelope, &aad)?;
         if !(MIN_SEED_BYTES..=MAX_SEED_BYTES).contains(&decrypted.len()) {
             return Err(SsiVaultError::VaultCrypto(
@@ -204,14 +243,14 @@ impl SsiVaultService {
         cred_bytes: &[u8],
     ) -> Result<AeadEnvelope, SsiVaultError> {
         validate_ssi_domain_id(credential_id)?;
-        if cred_bytes.is_empty() {
+        if cred_bytes.is_empty() || cred_bytes.len() > MAX_SSI_CREDENTIAL_BYTES {
             return Err(SsiVaultError::VaultCrypto(
                 VaultCryptoError::CorruptedOrUnsupportedParameters,
             ));
         }
 
         let subkey = Subkeys::derive_ssi_key(dek);
-        let aad = AadDomain::SsiCredential { credential_id }.to_canonical_bytes();
+        let aad = AadDomain::SsiCredential { credential_id }.try_to_canonical_bytes()?;
         let envelope = VaultCrypto::encrypt_with_aead(&subkey, cred_bytes, &aad)?;
         Ok(envelope)
     }
@@ -225,25 +264,49 @@ impl SsiVaultService {
         validate_ssi_domain_id(credential_id)?;
 
         let subkey = Subkeys::derive_ssi_key(dek);
-        let aad = AadDomain::SsiCredential { credential_id }.to_canonical_bytes();
+        let aad = AadDomain::SsiCredential { credential_id }.try_to_canonical_bytes()?;
         let decrypted = VaultCrypto::decrypt_with_aead(&subkey, envelope, &aad)?;
+        if decrypted.is_empty() || decrypted.len() > MAX_SSI_CREDENTIAL_BYTES {
+            return Err(SsiVaultError::VaultCrypto(
+                VaultCryptoError::CorruptedOrUnsupportedParameters,
+            ));
+        }
         Ok(decrypted)
     }
 
-    /// Gera entropia de 64 bytes para semente raiz SSI completamente independente da seed Web3 (ADR-001 §2.1).
-    pub fn generate_independent_ssi_root_entropy() -> [u8; 64] {
-        use rand::RngCore;
-        let mut entropy = [0u8; 64];
-        rand::rngs::OsRng.fill_bytes(&mut entropy);
-        entropy
+    /// Gera entropia de 64 bytes para semente raiz SSI em memória protegida por `Zeroizing`
+    /// e tratando falhas do CSPRNG do SO sem pânico.
+    pub fn try_generate_independent_ssi_root_entropy()
+    -> Result<Zeroizing<[u8; 64]>, SsiVaultError> {
+        let mut entropy = Zeroizing::new([0u8; 64]);
+        OsRng.try_fill_bytes(&mut *entropy).map_err(|e| {
+            SsiVaultError::VaultCrypto(VaultCryptoError::EntropyFailed(format!(
+                "Falha no CSPRNG do SO ao gerar entropia SSI: {}",
+                e
+            )))
+        })?;
+        Ok(entropy)
     }
 
-    /// Assina um payload/declaração SSI com a chave Ed25519 derivada da raiz SSI segura.
+    /// Gera entropia de 64 bytes para semente raiz SSI completamente independente da seed Web3 (ADR-001 §2.1).
+    /// Mantém a assinatura pública original retornando `Zeroizing<[u8; 64]>` desreferenciado.
+    pub fn generate_independent_ssi_root_entropy() -> [u8; 64] {
+        let entropy = Self::try_generate_independent_ssi_root_entropy()
+            .expect("OS CSPRNG entropy generation failed");
+        *entropy
+    }
+
+    /// Assina um payload/declaração SSI não-vazio com a chave Ed25519 derivada da raiz SSI segura.
     /// A chave privada e a semente residem exclusivamente em memória segura com Zeroize.
     pub fn sign_with_ssi_root(
         root_entropy: &[u8],
         payload: &[u8],
     ) -> Result<[u8; 64], SsiVaultError> {
+        if payload.is_empty() {
+            return Err(SsiVaultError::VaultCrypto(
+                VaultCryptoError::CorruptedOrUnsupportedParameters,
+            ));
+        }
         let ssi_key = keys::derive_holder_ssi_key(root_entropy).map_err(SsiError::Slip10)?;
         let signature = ssi_key.sign(payload).map_err(SsiError::Slip10)?;
         Ok(signature)
@@ -259,20 +322,20 @@ mod tests {
         use ring::signature::UnparsedPublicKey;
 
         // 1. Gera raiz SSI independente (não derivada da seed Web3)
-        let ssi_root1 = SsiVaultService::generate_independent_ssi_root_entropy();
-        let ssi_root2 = SsiVaultService::generate_independent_ssi_root_entropy();
-        assert_ne!(ssi_root1, ssi_root2);
+        let ssi_root1 = SsiVaultService::try_generate_independent_ssi_root_entropy().unwrap();
+        let ssi_root2 = SsiVaultService::try_generate_independent_ssi_root_entropy().unwrap();
+        assert_ne!(*ssi_root1, *ssi_root2);
 
         // 2. Deriva chave pública Ed25519 e DID correspondente
-        let key = keys::derive_holder_ssi_key(&ssi_root1).expect("Derivação da chave SSI");
+        let key = keys::derive_holder_ssi_key(&*ssi_root1).expect("Derivação da chave SSI");
         let pubkey = key.public_key().expect("Chave pública Ed25519");
         let did = did::encode_did_key(&pubkey);
         assert!(did.starts_with("did:key:z6Mk"));
 
         // 3. Assinatura de uma declaração de posse / credencial W3C
         let statement = b"DevOS Verifiable Presentation: Holder Alice Authorization Token";
-        let signature =
-            SsiVaultService::sign_with_ssi_root(&ssi_root1, statement).expect("Assinatura Ed25519");
+        let signature = SsiVaultService::sign_with_ssi_root(&*ssi_root1, statement)
+            .expect("Assinatura Ed25519");
 
         // 4. Validação da assinatura com a chave pública derivada
         let verifier = UnparsedPublicKey::new(&ring::signature::ED25519, pubkey.as_slice());
@@ -285,6 +348,9 @@ mod tests {
                 .verify(tampered_statement, signature.as_slice())
                 .is_err()
         );
+
+        // 6. Rejeição de assinatura sobre payload vazio
+        assert!(SsiVaultService::sign_with_ssi_root(&*ssi_root1, b"").is_err());
     }
 
     #[test]
@@ -370,8 +436,34 @@ mod tests {
             SsiVaultService::seal_ssi_root_secret(&master_dek, "valid_id", &[0x42u8; 65]).is_err()
         );
 
-        // Credencial vazia ou com ID inválido deve ser rejeitada
+        // Credencial vazia, excedendo 256 KiB ou com ID inválido deve ser rejeitada
         assert!(SsiVaultService::seal_ssi_credential(&master_dek, "", b"payload").is_err());
         assert!(SsiVaultService::seal_ssi_credential(&master_dek, "cred_1", b"").is_err());
+        let oversized_cred = vec![b'x'; MAX_SSI_CREDENTIAL_BYTES + 1];
+        assert!(
+            SsiVaultService::seal_ssi_credential(&master_dek, "cred_1", &oversized_cred).is_err()
+        );
+    }
+
+    #[test]
+    fn test_unseal_ssi_credential_rejects_forged_empty_plaintext_envelope() {
+        let master_dek = [0x88u8; 32];
+        let cred_id = "vc:devos:empty:test";
+        let subkey = Subkeys::derive_ssi_key(&master_dek);
+        let aad = AadDomain::SsiCredential {
+            credential_id: cred_id,
+        }
+        .to_canonical_bytes();
+
+        // Forja um envelope AEAD válido cifrando slice vazio b"" diretamente com a subchave SSI
+        let empty_env = VaultCrypto::encrypt_with_aead(&subkey, b"", &aad).unwrap();
+
+        // unseal_ssi_credential DEVE rejeitar credencial vazia decifrada
+        assert!(matches!(
+            SsiVaultService::unseal_ssi_credential(&master_dek, cred_id, &empty_env),
+            Err(SsiVaultError::VaultCrypto(
+                VaultCryptoError::CorruptedOrUnsupportedParameters
+            ))
+        ));
     }
 }

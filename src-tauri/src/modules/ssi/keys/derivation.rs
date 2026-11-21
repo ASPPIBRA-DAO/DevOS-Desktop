@@ -10,7 +10,7 @@ use hmac::{Hmac, Mac};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use sha2::Sha512;
 use thiserror::Error;
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 type HmacSha512 = Hmac<Sha512>;
 
@@ -80,7 +80,7 @@ impl ExtendedEd25519Key {
         let mut mac =
             HmacSha512::new_from_slice(ED25519_SEED_KEY).map_err(|_| Slip10Error::HmacInitError)?;
         mac.update(seed);
-        let mut result = mac.finalize().into_bytes();
+        let result = Zeroizing::new(mac.finalize().into_bytes());
 
         let mut key = Self {
             private_key: [0u8; 32],
@@ -88,45 +88,43 @@ impl ExtendedEd25519Key {
         };
         key.private_key.copy_from_slice(&result[0..32]);
         key.chain_code.copy_from_slice(&result[32..64]);
-        result.as_mut_slice().zeroize();
 
         Ok(key)
+    }
+
+    /// Deriva um filho hardened atualizando a estrutura *in-place* para evitar
+    /// cópias temporárias de `ExtendedEd25519Key` na stack durante derivações multi-nível.
+    pub fn derive_child_in_place(&mut self, index: u32) -> Result<(), Slip10Error> {
+        if index < HARDENED_OFFSET {
+            return Err(Slip10Error::NonHardenedIndex(index));
+        }
+
+        let mut data = Zeroizing::new([0u8; 37]);
+        data[0] = 0x00;
+        data[1..33].copy_from_slice(&self.private_key);
+        data[33..37].copy_from_slice(&index.to_be_bytes());
+
+        let mut mac = HmacSha512::new_from_slice(&self.chain_code)
+            .map_err(|_| Slip10Error::HmacInitError)?;
+        mac.update(&*data);
+        drop(data);
+
+        let result = Zeroizing::new(mac.finalize().into_bytes());
+        self.private_key.copy_from_slice(&result[0..32]);
+        self.chain_code.copy_from_slice(&result[32..64]);
+
+        Ok(())
     }
 
     /// Deriva um filho hardened conforme o passo do SLIP-0010:
     /// Data = 0x00 || parent_private_key (32 bytes) || index (4 bytes BE).
     pub fn derive_child(&self, index: u32) -> Result<Self, Slip10Error> {
-        if index < HARDENED_OFFSET {
-            return Err(Slip10Error::NonHardenedIndex(index));
-        }
-
-        let mut data = [0u8; 37];
-        data[0] = 0x00;
-        data[1..33].copy_from_slice(&self.private_key);
-        data[33..37].copy_from_slice(&index.to_be_bytes());
-
-        let mac_init = HmacSha512::new_from_slice(&self.chain_code);
-        let mut mac = match mac_init {
-            Ok(m) => m,
-            Err(_) => {
-                data.zeroize();
-                return Err(Slip10Error::HmacInitError);
-            }
+        let mut child = Self {
+            private_key: self.private_key,
+            chain_code: self.chain_code,
         };
-        mac.update(&data);
-        data.zeroize();
-
-        let mut result = mac.finalize().into_bytes();
-
-        let mut key = Self {
-            private_key: [0u8; 32],
-            chain_code: [0u8; 32],
-        };
-        key.private_key.copy_from_slice(&result[0..32]);
-        key.chain_code.copy_from_slice(&result[32..64]);
-        result.as_mut_slice().zeroize();
-
-        Ok(key)
+        child.derive_child_in_place(index)?;
+        Ok(child)
     }
 
     /// Deriva a chave pública Ed25519 de 32 bytes correspondente à chave privada.
@@ -150,12 +148,13 @@ impl ExtendedEd25519Key {
     }
 }
 
-/// Deriva a chave Ed25519 do titular no caminho padrão oficial m/7391'/0'/0'/0'.
+/// Deriva a chave Ed25519 do titular no caminho padrão oficial m/7391'/0'/0'/0'
+/// mutando o acumulador *in-place* para minimizar cópias de chaves intermediárias na stack.
 pub fn derive_holder_ssi_key(seed: &[u8]) -> Result<ExtendedEd25519Key, Slip10Error> {
     let mut current = ExtendedEd25519Key::master_from_seed(seed)?;
 
     for &index in &DEVOS_DEFAULT_SSI_PATH {
-        current = current.derive_child(index)?;
+        current.derive_child_in_place(index)?;
     }
 
     Ok(current)
