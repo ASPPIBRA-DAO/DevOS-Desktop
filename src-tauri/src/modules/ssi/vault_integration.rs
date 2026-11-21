@@ -4,9 +4,9 @@
 //! - Derivar o DID a partir da semente BIP-39 (SLIP-0010).
 //! - Persistir apenas metadados e chave pública de 32 bytes no devos_vault.sqlite.
 //! - Validar a integridade criptográfica após reinicializações (Fail-Closed).
-//! - Rejeitar silenciosamente qualquer divergência entre semente e registro local.
+//! - Falhar explicitamente (nunca sobrescrever) em qualquer divergência entre semente e registro local.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, TransactionBehavior};
 use thiserror::Error;
 use zeroize::Zeroizing;
 
@@ -16,8 +16,23 @@ use crate::modules::vault::encryption::{
 
 use super::SsiError;
 use super::did;
-use super::keys;
+use super::keys::{self, MAX_SEED_BYTES, MIN_SEED_BYTES};
 use super::repository::{LocalDidRecord, SsiRepository, SsiStorageError};
+
+const MAX_SSI_DOMAIN_ID_BYTES: usize = 256;
+
+fn validate_ssi_domain_id(id: &str) -> Result<(), SsiVaultError> {
+    let trimmed = id.trim();
+    if trimmed.is_empty()
+        || id.len() > MAX_SSI_DOMAIN_ID_BYTES
+        || id.chars().any(|c| c.is_control())
+    {
+        return Err(SsiVaultError::VaultCrypto(
+            VaultCryptoError::CorruptedOrUnsupportedParameters,
+        ));
+    }
+    Ok(())
+}
 
 #[derive(Debug, Error)]
 pub enum SsiVaultError {
@@ -52,6 +67,7 @@ impl SsiVaultService {
     /// ou verifica com rigor se o registro persistido confere com a semente fornecida.
     ///
     /// Regra de Segurança:
+    /// Executa em transação IMMEDIATE para eliminar condições de corrida (TOCTOU).
     /// Se a identidade já existir, o método NUNCA a sobrescreve silenciosamente.
     /// Em caso de divergência criptográfica, retorna `SsiVaultError::IntegrityMismatch`.
     pub fn initialize_or_verify_primary_identity(
@@ -63,11 +79,14 @@ impl SsiVaultService {
         let public_key = ssi_key.public_key().map_err(SsiError::Slip10)?;
         let expected_did = did::encode_did_key(&public_key);
 
-        // 2. Consulta o registro persistido atual
-        let existing = SsiRepository::get_primary_did(conn)?;
+        // 2. Transação IMMEDIATE atômica para leitura-verificação-inserção sem TOCTOU
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(SsiStorageError::Sqlite)?;
+
+        let existing = SsiRepository::get_primary_did(&tx)?;
 
         if let Some(record) = existing {
-            // Verificação rigorosa de integridade
             if record.did != expected_did || record.public_key != public_key {
                 return Err(SsiVaultError::IntegrityMismatch {
                     expected_did,
@@ -75,9 +94,10 @@ impl SsiVaultService {
                 });
             }
 
+            tx.commit().map_err(SsiStorageError::Sqlite)?;
             Ok(record)
         } else {
-            // 3. Primeira inicialização: persiste o DID primário
+            // 3. Primeira inicialização: persiste o DID primário atomicamente
             let now = chrono::Utc::now().timestamp();
             let new_record = LocalDidRecord {
                 did: expected_did,
@@ -90,7 +110,8 @@ impl SsiVaultService {
                 created_at: now,
             };
 
-            SsiRepository::save_did(conn, &new_record)?;
+            SsiRepository::save_did(&tx, &new_record)?;
+            tx.commit().map_err(SsiStorageError::Sqlite)?;
             Ok(new_record)
         }
     }
@@ -117,12 +138,24 @@ impl SsiVaultService {
         Ok(stored)
     }
 
-    /// Consulta pública dos metadados da identidade primária (não requer semente nem desbloqueio).
+    /// Consulta pública dos metadados da identidade primária (não requer semente nem desbloqueio),
+    /// validando a consistência auto-certificável entre `public_key` e `did`.
     pub fn get_public_primary_identity(
         conn: &Connection,
     ) -> Result<Option<LocalDidRecord>, SsiVaultError> {
-        let record = SsiRepository::get_primary_did(conn)?;
-        Ok(record)
+        let Some(record) = SsiRepository::get_primary_did(conn)? else {
+            return Ok(None);
+        };
+
+        let expected_did = did::encode_did_key(&record.public_key);
+        if record.did != expected_did {
+            return Err(SsiVaultError::IntegrityMismatch {
+                expected_did,
+                stored_did: record.did,
+            });
+        }
+
+        Ok(Some(record))
     }
 
     /// Cifra o segredo raiz SSI utilizando a subchave de domínio DEVOS/SSI/V2 e AAD canônico.
@@ -132,6 +165,13 @@ impl SsiVaultService {
         ssi_vault_id: &str,
         secret_bytes: &[u8],
     ) -> Result<AeadEnvelope, SsiVaultError> {
+        validate_ssi_domain_id(ssi_vault_id)?;
+        if !(MIN_SEED_BYTES..=MAX_SEED_BYTES).contains(&secret_bytes.len()) {
+            return Err(SsiVaultError::VaultCrypto(
+                VaultCryptoError::CorruptedOrUnsupportedParameters,
+            ));
+        }
+
         let subkey = Subkeys::derive_ssi_key(dek);
         let aad = AadDomain::SsiRootSecret { ssi_vault_id }.to_canonical_bytes();
         let envelope = VaultCrypto::encrypt_with_aead(&subkey, secret_bytes, &aad)?;
@@ -144,9 +184,16 @@ impl SsiVaultService {
         ssi_vault_id: &str,
         envelope: &AeadEnvelope,
     ) -> Result<Zeroizing<Vec<u8>>, SsiVaultError> {
+        validate_ssi_domain_id(ssi_vault_id)?;
+
         let subkey = Subkeys::derive_ssi_key(dek);
         let aad = AadDomain::SsiRootSecret { ssi_vault_id }.to_canonical_bytes();
         let decrypted = VaultCrypto::decrypt_with_aead(&subkey, envelope, &aad)?;
+        if !(MIN_SEED_BYTES..=MAX_SEED_BYTES).contains(&decrypted.len()) {
+            return Err(SsiVaultError::VaultCrypto(
+                VaultCryptoError::CorruptedOrUnsupportedParameters,
+            ));
+        }
         Ok(decrypted)
     }
 
@@ -156,6 +203,13 @@ impl SsiVaultService {
         credential_id: &str,
         cred_bytes: &[u8],
     ) -> Result<AeadEnvelope, SsiVaultError> {
+        validate_ssi_domain_id(credential_id)?;
+        if cred_bytes.is_empty() {
+            return Err(SsiVaultError::VaultCrypto(
+                VaultCryptoError::CorruptedOrUnsupportedParameters,
+            ));
+        }
+
         let subkey = Subkeys::derive_ssi_key(dek);
         let aad = AadDomain::SsiCredential { credential_id }.to_canonical_bytes();
         let envelope = VaultCrypto::encrypt_with_aead(&subkey, cred_bytes, &aad)?;
@@ -168,6 +222,8 @@ impl SsiVaultService {
         credential_id: &str,
         envelope: &AeadEnvelope,
     ) -> Result<Zeroizing<Vec<u8>>, SsiVaultError> {
+        validate_ssi_domain_id(credential_id)?;
+
         let subkey = Subkeys::derive_ssi_key(dek);
         let aad = AadDomain::SsiCredential { credential_id }.to_canonical_bytes();
         let decrypted = VaultCrypto::decrypt_with_aead(&subkey, envelope, &aad)?;
@@ -287,5 +343,35 @@ mod tests {
         let fail =
             SsiVaultService::unseal_ssi_credential(&master_dek, "vc:devos:diploma:999", &env);
         assert!(fail.is_err());
+    }
+
+    #[test]
+    fn test_seal_and_unseal_reject_invalid_domain_ids_and_empty_secrets() {
+        let master_dek = [0x55u8; 32];
+        let valid_secret = [0x42u8; 32];
+
+        // IDs vazios, com controle ou excedendo 256 bytes devem ser rejeitados
+        assert!(SsiVaultService::seal_ssi_root_secret(&master_dek, "", &valid_secret).is_err());
+        assert!(SsiVaultService::seal_ssi_root_secret(&master_dek, "   ", &valid_secret).is_err());
+        assert!(
+            SsiVaultService::seal_ssi_root_secret(&master_dek, "id\0invalido", &valid_secret)
+                .is_err()
+        );
+        assert!(
+            SsiVaultService::seal_ssi_root_secret(&master_dek, &"a".repeat(257), &valid_secret)
+                .is_err()
+        );
+
+        // Segredo raiz SSI com menos de 16 bytes ou mais de 64 bytes deve ser rejeitado
+        assert!(
+            SsiVaultService::seal_ssi_root_secret(&master_dek, "valid_id", &[0x42u8; 15]).is_err()
+        );
+        assert!(
+            SsiVaultService::seal_ssi_root_secret(&master_dek, "valid_id", &[0x42u8; 65]).is_err()
+        );
+
+        // Credencial vazia ou com ID inválido deve ser rejeitada
+        assert!(SsiVaultService::seal_ssi_credential(&master_dek, "", b"payload").is_err());
+        assert!(SsiVaultService::seal_ssi_credential(&master_dek, "cred_1", b"").is_err());
     }
 }
