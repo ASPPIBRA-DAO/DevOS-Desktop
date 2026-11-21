@@ -167,7 +167,9 @@ mod tests {
 
         let err = SsiRepository::save_did(&conn, &rec2).unwrap_err();
         match err {
-            SsiStorageError::PrimaryDidAlreadyExists(_) => {}
+            SsiStorageError::PrimaryDidAlreadyExists(existing) => {
+                assert_eq!(existing, "did:key:z6MkSample1");
+            }
             other => panic!("Expected PrimaryDidAlreadyExists, got {:?}", other),
         }
 
@@ -210,5 +212,33 @@ mod tests {
 
         let err = SsiRepository::save_did(&conn, &rec2).unwrap_err();
         assert!(matches!(err, SsiStorageError::DuplicatePublicKey));
+    }
+
+    #[test]
+    fn test_public_primary_identity_detects_tampered_did_vs_pubkey() {
+        let mut conn = setup_in_memory_db();
+        let seed_alice = [0x42u8; 64];
+
+        let record = SsiVaultService::initialize_or_verify_primary_identity(&mut conn, &seed_alice)
+            .expect("initialization must succeed");
+
+        // Simula adulteração direta na coluna `did` no SQLite mantendo a `public_key` original
+        conn.execute(
+            "UPDATE local_dids SET did = 'did:key:z6MkTamperedDid' WHERE is_primary = 1",
+            [],
+        )
+        .expect("tamper row");
+
+        let public_res = SsiVaultService::get_public_primary_identity(&conn);
+        match public_res {
+            Err(SsiVaultError::IntegrityMismatch {
+                expected_did,
+                stored_did,
+            }) => {
+                assert_eq!(expected_did, record.did);
+                assert_eq!(stored_did, "did:key:z6MkTamperedDid");
+            }
+            other => panic!("Expected IntegrityMismatch on tampered public DID, got {:?}", other),
+        }
     }
 }
