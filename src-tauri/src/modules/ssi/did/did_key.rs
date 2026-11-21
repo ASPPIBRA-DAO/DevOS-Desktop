@@ -43,6 +43,9 @@ pub struct DidKeyIdentity {
     pub key_type: String,
 }
 
+/// Limite máximo em bytes para o payload Base58BTC de um did:key Ed25519 (34 bytes -> ~47 chars).
+const MAX_BASE58_PAYLOAD_LEN: usize = 64;
+
 /// Codifica uma chave pública Ed25519 de 32 bytes em uma string canônica did:key.
 pub fn encode_did_key(public_key: &[u8; 32]) -> String {
     let mut buffer = [0u8; 34];
@@ -53,7 +56,8 @@ pub fn encode_did_key(public_key: &[u8; 32]) -> String {
     format!("{}z{}", DID_KEY_PREFIX, multibase)
 }
 
-/// Decodifica um did:key e retorna os 32 bytes da chave pública Ed25519 original.
+/// Decodifica um did:key e retorna os 32 bytes da chave pública Ed25519 original
+/// sem alocação dinâmica no heap e com proteção O(1) contra DoS em Base58.
 pub fn decode_did_key(did: &str) -> Result<[u8; 32], DidKeyError> {
     if !did.starts_with(DID_KEY_PREFIX) {
         return Err(DidKeyError::InvalidPrefix);
@@ -65,12 +69,17 @@ pub fn decode_did_key(did: &str) -> Result<[u8; 32], DidKeyError> {
     }
 
     let base58_payload = &remainder[1..];
-    let decoded = bs58::decode(base58_payload)
-        .into_vec()
+    if base58_payload.is_empty() || base58_payload.len() > MAX_BASE58_PAYLOAD_LEN {
+        return Err(DidKeyError::InvalidBufferLength(base58_payload.len()));
+    }
+
+    let mut decoded = [0u8; MAX_BASE58_PAYLOAD_LEN];
+    let decoded_len = bs58::decode(base58_payload)
+        .onto(&mut decoded)
         .map_err(|e| DidKeyError::Base58DecodeFailed(e.to_string()))?;
 
-    if decoded.len() != 34 {
-        return Err(DidKeyError::InvalidBufferLength(decoded.len()));
+    if decoded_len != 34 {
+        return Err(DidKeyError::InvalidBufferLength(decoded_len));
     }
 
     if decoded[0] != ED25519_MULTICODEC_PREFIX[0] || decoded[1] != ED25519_MULTICODEC_PREFIX[1] {
@@ -123,5 +132,18 @@ mod tests {
         assert!(did.starts_with("did:key:z6Mk"));
         let recovered = decode_did_key(&did).expect("roundtrip");
         assert_eq!(recovered, sample_key);
+    }
+
+    #[test]
+    fn test_decode_rejects_oversized_or_empty_base58_in_o1() {
+        assert!(matches!(
+            decode_did_key("did:key:z"),
+            Err(DidKeyError::InvalidBufferLength(0))
+        ));
+        let huge = format!("did:key:z{}", "1".repeat(4096));
+        assert!(matches!(
+            decode_did_key(&huge),
+            Err(DidKeyError::InvalidBufferLength(4096))
+        ));
     }
 }
