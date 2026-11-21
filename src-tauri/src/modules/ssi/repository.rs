@@ -4,7 +4,7 @@
 //! Apenas metadados e a chave pública de 32 bytes são persistidos.
 //! NENHUMA semente BIP-39 ou chave privada é salva nesta tabela.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -45,18 +45,21 @@ pub struct LocalDidRecord {
 pub struct SsiRepository;
 
 impl SsiRepository {
-    /// Insere ou atualiza um registro de DID na tabela local_dids.
+    /// Insere um novo registro de DID na tabela local_dids.
     ///
     /// Se is_primary for verdadeiro e já existir outro registro com is_primary = 1,
-    /// a operação falha respeitando o índice parcial de unicidade `idx_local_dids_single_primary`.
+    /// a operação falha respeitando o índice parcial de unicidade `idx_local_dids_single_primary`
+    /// e reporta o DID primário já existente no banco.
     pub fn save_did(conn: &Connection, record: &LocalDidRecord) -> Result<(), SsiStorageError> {
         if record.method != "key" {
             return Err(SsiStorageError::InvalidMethod(record.method.clone()));
         }
-        if record.public_key.len() != 32 {
-            return Err(SsiStorageError::InvalidPublicKeyLength(
-                record.public_key.len(),
-            ));
+        if !record.did.starts_with("did:key:z")
+            || record.derivation_scheme.trim().is_empty()
+            || record.derivation_path.trim().is_empty()
+            || record.key_version == 0
+        {
+            return Err(SsiStorageError::InvalidMethod(record.did.clone()));
         }
 
         let is_primary_int = if record.is_primary { 1 } else { 0 };
@@ -82,8 +85,15 @@ impl SsiRepository {
                 if msg.contains("idx_local_dids_single_primary")
                     || msg.contains("local_dids.is_primary")
                 {
-                    SsiStorageError::PrimaryDidAlreadyExists(record.did.clone())
-                } else if msg.contains("UNIQUE constraint failed: local_dids.public_key") {
+                    let existing_did = Self::get_primary_did(conn)
+                        .ok()
+                        .flatten()
+                        .map(|r| r.did)
+                        .unwrap_or_else(|| record.did.clone());
+                    SsiStorageError::PrimaryDidAlreadyExists(existing_did)
+                } else if msg.contains("UNIQUE constraint failed: local_dids.public_key")
+                    || msg.contains("UNIQUE constraint failed: local_dids.did")
+                {
                     SsiStorageError::DuplicatePublicKey
                 } else {
                     SsiStorageError::Sqlite(err)
@@ -147,9 +157,9 @@ impl SsiRepository {
         Ok(list)
     }
 
-    /// Altera atomicamente a identidade primária dentro de uma transação.
+    /// Altera atomicamente a identidade primária dentro de uma transação IMMEDIATE.
     pub fn set_primary_did(conn: &mut Connection, did: &str) -> Result<(), SsiStorageError> {
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
 
         // 1. Confere se o DID alvo existe
         let exists: bool = tx.query_row(
@@ -181,16 +191,27 @@ impl SsiRepository {
     fn row_to_record(row: &rusqlite::Row) -> rusqlite::Result<LocalDidRecord> {
         let did: String = row.get(0)?;
         let method: String = row.get(1)?;
-        let pubkey_bytes: Vec<u8> = row.get(2)?;
+        let pubkey_bytes = row.get_ref(2)?.as_blob()?;
         let derivation_scheme: String = row.get(3)?;
         let derivation_path: String = row.get(4)?;
         let key_version: u32 = row.get(5)?;
         let is_primary_int: i32 = row.get(6)?;
         let created_at: i64 = row.get(7)?;
 
+        if method != "key" {
+            return Err(rusqlite::Error::FromSqlConversionFailure(
+                1,
+                rusqlite::types::Type::Text,
+                Box::new(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "Invalid DID method in local_dids",
+                )),
+            ));
+        }
+
         let mut public_key = [0u8; 32];
         if pubkey_bytes.len() == 32 {
-            public_key.copy_from_slice(&pubkey_bytes);
+            public_key.copy_from_slice(pubkey_bytes);
         } else {
             return Err(rusqlite::Error::FromSqlConversionFailure(
                 2,
