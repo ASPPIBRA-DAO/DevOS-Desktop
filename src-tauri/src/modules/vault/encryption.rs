@@ -137,25 +137,20 @@ impl KdfProfile {
             || env.iterations != Self::ITERATIONS
             || env.parallelism != Self::PARALLELISM
             || env.cipher != "AES-256-GCM"
+            || env.kdf_salt_hex.len() != Self::SALT_LEN * 2
+            || env.nonce_hex.len() != Self::NONCE_LEN * 2
+            || env.wrapped_dek_hex.len() != Self::WRAPPED_DEK_LEN * 2
         {
             return Err(VaultCryptoError::CorruptedOrUnsupportedParameters);
         }
 
-        let salt_bytes = hex::decode(&env.kdf_salt_hex)
+        let mut salt = [0u8; Self::SALT_LEN];
+        hex::decode_to_slice(&env.kdf_salt_hex, &mut salt)
             .map_err(|_| VaultCryptoError::CorruptedOrUnsupportedParameters)?;
-        if salt_bytes.len() != Self::SALT_LEN {
-            return Err(VaultCryptoError::CorruptedOrUnsupportedParameters);
-        }
-        let mut salt = [0u8; 16];
-        salt.copy_from_slice(&salt_bytes);
 
-        let nonce_bytes = hex::decode(&env.nonce_hex)
+        let mut nonce = [0u8; Self::NONCE_LEN];
+        hex::decode_to_slice(&env.nonce_hex, &mut nonce)
             .map_err(|_| VaultCryptoError::CorruptedOrUnsupportedParameters)?;
-        if nonce_bytes.len() != Self::NONCE_LEN {
-            return Err(VaultCryptoError::CorruptedOrUnsupportedParameters);
-        }
-        let mut nonce = [0u8; 12];
-        nonce.copy_from_slice(&nonce_bytes);
 
         let wrapped_dek = hex::decode(&env.wrapped_dek_hex)
             .map_err(|_| VaultCryptoError::CorruptedOrUnsupportedParameters)?;
@@ -274,21 +269,24 @@ impl Subkeys {
     pub const BACKUP_INFO: &'static [u8] = b"DEVOS/BACKUP/V2";
 
     /// Deriva uma subchave de 256 bits a partir da Master DEK utilizando HKDF-SHA256.
+    /// Zeroiza explicitamente o PRK e o OKM intermediários na stack antes de retornar.
     pub fn derive_subkey(master_dek: &[u8; 32], info: &[u8]) -> Zeroizing<[u8; 32]> {
         let salt = [0u8; 32]; // RFC 5869 §2.2 default zero salt
         let mut extractor =
             <HmacSha256 as hmac::Mac>::new_from_slice(&salt).expect("Valid HMAC key");
         extractor.update(master_dek);
-        let prk = extractor.finalize().into_bytes();
+        let mut prk = extractor.finalize().into_bytes();
 
         let mut expander = <HmacSha256 as hmac::Mac>::new_from_slice(&prk).expect("Valid PRK");
+        prk.as_mut_slice().zeroize();
         expander.update(info);
         expander.update(&[0x01]);
-        let okm = expander.finalize().into_bytes();
+        let mut okm = expander.finalize().into_bytes();
 
-        let mut subkey = [0u8; 32];
+        let mut subkey = Zeroizing::new([0u8; 32]);
         subkey.copy_from_slice(&okm[0..32]);
-        Zeroizing::new(subkey)
+        okm.as_mut_slice().zeroize();
+        subkey
     }
 
     pub fn derive_wallets_key(master_dek: &[u8; 32]) -> Zeroizing<[u8; 32]> {
@@ -326,11 +324,21 @@ impl VaultCrypto {
     // Validação de entradas
     // --------------------------------------------------------------
 
-    fn validate_password_size(password: &str) -> Result<(), VaultCryptoError> {
-        if password.len() > MAX_PASSWORD_BYTES || password.chars().count() > MAX_PASSWORD_CHARS {
+    pub(crate) fn validate_password_size(password: &str) -> Result<(), VaultCryptoError> {
+        if password.is_empty()
+            || password.len() > MAX_PASSWORD_BYTES
+            || password.chars().count() > MAX_PASSWORD_CHARS
+        {
             return Err(VaultCryptoError::EncryptionFailed(
-                "Password exceeds the supported size limit.".to_string(),
+                "Password is empty or exceeds the supported size limit.".to_string(),
             ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate_app_id(app_id: &str) -> Result<(), VaultCryptoError> {
+        if app_id.trim().is_empty() || app_id.len() > u16::MAX as usize {
+            return Err(VaultCryptoError::CorruptedOrUnsupportedParameters);
         }
         Ok(())
     }
@@ -362,11 +370,11 @@ impl VaultCrypto {
 
     /// Gera uma DEK criptograficamente segura de 256 bits usando CSPRNG do sistema operacional (OsRng).
     pub fn generate_dek() -> Result<Zeroizing<[u8; 32]>, VaultCryptoError> {
-        let mut dek = [0u8; 32];
-        OsRng.try_fill_bytes(&mut dek).map_err(|e| {
+        let mut dek = Zeroizing::new([0u8; 32]);
+        OsRng.try_fill_bytes(&mut *dek).map_err(|e| {
             VaultCryptoError::EntropyFailed(format!("Falha no CSPRNG do SO: {}", e))
         })?;
-        Ok(Zeroizing::new(dek))
+        Ok(dek)
     }
 
     /// Deriva a KEK de 256 bits a partir da senha mestre utilizando Argon2id com o perfil homologado.
@@ -384,13 +392,13 @@ impl VaultCrypto {
         .map_err(|_| VaultCryptoError::CorruptedOrUnsupportedParameters)?;
 
         let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
-        let mut kek = [0u8; 32];
+        let mut kek = Zeroizing::new([0u8; 32]);
         argon2
-            .hash_password_into(password.as_bytes(), salt, &mut kek)
+            .hash_password_into(password.as_bytes(), salt, &mut *kek)
             .map_err(|_| {
                 VaultCryptoError::EncryptionFailed("Argon2id key derivation failed.".to_string())
             })?;
-        Ok(Zeroizing::new(kek))
+        Ok(kek)
     }
 
     /// Calcula o hash SHA-256 canônico dos metadados da KDF para injeção no AAD do Wrapped DEK.
@@ -428,6 +436,8 @@ impl VaultCrypto {
         salt: &[u8; 16],
         app_id: &str,
     ) -> Result<WrappedDekEnvelope, VaultCryptoError> {
+        Self::validate_app_id(app_id)?;
+
         let mut nonce = [0u8; 12];
         OsRng.try_fill_bytes(&mut nonce).map_err(|e| {
             VaultCryptoError::EntropyFailed(format!("Falha no CSPRNG ao gerar nonce: {}", e))
@@ -488,6 +498,7 @@ impl VaultCrypto {
         env: &WrappedDekEnvelope,
         app_id: &str,
     ) -> Result<Zeroizing<[u8; 32]>, VaultCryptoError> {
+        Self::validate_app_id(app_id)?;
         let (salt, nonce, ciphertext) = KdfProfile::validate_and_decode(env)?;
 
         let kdf_hash = Self::compute_kdf_metadata_hash(
@@ -527,9 +538,9 @@ impl VaultCrypto {
             return Err(VaultCryptoError::DecryptionFailed);
         }
 
-        let mut dek = [0u8; 32];
+        let mut dek = Zeroizing::new([0u8; 32]);
         dek.copy_from_slice(&decrypted);
-        Ok(Zeroizing::new(dek))
+        Ok(dek)
     }
 
     /// Cifra dados locais usando uma subchave simétrica de 256 bits e AAD canônico.
@@ -589,8 +600,9 @@ impl VaultCrypto {
 
         Self::validate_ciphertext_hex_length(env.ciphertext_hex.len())?;
 
-        let nonce_bytes =
-            hex::decode(&env.nonce_hex).map_err(|_| VaultCryptoError::DecryptionFailed)?;
+        let mut nonce_bytes = [0u8; NONCE_BYTES];
+        hex::decode_to_slice(&env.nonce_hex, &mut nonce_bytes)
+            .map_err(|_| VaultCryptoError::DecryptionFailed)?;
         let ciphertext =
             hex::decode(&env.ciphertext_hex).map_err(|_| VaultCryptoError::DecryptionFailed)?;
 
@@ -709,7 +721,10 @@ impl VaultCrypto {
     ) -> Result<Vec<u8>, VaultCryptoError> {
         Self::validate_envelope_metadata(envelope)?;
 
-        if password.len() > MAX_PASSWORD_BYTES || password.chars().count() > MAX_PASSWORD_CHARS {
+        if password.is_empty()
+            || password.len() > MAX_PASSWORD_BYTES
+            || password.chars().count() > MAX_PASSWORD_CHARS
+        {
             return Err(VaultCryptoError::DecryptionFailed);
         }
 
@@ -720,14 +735,12 @@ impl VaultCrypto {
 
         Self::validate_ciphertext_hex_length(envelope.ciphertext_hex.len())?;
 
-        let salt: [u8; SALT_BYTES] = hex::decode(&envelope.salt_hex)
-            .map_err(|_| VaultCryptoError::DecryptionFailed)?
-            .try_into()
+        let mut salt = [0u8; SALT_BYTES];
+        hex::decode_to_slice(&envelope.salt_hex, &mut salt)
             .map_err(|_| VaultCryptoError::DecryptionFailed)?;
 
-        let nonce_bytes: [u8; NONCE_BYTES] = hex::decode(&envelope.nonce_hex)
-            .map_err(|_| VaultCryptoError::DecryptionFailed)?
-            .try_into()
+        let mut nonce_bytes = [0u8; NONCE_BYTES];
+        hex::decode_to_slice(&envelope.nonce_hex, &mut nonce_bytes)
             .map_err(|_| VaultCryptoError::DecryptionFailed)?;
 
         let ciphertext = hex::decode(&envelope.ciphertext_hex)
@@ -1024,5 +1037,30 @@ mod tests {
             fail_identity.is_err(),
             "Subchave DEVOS/IDENTITY/V2 não pode decifrar backup"
         );
+    }
+
+    #[test]
+    fn test_rejects_empty_password_empty_app_id_and_invalid_kdf_hex_lengths() {
+        let salt = [0x11u8; 16];
+        assert!(VaultCrypto::derive_kek("", &salt).is_err());
+        assert!(VaultCrypto::encrypt("", b"secret").is_err());
+
+        let valid_env = VaultCrypto::encrypt("ValidPassword123!", b"secret").unwrap();
+        assert!(VaultCrypto::decrypt("", &valid_env).is_err());
+
+        let dek = VaultCrypto::generate_dek().unwrap();
+        let kek = VaultCrypto::derive_kek("ValidPassword123!", &salt).unwrap();
+        assert!(VaultCrypto::wrap_dek(&kek, &dek, &salt, "").is_err());
+        assert!(VaultCrypto::wrap_dek(&kek, &dek, &salt, "   ").is_err());
+
+        let wrapped = VaultCrypto::wrap_dek(&kek, &dek, &salt, "br.aspp.devos").unwrap();
+        assert!(VaultCrypto::unwrap_dek(&kek, &wrapped, "").is_err());
+
+        let mut bad_hex_len = wrapped.clone();
+        bad_hex_len.kdf_salt_hex = "00".repeat(17);
+        assert!(matches!(
+            KdfProfile::validate_and_decode(&bad_hex_len),
+            Err(VaultCryptoError::CorruptedOrUnsupportedParameters)
+        ));
     }
 }
