@@ -137,7 +137,7 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
         size="small"
         onClick={handleOpenModal}
         disabled={disabled}
-        startIcon={<Iconify icon="solar:printer-bold" width={18} />}
+        startIcon={<Iconify icon="solar:printer-bold-duotone" width={18} />}
         sx={{
           bgcolor: colors.primary.main,
           color: '#ffffff',
@@ -181,7 +181,7 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
               justifyContent: 'center',
             }}
           >
-            <Iconify icon="solar:printer-bold" width={22} />
+            <Iconify icon="solar:printer-bold-duotone" width={22} />
           </Box>
           <Box>
             <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
@@ -224,7 +224,7 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
           {/* Opção 1: Relatório em PDF */}
           <Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-              <Iconify icon="solar:document-text-bold" width={18} color="primary.main" />
+              <Iconify icon="solar:document-text-bold-duotone" width={18} color="primary.main" />
               <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                 1. Relatório Analítico em PDF (Visualização & Impressão)
               </Typography>
@@ -269,7 +269,7 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
           {/* Opção 2: Exportação da Planilha Completa (145.756 Linhas) */}
           <Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75 }}>
-              <Iconify icon="solar:database-bold" width={18} color="info.main" />
+              <Iconify icon="solar:database-bold-duotone" width={18} color="info.main" />
               <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                 2. Extração Integral da Base Completa (145.756 Linhas)
               </Typography>
@@ -282,7 +282,7 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
               variant="outlined"
               size="small"
               onClick={handleDownloadFullCsv}
-              startIcon={<Iconify icon="solar:file-download-bold" />}
+              startIcon={<Iconify icon="solar:file-download-bold-duotone" />}
               sx={{
                 fontWeight: 700,
                 borderColor: 'rgba(145, 158, 171, 0.32)',
@@ -310,7 +310,7 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
               isCompiling ? (
                 <CircularProgress size={16} color="inherit" />
               ) : (
-                <Iconify icon="solar:printer-bold" />
+                <Iconify icon="solar:printer-bold-duotone" />
               )
             }
             sx={{

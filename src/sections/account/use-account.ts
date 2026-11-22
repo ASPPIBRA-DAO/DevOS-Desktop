@@ -1,3 +1,4 @@
+import type { StoredWallet } from 'src/platform/tauri/contracts/wallet-contracts';
 import type {
   UserProfile,
   SocialLinks,
@@ -6,6 +7,8 @@ import type {
 
 import { useEffect, useSyncExternalStore } from 'react';
 
+import { isTauriDesktop } from 'src/platform/tauri/core/invoke';
+import { WalletBridge } from 'src/platform/tauri/wallets/wallet-bridge';
 import { IdentityBridge } from 'src/platform/tauri/identity/identity-bridge';
 
 // ----------------------------------------------------------------------
@@ -24,6 +27,7 @@ export type LinkedProviders = {
 };
 
 export type UserAccountData = {
+  userNumber: string;
   firstName: string;
   lastName: string;
   username: string;
@@ -70,6 +74,7 @@ export const LEGACY_STORAGE_KEY = 'devos_user_account_profile';
 const MAX_LEGACY_LENGTH = 64 * 1024; // Limite de 64 KB para evitar DoS de memória
 
 export const LEGACY_STRING_FIELDS = [
+  'userNumber',
   'firstName',
   'lastName',
   'username',
@@ -273,11 +278,46 @@ export function canonicalizeUsername(raw: string | undefined | null): string {
 }
 
 /**
+ * Gera deterministicamente o número único do perfil (formato ASPP-XXXXXX)
+ * quando o titular ainda não definiu uma matrícula personalizada.
+ */
+export function deriveDefaultUserNumber(data?: {
+  personType?: string;
+  cpf?: string;
+  cnpj?: string;
+  username?: string;
+  email?: string;
+}): string {
+  const seed =
+    data?.personType === 'PJ' && data?.cnpj?.trim()
+      ? data.cnpj.trim()
+      : data?.cpf?.trim()
+        ? data.cpf.trim()
+        : data?.username?.trim()
+          ? data.username.trim()
+          : data?.email?.trim()
+            ? data.email.trim()
+            : '';
+
+  if (!seed) {
+    return 'ASPP-0001';
+  }
+
+  let hash = 7;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) % 900000;
+  }
+  const code = hash + 100000;
+  return `ASPP-${code}`;
+}
+
+/**
  * Cria uma estrutura limpa e segura de dados do usuário por padrão.
  * Princípio Privacy-by-Default (isPublic = false, sem presunções de estado civil).
  */
 export function createEmptyUserAccount(): UserAccountData {
   return {
+    userNumber: '',
     firstName: '',
     lastName: '',
     username: '',
@@ -293,9 +333,9 @@ export function createEmptyUserAccount(): UserAccountData {
     motherName: '',
     fatherName: '',
     birthDate: '',
-    nationality: 'Brasileira',
+    nationality: '',
     maritalStatus: '',
-    country: 'Brasil',
+    country: '',
     address: '',
     addressNumber: '',
     complement: '',
@@ -337,7 +377,19 @@ export function userProfileToAccountData(profile: UserProfile, current?: UserAcc
       ? canonicalizeUsername(current.username)
       : canonicalizeUsername(fallbackUsername);
 
+  const resolvedUserNumber =
+    profile.userNumber?.trim() ||
+    current?.userNumber?.trim() ||
+    deriveDefaultUserNumber({
+      personType: profile.personType,
+      cpf: profile.cpf,
+      cnpj: profile.cnpj,
+      username: resolvedUsername,
+      email: profile.email,
+    });
+
   return {
+    userNumber: resolvedUserNumber,
     firstName: profile.firstName || '',
     lastName: profile.lastName || '',
     username: resolvedUsername,
@@ -409,6 +461,7 @@ export function accountDataToSavePayload(
 
   return {
     personType: isPj ? 'PJ' : 'PF',
+    userNumber: normalizeText(data.userNumber),
     username: canonicalizeUsername(data.username),
     displayName: resolvedDisplayName,
     // Preservação estrita de todos os campos cadastrais PF e PJ (sem exclusão de dados inativos)
@@ -456,6 +509,7 @@ export function accountDataToSavePayload(
 
 interface AccountStoreState {
   user: UserAccountData;
+  storedWallets: StoredWallet[];
   loadStatus: LoadStatus;
   isLoading: boolean;
   isSaving: boolean;
@@ -467,6 +521,7 @@ interface AccountStoreState {
 
 let storeState: AccountStoreState = {
   user: createEmptyUserAccount(),
+  storedWallets: [],
   loadStatus: 'idle',
   isLoading: false,
   isSaving: false,
@@ -485,6 +540,8 @@ type InFlightFetch = {
 };
 
 let inFlightFetch: InFlightFetch | null = null;
+
+let webPreviewUserCache: UserAccountData | null = null;
 
 function notify() {
   listeners.forEach((listener) => listener());
@@ -508,8 +565,10 @@ function subscribe(listener: () => void) {
 export function resetAccountStore(): void {
   currentSessionGeneration += 1;
   inFlightFetch = null;
+  webPreviewUserCache = null;
   storeState = {
     user: createEmptyUserAccount(),
+    storedWallets: [],
     loadStatus: 'idle',
     isLoading: false,
     isSaving: false,
@@ -826,7 +885,35 @@ async function fetchAndSyncProfile(): Promise<void> {
 
   const currentPromise: Promise<void> = (async () => {
     try {
+      // Ambiente Web (fora do container Tauri Desktop): inicia com estado limpo de fábrica
+      if (!isTauriDesktop()) {
+        if (!webPreviewUserCache) {
+          webPreviewUserCache = createEmptyUserAccount();
+        }
+        storeState = {
+          ...storeState,
+          user: webPreviewUserCache,
+          storedWallets: [],
+          loadStatus: 'ready',
+          isVaultLocked: false,
+          hasLoadedInitially: true,
+          migrationStatus: 'idle',
+          error: null,
+        };
+        return;
+      }
+
       const rawProfile = await IdentityBridge.getUserProfile();
+
+      let storedWallets: StoredWallet[] = storeState.storedWallets;
+      try {
+        const wallets = await WalletBridge.listStoredWallets();
+        if (Array.isArray(wallets)) {
+          storedWallets = wallets;
+        }
+      } catch {
+        // Leitura opcional das carteiras do cofre local (não bloqueia carregamento da identidade)
+      }
 
       // Descarte fail-closed caso a sessão tenha sido resetada durante a requisição assíncrona
       if (sessionGenAtStart !== currentSessionGeneration) {
@@ -839,10 +926,23 @@ async function fetchAndSyncProfile(): Promise<void> {
         return;
       }
 
+      const primaryWallet =
+        storedWallets.find((w) => w.status === 'ACTIVE') ?? storedWallets[0] ?? null;
+
       if (reconciliation.profile) {
+        const mappedUser = userProfileToAccountData(reconciliation.profile, storeState.user);
+        if (primaryWallet) {
+          mappedUser.linkedProviders = {
+            ...mappedUser.linkedProviders,
+            walletAddress: primaryWallet.address,
+            walletNetwork: primaryWallet.network,
+            walletVerified: true,
+          };
+        }
         storeState = {
           ...storeState,
-          user: userProfileToAccountData(reconciliation.profile, storeState.user),
+          user: mappedUser,
+          storedWallets,
           loadStatus: 'ready',
           isVaultLocked: false,
           hasLoadedInitially: true,
@@ -853,6 +953,7 @@ async function fetchAndSyncProfile(): Promise<void> {
         storeState = {
           ...storeState,
           user: reconciliation.fallbackUser,
+          storedWallets,
           loadStatus: 'error', // Impede gravação acidental sobre dados não persistidos
           isVaultLocked: false,
           hasLoadedInitially: true,
@@ -860,9 +961,19 @@ async function fetchAndSyncProfile(): Promise<void> {
           error: reconciliation.errorMessage || null,
         };
       } else {
+        const emptyUser = createEmptyUserAccount();
+        if (primaryWallet) {
+          emptyUser.linkedProviders = {
+            ...emptyUser.linkedProviders,
+            walletAddress: primaryWallet.address,
+            walletNetwork: primaryWallet.network,
+            walletVerified: true,
+          };
+        }
         storeState = {
           ...storeState,
-          user: createEmptyUserAccount(),
+          user: emptyUser,
+          storedWallets,
           loadStatus: 'ready',
           isVaultLocked: false,
           hasLoadedInitially: true,
@@ -937,6 +1048,25 @@ export function useAccountFacade() {
         ...storeState.user,
         ...data,
       };
+
+      if (!isTauriDesktop()) {
+        const nextUser: UserAccountData = {
+          ...merged,
+          userNumber: merged.userNumber?.trim() || deriveDefaultUserNumber(merged),
+          revision: (storeState.user.revision ?? 0) + 1,
+          updatedAt: new Date().toISOString(),
+        };
+        webPreviewUserCache = nextUser;
+        storeState = {
+          ...storeState,
+          user: nextUser,
+          loadStatus: 'ready',
+          isVaultLocked: false,
+          error: null,
+        };
+        notify();
+        return nextUser;
+      }
 
       const payload = accountDataToSavePayload(merged, storeState.user.revision);
       const saved = await IdentityBridge.saveUserProfile(payload);
@@ -1098,8 +1228,16 @@ export function useAccountFacade() {
     }
   };
 
+  const primaryWallet =
+    state.storedWallets.find((w) => w.status === 'ACTIVE') ?? state.storedWallets[0] ?? null;
+
   return {
     user: state.user,
+    storedWallets: state.storedWallets,
+    primaryWallet,
+    publicWalletAddress: primaryWallet?.address || '',
+    publicWalletNetwork: primaryWallet?.network || '',
+    publicWalletLabel: primaryWallet?.label || '',
     loadStatus: state.loadStatus,
     isLoading: state.isLoading,
     isSaving: state.isSaving,

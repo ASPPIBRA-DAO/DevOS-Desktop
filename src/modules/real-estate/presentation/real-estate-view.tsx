@@ -95,7 +95,7 @@ export function RealEstateView() {
                 variant="outlined"
                 size="small"
                 onClick={() => setSelectedCityId(null)}
-                startIcon={<Iconify icon="solar:arrow-left-bold" />}
+                startIcon={<Iconify icon="solar:arrow-left-bold-duotone" />}
                 sx={{
                   fontWeight: 700,
                   bgcolor: 'background.paper',
@@ -133,7 +133,7 @@ export function RealEstateView() {
                 variant="outlined"
                 size="small"
                 onClick={loadStatsAndData}
-                startIcon={<Iconify icon="solar:restart-bold" />}
+                startIcon={<Iconify icon="solar:restart-bold-duotone" />}
               >
                 Atualizar Painel
               </Button>

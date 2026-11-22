@@ -368,7 +368,7 @@ export function PdfViewerLayout({
                 flexShrink: 0,
               }}
             >
-              <Iconify icon="solar:document-text-bold" width={22} />
+              <Iconify icon="solar:document-text-bold-duotone" width={22} />
             </Box>
             <Box sx={{ minWidth: 0, overflow: 'hidden' }}>
               <Typography variant="subtitle1" noWrap sx={{ fontWeight: 800, color: 'text.primary' }}>
@@ -404,7 +404,7 @@ export function PdfViewerLayout({
                   aria-label="Página anterior"
                   sx={{ p: 0.35 }}
                 >
-                  <Iconify icon="solar:alt-arrow-left-bold" width={16} />
+                  <Iconify icon="solar:alt-arrow-left-bold-duotone" width={16} />
                 </IconButton>
                 <Typography sx={{ fontSize: '0.75rem', fontWeight: 700, minWidth: 55, textAlign: 'center', color: 'text.primary' }}>
                   {currentPage} / {totalPages}
@@ -416,7 +416,7 @@ export function PdfViewerLayout({
                   aria-label="Próxima página"
                   sx={{ p: 0.35 }}
                 >
-                  <Iconify icon="solar:alt-arrow-right-bold" width={16} />
+                  <Iconify icon="solar:alt-arrow-right-bold-duotone" width={16} />
                 </IconButton>
               </Stack>
             )}
@@ -442,7 +442,7 @@ export function PdfViewerLayout({
                 aria-label="Diminuir zoom"
                 sx={{ p: 0.35 }}
               >
-                <Iconify icon="solar:magnifer-zoom-out-bold" width={16} />
+                <Iconify icon="solar:magnifer-zoom-out-bold-duotone" width={16} />
               </IconButton>
               <Tooltip title="Clique para resetar 100%">
                 <Typography
@@ -467,7 +467,7 @@ export function PdfViewerLayout({
                 aria-label="Aumentar zoom"
                 sx={{ p: 0.35 }}
               >
-                <Iconify icon="solar:magnifer-zoom-in-bold" width={16} />
+                <Iconify icon="solar:magnifer-zoom-in-bold-duotone" width={16} />
               </IconButton>
 
               <Button
@@ -507,7 +507,7 @@ export function PdfViewerLayout({
             {/* Fechar */}
             {onClose && (
               <IconButton onClick={onClose} size="small" sx={{ color: 'text.secondary' }}>
-                <Iconify icon="eva:close-fill" width={22} />
+                <Iconify icon="solar:close-circle-bold-duotone" width={22} />
               </IconButton>
             )}
           </Stack>
@@ -560,7 +560,7 @@ export function PdfViewerLayout({
             )}
 
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
-              <Iconify icon="solar:document-text-bold" width={18} sx={{ color: '#8ab4f8', flexShrink: 0 }} />
+              <Iconify icon="solar:document-text-bold-duotone" width={18} sx={{ color: '#8ab4f8', flexShrink: 0 }} />
               <Typography
                 noWrap
                 sx={{
@@ -603,7 +603,7 @@ export function PdfViewerLayout({
                   aria-label="Página anterior"
                   sx={{ color: '#ffffff', p: 0.4, '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.25)' } }}
                 >
-                  <Iconify icon="solar:alt-arrow-left-bold" width={14} />
+                  <Iconify icon="solar:alt-arrow-left-bold-duotone" width={14} />
                 </IconButton>
                 <Typography sx={{ color: '#ffffff', fontSize: '0.75rem', fontWeight: 600, minWidth: 70, textAlign: 'center' }}>
                   {currentPage} / {totalPages}
@@ -615,7 +615,7 @@ export function PdfViewerLayout({
                   aria-label="Próxima página"
                   sx={{ color: '#ffffff', p: 0.4, '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.25)' } }}
                 >
-                  <Iconify icon="solar:alt-arrow-right-bold" width={14} />
+                  <Iconify icon="solar:alt-arrow-right-bold-duotone" width={14} />
                 </IconButton>
               </Stack>
             )}
@@ -629,7 +629,7 @@ export function PdfViewerLayout({
                 aria-label="Diminuir zoom"
                 sx={{ color: '#ffffff', p: 0.4, '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.25)' } }}
               >
-                <Iconify icon="solar:magnifer-zoom-out-bold" width={14} />
+                <Iconify icon="solar:magnifer-zoom-out-bold-duotone" width={14} />
               </IconButton>
               <Tooltip title="Clique para resetar 100%">
                 <Typography
@@ -654,7 +654,7 @@ export function PdfViewerLayout({
                 aria-label="Aumentar zoom"
                 sx={{ color: '#ffffff', p: 0.4, '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.25)' } }}
               >
-                <Iconify icon="solar:magnifer-zoom-in-bold" width={14} />
+                <Iconify icon="solar:magnifer-zoom-in-bold-duotone" width={14} />
               </IconButton>
 
               <Button
@@ -695,7 +695,7 @@ export function PdfViewerLayout({
                   }}
                 >
                   <Iconify
-                    icon={checksumVerified ? 'solar:check-circle-bold' : 'solar:danger-triangle-bold'}
+                    icon={checksumVerified ? 'solar:check-circle-bold-duotone' : 'solar:danger-triangle-bold-duotone'}
                     width={14}
                     sx={{ color: checksumVerified ? '#10B981' : '#F59E0B' }}
                   />
@@ -717,7 +717,7 @@ export function PdfViewerLayout({
                 size="small"
                 onClick={handleView}
                 loading={isBusy || isPdfLoading}
-                startIcon={<Iconify icon="solar:eye-bold" width={16} />}
+                startIcon={<Iconify icon="solar:eye-bold-duotone" width={16} />}
                 sx={{
                   color: '#f8fafc',
                   borderColor: 'rgba(255, 255, 255, 0.28)',
@@ -743,7 +743,7 @@ export function PdfViewerLayout({
                 size="small"
                 onClick={onExport}
                 loading={isExporting}
-                startIcon={<Iconify icon="solar:download-square-bold" width={16} />}
+                startIcon={<Iconify icon="solar:download-square-bold-duotone" width={16} />}
                 sx={{
                   bgcolor: '#10B981',
                   color: '#ffffff',
@@ -777,7 +777,7 @@ export function PdfViewerLayout({
                     ml: 0.5,
                   }}
                 >
-                  <Iconify icon="eva:close-fill" width={20} />
+                  <Iconify icon="solar:close-circle-bold-duotone" width={20} />
                 </IconButton>
               </Tooltip>
             )}
@@ -802,7 +802,7 @@ export function PdfViewerLayout({
           }}
         >
           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-            <Iconify icon="solar:danger-triangle-bold" width={22} sx={{ color: '#ef4444' }} />
+            <Iconify icon="solar:danger-triangle-bold-duotone" width={22} sx={{ color: '#ef4444' }} />
             <Typography sx={{ color: '#fca5a5', fontSize: '0.85rem', fontWeight: 600 }}>
               {errorMessage || validationError}
             </Typography>

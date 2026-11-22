@@ -44,7 +44,7 @@ export function DocumentTemplatesGalleryView() {
           <Box sx={{ maxWidth: 760 }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
               <Chip
-                icon={<Iconify icon="solar:shield-star-bold" width={14} />}
+                icon={<Iconify icon="solar:shield-star-bold-duotone" width={14} />}
                 label="DevOS Cockpit • Painel do Administrador"
                 size="small"
                 sx={{
@@ -121,7 +121,7 @@ export function DocumentTemplatesGalleryView() {
       {/* 2. Seção de Padrões de Folhas e Estruturas Base */}
       <Box sx={{ mb: 4.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-          <Iconify icon="solar:ruler-angular-bold" width={22} sx={{ color: 'primary.main' }} />
+          <Iconify icon="solar:ruler-angular-bold-duotone" width={22} sx={{ color: 'primary.main' }} />
           <Typography variant="h6" sx={{ fontWeight: 800 }}>
             Padrões de Folhas
           </Typography>
@@ -140,7 +140,7 @@ export function DocumentTemplatesGalleryView() {
       <Box sx={{ mb: 4 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Iconify icon="solar:documents-bold" width={22} sx={{ color: 'primary.main' }} />
+            <Iconify icon="solar:documents-bold-duotone" width={22} sx={{ color: 'primary.main' }} />
             <Typography variant="h6" sx={{ fontWeight: 800 }}>
               Modelos Institucionais
             </Typography>

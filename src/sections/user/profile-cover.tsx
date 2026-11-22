@@ -19,6 +19,10 @@ import { Iconify } from 'src/shared/components/iconify';
 type Props = {
   name: string;
   role?: string;
+  isVerified?: boolean;
+  userNumber?: string;
+  walletAddress?: string;
+  walletNetwork?: string;
   avatarUrl?: string;
   coverUrl?: string;
   currentTab: string;
@@ -27,18 +31,25 @@ type Props = {
   onUpdateCover?: (url: string) => void;
 };
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toUpperCase();
+}
+
 export const TABS = [
-  { value: 'profile', label: 'Visão Geral', icon: 'solar:user-id-bold' },
-  { value: 'identity', label: 'Identidade Civil', icon: 'solar:document-text-bold' },
-  { value: 'notifications', label: 'Notificações', icon: 'solar:bell-bing-bold' },
-  { value: 'socials', label: 'Redes Sociais', icon: 'solar:share-bold' },
-  { value: 'security', label: 'Segurança', icon: 'ic:round-vpn-key' },
-  { value: '2fa', label: 'Autenticador 2FA', icon: 'solar:shield-keyhole-bold' },
+  { value: 'profile', label: 'Visão Geral', icon: 'solar:user-circle-bold-duotone' },
+  { value: 'identity', label: 'Identidade Civil', icon: 'solar:user-id-bold-duotone' },
+  { value: 'notifications', label: 'Notificações', icon: 'solar:bell-bing-bold-duotone' },
+  { value: 'socials', label: 'Redes Sociais', icon: 'solar:global-bold-duotone' },
+  { value: 'security', label: 'Segurança', icon: 'solar:lock-password-bold-duotone' },
+  { value: '2fa', label: 'Autenticador 2FA', icon: 'solar:shield-check-bold-duotone' },
 ];
 
 export function ProfileCover({
   name,
-  role = 'Usuário',
+  isVerified = false,
   avatarUrl,
   coverUrl,
   currentTab,
@@ -77,7 +88,7 @@ export function ProfileCover({
         boxShadow: theme.shadows[2],
       }}
     >
-      {/* Imagem de Capa Panorâmica com Gradiente Fluido */}
+      {/* Imagem de Capa Panorâmica com Fallback Padrão */}
       <Box
         sx={{
           position: 'absolute',
@@ -85,9 +96,7 @@ export function ProfileCover({
           left: 0,
           right: 0,
           bottom: 0,
-          background: coverUrl
-            ? `url(${coverUrl}) center center / cover no-repeat`
-            : `linear-gradient(135deg, #072e21 0%, #004d35 40%, #007753 75%, #05a06c 100%)`,
+          background: `url(${coverUrl || '/banner-falback.jpeg'}) center center / cover no-repeat`,
           '&::after': {
             content: '""',
             position: 'absolute',
@@ -96,7 +105,7 @@ export function ProfileCover({
             right: 0,
             bottom: 0,
             background:
-              'linear-gradient(to bottom, rgba(4, 25, 18, 0.1) 0%, rgba(4, 25, 18, 0.75) 100%)',
+              'linear-gradient(to bottom, rgba(0, 0, 0, 0.05) 0%, rgba(0, 0, 0, 0.45) 100%)',
           },
         }}
       />
@@ -121,7 +130,7 @@ export function ProfileCover({
           gap: 0.8,
         }}
       >
-        <Iconify icon="solar:camera-add-bold" width={18} />
+        <Iconify icon="solar:camera-add-bold-duotone" width={18} />
         <Typography variant="caption" sx={{ fontWeight: 700, color: 'common.white' }}>
           Trocar Capa
         </Typography>
@@ -143,69 +152,118 @@ export function ProfileCover({
           justifyContent: 'space-between',
         }}
       >
-        {/* Lado Esquerdo: Avatar Circular com Botão de Câmera e Nome */}
-        <Stack direction="row" spacing={2.5} sx={{ alignItems: 'flex-end', mb: { xs: 1.5, md: 0 }, flexShrink: 0 }}>
+        {/* Lado Esquerdo: Avatar Circular, Nome com Selo de Verificado e Cargo */}
+        <Stack
+          direction="row"
+          spacing={2.5}
+          sx={{ alignItems: 'center', mb: { xs: 1.5, md: 0 }, flexShrink: 0 }}
+        >
           <Box sx={{ position: 'relative' }}>
             <Avatar
-              src={avatarUrl}
+              src={avatarUrl || '/default-avatar.png'}
               alt={name}
               sx={{
-                width: { xs: 80, md: 108 },
-                height: { xs: 80, md: 108 },
-                border: `4px solid ${theme.palette.common.white}`,
-                bgcolor: 'rgba(255, 255, 255, 0.25)',
+                width: { xs: 82, md: 100 },
+                height: { xs: 82, md: 100 },
+                border: avatarUrl
+                  ? '2.5px solid rgba(255, 255, 255, 0.35)'
+                  : '1.5px solid rgba(255, 255, 255, 0.25)',
+                bgcolor: 'rgba(4, 25, 18, 0.6)',
                 color: theme.palette.common.white,
-                boxShadow: theme.shadows[4],
-                fontSize: { xs: '2rem', md: '2.5rem' },
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
+                fontSize: { xs: '1.5rem', md: '1.85rem' },
                 fontWeight: 800,
+                '& .MuiAvatar-img': {
+                  objectFit: 'cover',
+                  transform: avatarUrl ? 'none' : 'scale(1.14)',
+                },
               }}
             >
-              {name.charAt(0).toUpperCase()}
+              {getInitials(name)}
             </Avatar>
 
-            <IconButton
-              component="label"
-              size="small"
-              sx={{
-                position: 'absolute',
-                bottom: 2,
-                right: 2,
-                bgcolor: 'primary.main',
-                color: 'primary.contrastText',
-                boxShadow: theme.shadows[3],
-                border: `2px solid ${theme.palette.common.white}`,
-                '&:hover': { bgcolor: 'primary.dark' },
-                width: 32,
-                height: 32,
-              }}
-            >
-              <Iconify icon="solar:camera-bold" width={17} />
-              <input type="file" hidden accept="image/*" onChange={handleAvatarChange} />
-            </IconButton>
+            <Tooltip title="Alterar foto de perfil" arrow>
+              <IconButton
+                component="label"
+                size="small"
+                sx={{
+                  position: 'absolute',
+                  bottom: 0,
+                  right: 0,
+                  bgcolor: 'rgba(4, 25, 18, 0.85)',
+                  color: 'common.white',
+                  backdropFilter: 'blur(8px)',
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
+                  border: '1.5px solid rgba(255, 255, 255, 0.3)',
+                  transition: 'all 0.2s ease-in-out',
+                  '&:hover': {
+                    bgcolor: '#059669',
+                    borderColor: 'rgba(255, 255, 255, 0.6)',
+                  },
+                  width: 30,
+                  height: 30,
+                }}
+              >
+                <Iconify icon="solar:camera-bold-duotone" width={15} />
+                <input type="file" hidden accept="image/*" onChange={handleAvatarChange} />
+              </IconButton>
+            </Tooltip>
           </Box>
 
-          <Box sx={{ color: 'common.white', mb: 1, minWidth: 0, flexShrink: 0 }}>
-            <Typography variant="h5" sx={{ fontWeight: 800, textShadow: '0 2px 8px rgba(0,0,0,0.5)', whiteSpace: 'nowrap' }}>
-              {name}
-            </Typography>
-            <Typography
-              variant="body2"
-              sx={{ opacity: 0.85, fontWeight: 500, textShadow: '0 1px 4px rgba(0,0,0,0.5)', whiteSpace: 'nowrap' }}
-            >
-              {role}
-            </Typography>
+          <Box sx={{ color: 'common.white', minWidth: 0, flexShrink: 0 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <Typography
+                variant="h4"
+                sx={{
+                  fontSize: { xs: '1.35rem', md: '1.6rem' },
+                  fontWeight: 800,
+                  letterSpacing: '-0.02em',
+                  lineHeight: 1.2,
+                  textShadow: '0 2px 10px rgba(0, 0, 0, 0.45)',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {name}
+              </Typography>
+
+              <Tooltip
+                title={
+                  isVerified
+                    ? 'Identidade Soberana Verificada'
+                    : 'Identidade pendente de configuração no cofre local'
+                }
+                arrow
+                placement="top"
+              >
+                <Box
+                  component="span"
+                  sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: isVerified ? '#34d399' : 'rgba(255, 255, 255, 0.38)',
+                    filter: isVerified
+                      ? 'drop-shadow(0 2px 6px rgba(16, 185, 129, 0.45))'
+                      : 'none',
+                    transition: 'all 0.2s ease-in-out',
+                  }}
+                >
+                  <Iconify icon="solar:verified-check-bold" width={23} />
+                </Box>
+              </Tooltip>
+            </Stack>
           </Box>
         </Stack>
 
-        {/* Lado Direito: Barra de Ícones de Navegação (Dock Otimizado) */}
+        {/* Lado Direito: Barra de Ícones de Navegação (Dock Glass Escuro Compacto) */}
         <Box
           sx={{
-            bgcolor: 'rgba(255, 255, 255, 0.94)',
-            backdropFilter: 'blur(12px)',
-            borderRadius: 2,
-            p: 0.5,
-            boxShadow: theme.shadows[3],
-            border: '1px solid rgba(255, 255, 255, 0.6)',
+            bgcolor: 'rgba(4, 25, 18, 0.58)',
+            backdropFilter: 'blur(14px)',
+            borderRadius: 2.25,
+            p: 0.6,
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.32)',
+            border: '1px solid rgba(255, 255, 255, 0.18)',
             display: 'flex',
             alignItems: 'center',
           }}
@@ -213,40 +271,59 @@ export function ProfileCover({
           <Tabs
             value={currentTab}
             onChange={onChangeTab}
-            textColor="primary"
-            indicatorColor="primary"
             sx={{
               minHeight: 40,
               '& .MuiTabs-indicator': {
-                height: 3,
-                borderRadius: '3px 3px 0 0',
+                display: 'none',
+              },
+              '& .MuiTabs-flexContainer': {
+                gap: 0.5,
               },
               '& .MuiTab-root': {
                 minHeight: 40,
-                minWidth: 44,
-                width: 44,
+                minWidth: 42,
+                width: 42,
                 p: 0,
+                m: '0 !important',
                 borderRadius: 1.5,
-                transition: 'all 0.2s ease-in-out',
-                color: 'text.secondary',
-                '&.Mui-selected': {
-                  color: 'primary.main',
-                  bgcolor: theme.palette.action.selected,
-                },
+                border: '1px solid transparent',
+                transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                color: 'rgba(255, 255, 255, 0.72)',
                 '&:hover': {
-                  bgcolor: theme.palette.action.hover,
+                  color: 'common.white',
+                  bgcolor: 'rgba(255, 255, 255, 0.12)',
+                },
+                '&.Mui-selected': {
+                  color: 'common.white',
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  border: '1px solid rgba(255, 255, 255, 0.32)',
+                  boxShadow: '0 4px 12px rgba(16, 185, 129, 0.45)',
                 },
               },
             }}
           >
             {TABS.map((tab) => (
-              <Tooltip key={tab.value} title={tab.label} arrow placement="top" enterDelay={300}>
-                <Tab
-                  value={tab.value}
-                  icon={<Iconify icon={tab.icon} width={22} />}
-                  aria-label={tab.label}
-                />
-              </Tooltip>
+              <Tab
+                key={tab.value}
+                value={tab.value}
+                aria-label={tab.label}
+                icon={
+                  <Tooltip title={tab.label} arrow placement="top" enterDelay={200}>
+                    <Box
+                      component="span"
+                      sx={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 1,
+                        height: 1,
+                      }}
+                    >
+                      <Iconify icon={tab.icon} width={22} />
+                    </Box>
+                  </Tooltip>
+                }
+              />
             ))}
           </Tabs>
         </Box>

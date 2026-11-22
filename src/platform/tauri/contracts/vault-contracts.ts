@@ -85,3 +85,14 @@ export interface RestoreVaultBackupPayload {
   /** Caminho do arquivo de backup que será restaurado. */
   sourcePath: string;
 }
+
+/**
+ * Dados necessários para rotacionar a senha mestre do cofre local.
+ */
+export interface RotateVaultPasswordPayload {
+  /** Senha mestre atual do cofre. */
+  currentPassword: string;
+
+  /** Nova senha mestre a ser configurada. */
+  newPassword: string;
+}

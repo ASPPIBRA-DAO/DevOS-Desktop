@@ -126,7 +126,7 @@ function PasswordField({
                 aria-pressed={visible}
                 onClick={onToggle}
               >
-                <Iconify icon={visible ? 'solar:eye-bold' : 'solar:eye-closed-bold'} />
+                <Iconify icon={visible ? 'solar:eye-bold-duotone' : 'solar:eye-closed-bold-duotone'} />
               </IconButton>
             </InputAdornment>
           ),
@@ -332,7 +332,7 @@ export function AccountChangePassword({
                 flexShrink: 0,
               }}
             >
-              <Iconify icon="solar:scanner-bold" width={30} />
+              <Iconify icon="solar:scanner-bold-duotone" width={30} />
             </Box>
 
             <Box>
@@ -351,7 +351,7 @@ export function AccountChangePassword({
             variant="contained"
             color="primary"
             disabled={!onConfigureBiometrics || configuringBiometrics}
-            startIcon={<Iconify icon="solar:shield-check-bold" />}
+            startIcon={<Iconify icon="solar:shield-check-bold-duotone" />}
             onClick={() => {
               void handleConfigureBiometrics();
             }}
@@ -406,7 +406,7 @@ export function AccountChangePassword({
               >
                 <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
                   <Iconify
-                    icon="solar:laptop-minimalistic-bold"
+                    icon="solar:laptop-minimalistic-bold-duotone"
                     width={32}
                     sx={{
                       color: session.isCurrent ? 'success.main' : 'text.secondary',

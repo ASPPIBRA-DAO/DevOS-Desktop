@@ -168,7 +168,7 @@ export function EdgerCard({
                       },
                     }}
                   >
-                    <Iconify icon="solar:close-circle-bold" width={18} />
+                    <Iconify icon="solar:close-circle-bold-duotone" width={18} />
                   </IconButton>
                 )}
               </Box>

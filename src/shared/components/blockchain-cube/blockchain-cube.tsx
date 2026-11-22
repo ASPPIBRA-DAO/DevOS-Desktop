@@ -299,7 +299,7 @@ export function BlockchainCube({
                 >
                   {blockNumber}
                 </Typography>
-                <Iconify icon="solar:shield-check-bold" width={14} sx={{ color: 'var(--bchain-primary)' }} />
+                <Iconify icon="solar:shield-check-bold-duotone" width={14} sx={{ color: 'var(--bchain-primary)' }} />
               </Box>
 
               <Box sx={{ textAlign: 'center', my: 'auto' }}>

@@ -9,9 +9,17 @@ export type UserProfile = {
 export type UserProfileAbout = {
   quote?: string;
   country: string;
+  city?: string;
+  state?: string;
   email: string;
   role: string;
-  school: string;
+  company?: string;
+  school?: string;
+  website?: string;
+  userNumber?: string;
+  walletAddress?: string;
+  walletNetwork?: string;
+  walletLabel?: string;
 };
 
 export type UserProfileSocials = {

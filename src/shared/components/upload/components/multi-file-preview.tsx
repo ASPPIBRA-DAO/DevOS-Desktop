@@ -75,7 +75,7 @@ export function MultiFilePreview({
 
           {onRemove && (
             <IconButton size="small" onClick={() => onRemove(file)}>
-              <Iconify width={16} icon="mingcute:close-line" />
+              <Iconify width={16} icon="solar:close-circle-bold-duotone" />
             </IconButton>
           )}
         </PreviewItem>

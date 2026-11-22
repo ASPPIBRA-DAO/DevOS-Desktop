@@ -246,7 +246,7 @@ export function RealEstateSpreadsheetTable({
               justifyContent: 'center',
             }}
           >
-            <Iconify icon="solar:document-text-bold" width={24} />
+            <Iconify icon="solar:document-text-bold-duotone" width={24} />
           </Box>
           <Typography variant="h6" sx={{ fontWeight: 800 }}>
             Planilha Cadastral Territorial
@@ -276,7 +276,7 @@ export function RealEstateSpreadsheetTable({
                 link.click();
                 document.body.removeChild(link);
               }}
-              startIcon={<Iconify icon="solar:file-download-bold" width={16} />}
+              startIcon={<Iconify icon="solar:file-download-bold-duotone" width={16} />}
               sx={{
                 fontWeight: 700,
                 fontSize: '0.75rem',
@@ -295,7 +295,7 @@ export function RealEstateSpreadsheetTable({
           {onRefresh && (
             <Tooltip title="Atualizar dados do banco local">
               <IconButton size="small" onClick={onRefresh} disabled={isLoading}>
-                <Iconify icon="solar:refresh-bold" width={20} />
+                <Iconify icon="solar:refresh-bold-duotone" width={20} />
               </IconButton>
             </Tooltip>
           )}
@@ -328,13 +328,13 @@ export function RealEstateSpreadsheetTable({
               input: {
                 startAdornment: (
                   <InputAdornment position="start">
-                    <Iconify icon="solar:magnifer-linear" width={18} sx={{ color: 'text.disabled' }} />
+                    <Iconify icon="solar:magnifer-bold-duotone" width={18} sx={{ color: 'text.disabled' }} />
                   </InputAdornment>
                 ),
                 endAdornment: searchTerm ? (
                   <InputAdornment position="end">
                     <IconButton size="small" onClick={() => setSearchTerm('')} sx={{ p: 0.5 }}>
-                      <Iconify icon="solar:close-circle-bold" width={16} sx={{ color: 'text.disabled', '&:hover': { color: 'text.primary' } }} />
+                      <Iconify icon="solar:close-circle-bold-duotone" width={16} sx={{ color: 'text.disabled', '&:hover': { color: 'text.primary' } }} />
                     </IconButton>
                   </InputAdornment>
                 ) : undefined,
@@ -415,7 +415,7 @@ export function RealEstateSpreadsheetTable({
               variant="text"
               color="error"
               onClick={handleResetFilters}
-              startIcon={<Iconify icon="solar:trash-bin-trash-bold" />}
+              startIcon={<Iconify icon="solar:trash-bin-trash-bold-duotone" />}
               sx={{ fontWeight: 700 }}
             >
               Limpar Filtros
@@ -486,7 +486,7 @@ export function RealEstateSpreadsheetTable({
                         mb: 2,
                       }}
                     >
-                      <Iconify icon="solar:database-bold" width={32} />
+                      <Iconify icon="solar:database-bold-duotone" width={32} />
                     </Box>
 
                     <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 0.75 }}>
@@ -502,7 +502,7 @@ export function RealEstateSpreadsheetTable({
                           variant="outlined"
                           size="small"
                           onClick={onTriggerPreview}
-                          startIcon={<Iconify icon="solar:eye-bold" />}
+                          startIcon={<Iconify icon="solar:eye-bold-duotone" />}
                         >
                           1. Gerar Prévia
                         </Button>
@@ -512,7 +512,7 @@ export function RealEstateSpreadsheetTable({
                           variant="contained"
                           size="small"
                           onClick={onTriggerPilot}
-                          startIcon={<Iconify icon="solar:play-bold" />}
+                          startIcon={<Iconify icon="solar:play-bold-duotone" />}
                           sx={{ bgcolor: colors.primary.main }}
                         >
                           2. Executar Piloto (50 Linhas)
@@ -736,7 +736,7 @@ export function RealEstateSpreadsheetTable({
         }}
       >
         <Typography variant="caption" sx={{ color: colors.text.secondary, display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <Iconify icon="solar:shield-check-bold" width={14} color="primary.main" />
+          <Iconify icon="solar:shield-check-bold-duotone" width={14} color="primary.main" />
           Base Territorial Municipal: <strong>{totalCount.toLocaleString('pt-BR')} Imóveis</strong> | Maricá - RJ
         </Typography>
 
@@ -768,7 +768,7 @@ export function RealEstateSpreadsheetTable({
                 '&:hover': { bgcolor: 'rgba(0, 167, 111, 0.18)' },
               }}
             >
-              <Iconify icon="solar:arrow-up-linear" width={16} />
+              <Iconify icon="solar:double-alt-arrow-up-bold-duotone" width={16} />
             </IconButton>
           )}
         </Box>

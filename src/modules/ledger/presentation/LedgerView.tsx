@@ -29,7 +29,7 @@ export function LedgerView() {
           <Button
             variant="outlined"
             color="inherit"
-            startIcon={<Iconify icon={'solar:arrow-left-bold' as any} width={18} />}
+            startIcon={<Iconify icon={'solar:arrow-left-bold-duotone' as any} width={18} />}
             onClick={() => setActiveTab('macro')}
             sx={{ fontWeight: 700, borderRadius: 1.25 }}
           >

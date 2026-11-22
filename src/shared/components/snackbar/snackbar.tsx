@@ -41,12 +41,12 @@ export function Snackbar() {
         }}
         icons={{
           loading: <span className={snackbarClasses.loadingIcon} />,
-          info: <Iconify className={snackbarClasses.iconSvg} icon="solar:info-circle-bold" />,
-          success: <Iconify className={snackbarClasses.iconSvg} icon="solar:check-circle-bold" />,
+          info: <Iconify className={snackbarClasses.iconSvg} icon="solar:info-circle-bold-duotone" />,
+          success: <Iconify className={snackbarClasses.iconSvg} icon="solar:check-circle-bold-duotone" />,
           warning: (
-            <Iconify className={snackbarClasses.iconSvg} icon="solar:danger-triangle-bold" />
+            <Iconify className={snackbarClasses.iconSvg} icon="solar:danger-triangle-bold-duotone" />
           ),
-          error: <Iconify className={snackbarClasses.iconSvg} icon="solar:danger-bold" />,
+          error: <Iconify className={snackbarClasses.iconSvg} icon="solar:danger-bold-duotone" />,
         }}
       />
     </Portal>

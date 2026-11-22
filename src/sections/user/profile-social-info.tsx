@@ -20,40 +20,47 @@ export function ProfileSocialInfo({ socials }: Props) {
     {
       name: 'Facebook',
       url: socials.facebook,
-      icon: 'eva:facebook-fill',
+      icon: 'socials:facebook',
       color: '#1877F2',
     },
     {
       name: 'Instagram',
       url: socials.instagram,
-      icon: 'ant-design:instagram-filled',
+      icon: 'socials:instagram',
       color: '#DF3E30',
     },
     {
       name: 'Linkedin',
       url: socials.linkedin,
-      icon: 'eva:linkedin-fill',
+      icon: 'socials:linkedin',
       color: '#0A66C2',
     },
     {
       name: 'Twitter',
       url: socials.twitter,
-      icon: 'ri:twitter-x-fill',
+      icon: 'socials:twitter',
       color: '#000000',
     },
   ];
 
+  const activeSocials = socialList.filter((s) => Boolean(s.url));
+
   return (
     <Card sx={{ p: 3, borderRadius: 2 }}>
-      <Typography variant="h6" sx={{ mb: 2, fontWeight: 800 }}>
-        Social
-      </Typography>
+      <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', mb: 2 }}>
+        <Iconify icon="solar:global-bold-duotone" width={22} sx={{ color: 'primary.main' }} />
+        <Typography variant="h6" sx={{ fontWeight: 800 }}>
+          Redes Sociais
+        </Typography>
+      </Stack>
 
-      <Stack spacing={2}>
-        {socialList.map((social) => {
-          if (!social.url) return null;
-
-          return (
+      {activeSocials.length === 0 ? (
+        <Typography variant="body2" sx={{ color: 'text.disabled' }}>
+          Nenhuma rede social configurada.
+        </Typography>
+      ) : (
+        <Stack spacing={2}>
+          {activeSocials.map((social) => (
             <Stack key={social.name} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
               <Iconify icon={social.icon} width={20} sx={{ color: social.color, flexShrink: 0 }} />
               <Link
@@ -74,9 +81,9 @@ export function ProfileSocialInfo({ socials }: Props) {
                 {social.url}
               </Link>
             </Stack>
-          );
-        })}
-      </Stack>
+          ))}
+        </Stack>
+      )}
     </Card>
   );
 }

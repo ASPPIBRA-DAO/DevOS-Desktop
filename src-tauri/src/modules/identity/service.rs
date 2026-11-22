@@ -529,6 +529,39 @@ fn derive_display_name(
     }
 }
 
+/// Gera deterministicamente o número único do perfil (formato ASPP-XXXXXX)
+/// quando o titular ainda não definiu uma matrícula personalizada.
+pub fn derive_user_number(
+    person_type: &str,
+    cpf: &str,
+    cnpj: &str,
+    username: &str,
+    email: &str,
+) -> String {
+    let seed = if person_type == PERSON_TYPE_PJ && !cnpj.trim().is_empty() {
+        cnpj.trim()
+    } else if !cpf.trim().is_empty() {
+        cpf.trim()
+    } else if !username.trim().is_empty() {
+        username.trim()
+    } else if !email.trim().is_empty() {
+        email.trim()
+    } else {
+        ""
+    };
+
+    if seed.is_empty() {
+        return "ASPP-0001".to_string();
+    }
+
+    let mut hash: u64 = 7;
+    for b in seed.bytes() {
+        hash = (hash * 31 + (b as u64)) % 900_000;
+    }
+    let code = hash + 100_000;
+    format!("ASPP-{}", code)
+}
+
 fn build_profile_aad() -> &'static [u8] {
     static AAD: OnceLock<Vec<u8>> = OnceLock::new();
     AAD.get_or_init(|| {
@@ -557,6 +590,7 @@ impl IdentityService {
         }
         for field in fields {
             match field.as_str() {
+                "userNumber" => profile.user_number.clear(),
                 "username" => profile.username.clear(),
                 "displayName" => profile.display_name.clear(),
                 "firstName" => profile.first_name.clear(),
@@ -642,6 +676,7 @@ impl IdentityService {
         };
 
         // 1. Limites de tamanho e higiene contra caracteres perigosos (bidi, controle, CRLF)
+        validate_text_field(&req.user_number, 32, "Número do usuário")?;
         validate_text_field(&req.first_name, MAX_SHORT_FIELD_CHARS, "Nome")?;
         validate_text_field(&req.last_name, MAX_SHORT_FIELD_CHARS, "Sobrenome")?;
         validate_text_field(&req.company_name, MAX_MEDIUM_FIELD_CHARS, "Razão social")?;
@@ -756,8 +791,19 @@ impl IdentityService {
 
         let linked_providers = existing.map(|p| p.linked_providers.clone()).unwrap_or_default();
 
+        let raw_user_number = resolve_preserved(
+            &req.user_number,
+            existing.map(|p| p.user_number.as_str()),
+        );
+        let user_number = if !raw_user_number.is_empty() {
+            raw_user_number
+        } else {
+            derive_user_number(&person_type, &cpf, &cnpj, &username, &email)
+        };
+
         let mut profile = UserProfileDto {
             person_type,
+            user_number,
             username,
             first_name,
             last_name,
@@ -875,6 +921,15 @@ impl IdentityService {
 
         profile.revision = record.revision;
         profile.updated_at = record.updated_at;
+        if profile.user_number.trim().is_empty() {
+            profile.user_number = derive_user_number(
+                &profile.person_type,
+                &profile.cpf,
+                &profile.cnpj,
+                &profile.username,
+                &profile.email,
+            );
+        }
         profile.completeness_score = calculate_completeness_score(&profile);
 
         Ok(Some(profile))
@@ -1134,6 +1189,7 @@ impl IdentityService {
                     String::new()
                 }
             },
+            user_number: tolerant_text("userNumber", 32),
             username: opt_str_slice("username").and_then(|u| normalize_username(u).ok()),
             first_name: tolerant_text("firstName", MAX_SHORT_FIELD_CHARS),
             last_name: tolerant_text("lastName", MAX_SHORT_FIELD_CHARS),

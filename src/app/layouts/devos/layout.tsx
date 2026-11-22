@@ -232,7 +232,7 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
                 },
               }}
             >
-              <Iconify icon="solar:lock-keyhole-bold" width={18} />
+              <Iconify icon="solar:lock-keyhole-bold-duotone" width={18} />
             </IconButton>
             <WindowModeToggle />
           </Stack>

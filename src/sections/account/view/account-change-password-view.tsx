@@ -1,5 +1,7 @@
 import React from 'react';
 
+import { VaultBridge } from 'src/platform/tauri/vault/vault-bridge';
+
 import { AccountLayout } from '../account-layout';
 import {
   type SecuritySession,
@@ -16,10 +18,16 @@ type Props = {
   onConfigureBiometrics?: () => Promise<void>;
 };
 
-export function AccountChangePasswordView(props: Props) {
+export function AccountChangePasswordView({ onChangePassword, ...other }: Props) {
+  const handleChangePassword: ChangePasswordHandler =
+    onChangePassword ??
+    (async ({ currentPassword, newPassword }) => {
+      await VaultBridge.rotatePassword(currentPassword, newPassword);
+    });
+
   return (
     <AccountLayout>
-      <AccountChangePassword {...props} />
+      <AccountChangePassword onChangePassword={handleChangePassword} {...other} />
     </AccountLayout>
   );
 }

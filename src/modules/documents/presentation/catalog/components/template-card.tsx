@@ -92,7 +92,7 @@ export function TemplateCard({ template, onPreview }: Props) {
 
             <Chip
               size="small"
-              icon={<Iconify icon={template.scope === 'cockpit' ? 'solar:shield-star-bold' : 'solar:users-group-two-rounded-bold'} width={14} />}
+              icon={<Iconify icon={template.scope === 'cockpit' ? 'solar:shield-star-bold-duotone' : 'solar:users-group-two-rounded-bold-duotone'} width={14} />}
               label={template.scope === 'cockpit' ? 'Admin' : 'Universal'}
               sx={{
                 fontSize: '0.65rem',
@@ -155,7 +155,7 @@ export function TemplateCard({ template, onPreview }: Props) {
 
           {/* Base da Capa: Identificador de Integridade */}
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-            <Iconify icon="solar:check-circle-bold" width={12} sx={{ color: '#10B981' }} />
+            <Iconify icon="solar:check-circle-bold-duotone" width={12} sx={{ color: '#10B981' }} />
             <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontFamily: 'monospace' }}>
               SHA-256 e ABNT Validados
             </Typography>
@@ -210,7 +210,7 @@ export function TemplateCard({ template, onPreview }: Props) {
             size="small"
             variant="outlined"
             onClick={() => onPreview(template)}
-            startIcon={<Iconify icon="solar:eye-bold" width={16} />}
+            startIcon={<Iconify icon="solar:eye-bold-duotone" width={16} />}
             sx={{
               fontSize: '0.75rem',
               fontWeight: 700,
@@ -230,7 +230,7 @@ export function TemplateCard({ template, onPreview }: Props) {
             href={template.actionUrl}
             size="small"
             variant="contained"
-            startIcon={<Iconify icon="solar:pen-new-round-bold" width={16} />}
+            startIcon={<Iconify icon="solar:pen-new-round-bold-duotone" width={16} />}
             sx={{
               fontSize: '0.75rem',
               fontWeight: 700,

@@ -49,7 +49,7 @@ export function UploadAvatar({
 
   const renderPlaceholder = () => (
     <PlaceholderContainer className={uploadClasses.placeholder.root}>
-      <Iconify icon="solar:camera-add-bold" width={32} className={uploadClasses.placeholder.icon} />
+      <Iconify icon="solar:camera-add-bold-duotone" width={32} className={uploadClasses.placeholder.icon} />
       <Typography variant="caption" className={uploadClasses.placeholder.title}>
         {hasSelectedFile ? 'Atualizar foto' : 'Enviar foto'}
       </Typography>

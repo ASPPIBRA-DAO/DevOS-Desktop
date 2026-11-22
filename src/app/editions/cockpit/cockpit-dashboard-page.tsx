@@ -96,7 +96,7 @@ export function CockpitDashboardPage() {
               color: colors.primary.main,
             }}
           >
-            <Iconify icon="solar:city-bold" width={28} />
+            <Iconify icon="solar:city-bold-duotone" width={28} />
           </Box>
           <Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -115,7 +115,7 @@ export function CockpitDashboardPage() {
           variant="contained"
           color="primary"
           onClick={() => navigate(paths.devos.cadastre)}
-          endIcon={<Iconify icon="solar:arrow-right-bold" />}
+          endIcon={<Iconify icon="solar:double-alt-arrow-right-bold-duotone" />}
           sx={{ fontWeight: 700, px: 2.5 }}
         >
           Acessar Banco Imobiliário
@@ -168,7 +168,7 @@ export function CockpitDashboardPage() {
         <Button
           variant="contained"
           onClick={() => navigate(paths.devos.ipfs)}
-          endIcon={<Iconify icon="solar:arrow-right-bold" />}
+          endIcon={<Iconify icon="solar:double-alt-arrow-right-bold-duotone" />}
           sx={{
             fontWeight: 700,
             px: 2.5,

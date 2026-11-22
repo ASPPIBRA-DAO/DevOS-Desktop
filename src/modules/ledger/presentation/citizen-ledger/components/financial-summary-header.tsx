@@ -162,7 +162,7 @@ export function FinancialSummaryHeader({
                         : '***.***.***-**'}
                     </Typography>
                     <IconButton size="small" onClick={() => setShowCpf(!showCpf)} sx={{ p: 0.5 }} disabled={isEmptyState}>
-                      <Iconify icon={showCpf ? 'solar:eye-bold' : 'solar:eye-closed-bold'} width={16} />
+                      <Iconify icon={showCpf ? 'solar:eye-bold-duotone' : 'solar:eye-closed-bold-duotone'} width={16} />
                     </IconButton>
                   </Box>
                 </Box>
@@ -181,7 +181,7 @@ export function FinancialSummaryHeader({
                         : '**.***.***-**'}
                     </Typography>
                     <IconButton size="small" onClick={() => setShowRg(!showRg)} sx={{ p: 0.5 }} disabled={isEmptyState}>
-                      <Iconify icon={showRg ? 'solar:eye-bold' : 'solar:eye-closed-bold'} width={16} />
+                      <Iconify icon={showRg ? 'solar:eye-bold-duotone' : 'solar:eye-closed-bold-duotone'} width={16} />
                     </IconButton>
                   </Box>
                 </Box>

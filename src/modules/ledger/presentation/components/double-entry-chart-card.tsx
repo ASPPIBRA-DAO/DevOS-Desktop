@@ -249,7 +249,7 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
             variant={chartMode === 'flow' ? 'contained' : 'outlined'}
             color="primary"
             onClick={() => setChartMode('flow')}
-            startIcon={<Iconify icon={'solar:chart-2-bold' as any} width={15} />}
+            startIcon={<Iconify icon={'solar:chart-2-bold-duotone' as any} width={15} />}
           >
             Fluxo Mensal
           </Button>
@@ -258,7 +258,7 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
             variant={chartMode === 'cumulative' ? 'contained' : 'outlined'}
             color="primary"
             onClick={() => setChartMode('cumulative')}
-            startIcon={<Iconify icon={'solar:graph-up-bold' as any} width={15} />}
+            startIcon={<Iconify icon={'solar:graph-up-bold-duotone' as any} width={15} />}
           >
             Reserva Cumulativa
           </Button>
@@ -267,7 +267,7 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
             variant={chartMode === 'accounts' ? 'contained' : 'outlined'}
             color="primary"
             onClick={() => setChartMode('accounts')}
-            startIcon={<Iconify icon={'solar:wallet-money-bold' as any} width={15} />}
+            startIcon={<Iconify icon={'solar:wallet-money-bold-duotone' as any} width={15} />}
           >
             Distribuição
           </Button>
@@ -277,7 +277,7 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
               variant="outlined"
               color="primary"
               onClick={onOpenCitizenLedger}
-              startIcon={<Iconify icon={'solar:user-id-bold' as any} width={15} />}
+              startIcon={<Iconify icon={'solar:user-id-bold-duotone' as any} width={15} />}
               sx={{
                 bgcolor: alpha(theme.palette.primary.main, 0.08),
                 '&:hover': {

@@ -180,7 +180,7 @@ export function BlockMiningCard({
               justifyContent: 'center',
             }}
           >
-            <Iconify icon="solar:box-bold" width={15} />
+            <Iconify icon="solar:box-bold-duotone" width={15} />
           </Box>
 
           <Stack direction="row" spacing={0.6} sx={{ alignItems: 'baseline' }}>
@@ -211,7 +211,7 @@ export function BlockMiningCard({
         <Chip
           icon={
             <Iconify
-              icon={isValid ? 'solar:check-circle-bold' : 'solar:danger-triangle-bold'}
+              icon={isValid ? 'solar:check-circle-bold-duotone' : 'solar:danger-triangle-bold-duotone'}
               width={12}
               sx={{ color: `${statusColor} !important` }}
             />
@@ -261,7 +261,7 @@ export function BlockMiningCard({
       {/* 3. Campo: Data (Conteúdo) */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.4 }}>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-          <Iconify icon="solar:database-bold" width={12} sx={{ color: '#64748B' }} />
+          <Iconify icon="solar:database-bold-duotone" width={12} sx={{ color: '#64748B' }} />
           <Typography sx={{ fontSize: '0.68rem', color: '#94A3B8', fontWeight: 600 }}>
             Data (Conteúdo):
           </Typography>
@@ -315,7 +315,7 @@ export function BlockMiningCard({
       {/* 5. Campo: Previous Hash */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.4 }}>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-          <Iconify icon="solar:link-bold" width={12} sx={{ color: '#64748B' }} />
+          <Iconify icon="solar:link-bold-duotone" width={12} sx={{ color: '#64748B' }} />
           <Typography sx={{ fontSize: '0.68rem', color: '#94A3B8', fontWeight: 600 }}>
             Previous Hash:
           </Typography>
@@ -342,7 +342,7 @@ export function BlockMiningCard({
       {/* 6. Campo: Hash Atual */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.4 }}>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-          <Iconify icon="solar:key-bold" width={12} sx={{ color: '#64748B' }} />
+          <Iconify icon="solar:key-bold-duotone" width={12} sx={{ color: '#64748B' }} />
           <Typography sx={{ fontSize: '0.68rem', color: '#94A3B8', fontWeight: 600 }}>
             Hash Atual:
           </Typography>

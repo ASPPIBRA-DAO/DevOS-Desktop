@@ -21,6 +21,7 @@ import {
   removeLegacyProfile,
   canonicalizeUsername,
   createEmptyUserAccount,
+  deriveDefaultUserNumber,
   accountDataToSavePayload,
   mergeMissingLegacyFields,
   userProfileToAccountData,
@@ -610,6 +611,29 @@ describe('IdentityBridge — Tauri Native Identity & Vault IPC', () => {
       const payload = accountDataToSavePayload(accountData);
       expect(payload.socialLinks?.linkedin).toBe('https://linkedin.com/in/maria');
       expect(payload.socialLinks?.twitter).toBe('https://x.com/maria');
+    });
+
+    it('deve derivar e preservar userNumber (Número do Usuário / Perfil Único) bidirecionalmente', () => {
+      const defaultNumber = deriveDefaultUserNumber(sampleProfile);
+      expect(defaultNumber).toMatch(/^ASPP-\d{6}$/);
+
+      // Quando userNumber não vem explícito no DTO, deriva deterministicamente
+      const derivedAccount = userProfileToAccountData(sampleProfile);
+      expect(derivedAccount.userNumber).toBe(defaultNumber);
+
+      // Quando o usuário define uma matrícula personalizada, ela é preservada no payload e no form
+      const customProfile: UserProfile = {
+        ...sampleProfile,
+        userNumber: 'ASPP-2026-0042',
+      };
+      const customAccount = userProfileToAccountData(customProfile);
+      expect(customAccount.userNumber).toBe('ASPP-2026-0042');
+
+      const formValues = mapUserToFormValues(customAccount);
+      expect(formValues.userNumber).toBe('ASPP-2026-0042');
+
+      const savePayload = accountDataToSavePayload(customAccount);
+      expect(savePayload.userNumber).toBe('ASPP-2026-0042');
     });
   });
 });

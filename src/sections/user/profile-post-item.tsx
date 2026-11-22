@@ -17,9 +17,15 @@ import { Iconify } from 'src/shared/components/iconify';
 
 type Props = {
   post: UserPostItem;
+  currentUserName?: string;
+  currentUserAvatar?: string;
 };
 
-export function ProfilePostItem({ post }: Props) {
+export function ProfilePostItem({
+  post,
+  currentUserName = 'Usuário',
+  currentUserAvatar,
+}: Props) {
   const [likes, setLikes] = useState(post.likes);
   const [hasLiked, setHasLiked] = useState(false);
   const [commentText, setCommentText] = useState('');
@@ -37,7 +43,7 @@ export function ProfilePostItem({ post }: Props) {
         ...comments,
         {
           id: `c-${Date.now()}`,
-          author: { name: 'Usuário' },
+          author: { name: currentUserName, avatarUrl: currentUserAvatar },
           createdAt: 'Agora',
           message: commentText.trim(),
         },
@@ -52,18 +58,16 @@ export function ProfilePostItem({ post }: Props) {
       <Stack direction="row" sx={{ mb: 2, alignItems: 'center', justifyContent: 'space-between' }}>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
           <Avatar
-            src={post.author.avatarUrl}
+            src={post.author.avatarUrl || '/default-avatar.png'}
             alt={post.author.name}
             sx={{
-              bgcolor: 'success.main',
+              bgcolor: 'grey.800',
               color: 'common.white',
               fontWeight: 700,
               width: 40,
               height: 40,
             }}
-          >
-            {post.author.name.charAt(0).toUpperCase()}
-          </Avatar>
+          />
 
           <Box>
             <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
@@ -76,7 +80,7 @@ export function ProfilePostItem({ post }: Props) {
         </Stack>
 
         <IconButton size="small">
-          <Iconify icon="eva:more-vertical-fill" />
+          <Iconify icon="solar:menu-dots-bold-duotone" />
         </IconButton>
       </Stack>
 
@@ -108,25 +112,19 @@ export function ProfilePostItem({ post }: Props) {
       >
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <IconButton size="small" onClick={handleLike} sx={{ color: hasLiked ? 'error.main' : 'error.light' }}>
-            <Iconify icon="solar:heart-bold" width={20} sx={{ color: 'error.main' }} />
+            <Iconify icon="solar:heart-bold-duotone" width={20} sx={{ color: 'error.main' }} />
           </IconButton>
           <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary', mr: 1 }}>
             {likes}
           </Typography>
-
-          <Stack direction="row" spacing={-0.8} sx={{ alignItems: 'center' }}>
-            <Avatar alt="User 1" src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix" sx={{ width: 22, height: 22, border: '2px solid #FFFFFF' }} />
-            <Avatar alt="User 2" src="https://api.dicebear.com/7.x/avataaars/svg?seed=Aneka" sx={{ width: 22, height: 22, border: '2px solid #FFFFFF' }} />
-            <Avatar alt="User 3" src="https://api.dicebear.com/7.x/avataaars/svg?seed=John" sx={{ width: 22, height: 22, border: '2px solid #FFFFFF' }} />
-          </Stack>
         </Stack>
 
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <IconButton size="small">
-            <Iconify icon="solar:chat-round-dots-bold" width={18} sx={{ color: 'text.secondary' }} />
+            <Iconify icon="solar:chat-round-dots-bold-duotone" width={18} sx={{ color: 'text.secondary' }} />
           </IconButton>
           <IconButton size="small">
-            <Iconify icon="solar:share-bold" width={18} sx={{ color: 'text.secondary' }} />
+            <Iconify icon="solar:share-bold-duotone" width={18} sx={{ color: 'text.secondary' }} />
           </IconButton>
         </Stack>
       </Stack>
@@ -137,12 +135,10 @@ export function ProfilePostItem({ post }: Props) {
           {comments.map((comment) => (
             <Stack key={comment.id} direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
               <Avatar
-                src={comment.author.avatarUrl}
+                src={comment.author.avatarUrl || '/default-avatar.png'}
                 alt={comment.author.name}
-                sx={{ width: 32, height: 32, fontSize: '0.75rem', fontWeight: 700, bgcolor: 'grey.300', color: 'grey.800' }}
-              >
-                {comment.author.name.charAt(0).toUpperCase()}
-              </Avatar>
+                sx={{ width: 32, height: 32, fontSize: '0.75rem', fontWeight: 700, bgcolor: 'grey.800', color: 'common.white' }}
+              />
 
               <Box
                 sx={{
@@ -172,17 +168,17 @@ export function ProfilePostItem({ post }: Props) {
       {/* Input de Novo Comentário */}
       <Stack direction="row" spacing={1.5} sx={{ mt: 2, alignItems: 'center' }}>
         <Avatar
+          src={currentUserAvatar || '/default-avatar.png'}
+          alt={currentUserName}
           sx={{
             width: 32,
             height: 32,
             fontSize: '0.75rem',
             fontWeight: 700,
-            bgcolor: 'success.main',
+            bgcolor: 'grey.800',
             color: 'common.white',
           }}
-        >
-          U
-        </Avatar>
+        />
 
         <Box
           sx={{
@@ -197,7 +193,7 @@ export function ProfilePostItem({ post }: Props) {
         >
           <InputBase
             fullWidth
-            placeholder="Write a comment..."
+            placeholder="Escreva um comentário..."
             value={commentText}
             onChange={(e) => setCommentText(e.target.value)}
             onKeyDown={handleAddComment}
@@ -205,10 +201,10 @@ export function ProfilePostItem({ post }: Props) {
           />
 
           <IconButton size="small" sx={{ color: 'text.secondary' }}>
-            <Iconify icon="solar:gallery-add-bold" width={18} />
+            <Iconify icon="solar:gallery-add-bold-duotone" width={18} />
           </IconButton>
           <IconButton size="small" sx={{ color: 'text.secondary' }}>
-            <Iconify icon="solar:smile-circle-bold" width={18} />
+            <Iconify icon="solar:smile-circle-bold-duotone" width={18} />
           </IconButton>
         </Box>
       </Stack>

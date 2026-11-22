@@ -61,7 +61,7 @@ export function FileThumbnail({
           className={fileThumbnailClasses.removeBtn}
           {...slotProps?.removeBtn}
         >
-          <Iconify icon="mingcute:close-line" width={12} />
+          <Iconify icon="solar:close-circle-bold-duotone" width={12} />
         </RemoveButton>
       )}
 
@@ -71,7 +71,7 @@ export function FileThumbnail({
           className={fileThumbnailClasses.downloadBtn}
           {...slotProps?.downloadBtn}
         >
-          <Iconify width={24} icon="eva:cloud-download-fill" />
+          <Iconify width={24} icon="solar:cloud-download-bold-duotone" />
         </DownloadButton>
       )}
     </>

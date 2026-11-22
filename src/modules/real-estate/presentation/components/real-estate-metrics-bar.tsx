@@ -38,28 +38,28 @@ export function RealEstateMetricsBar({ stats }: RealEstateMetricsBarProps) {
         value={stats ? stats.total_properties.toLocaleString('pt-BR') : '0'}
         subtext="Entidades imobiliárias vigentes"
         accentColor={colors.primary.main}
-        icon={<Iconify icon="solar:bill-list-bold" width={24} />}
+        icon={<Iconify icon="solar:bill-list-bold-duotone" width={24} />}
       />
       <MetricBox
         label="Métrica 02"
         value="N/A"
         subtext="Aguardando definição"
         accentColor={colors.text.secondary}
-        icon={<Iconify icon="solar:chart-square-linear" width={24} />}
+        icon={<Iconify icon="solar:chart-square-bold-duotone" width={24} />}
       />
       <MetricBox
         label="Métrica 03"
         value="N/A"
         subtext="Aguardando definição"
         accentColor={colors.text.secondary}
-        icon={<Iconify icon="solar:chart-square-linear" width={24} />}
+        icon={<Iconify icon="solar:chart-square-bold-duotone" width={24} />}
       />
       <MetricBox
         label="Métrica 04"
         value="N/A"
         subtext="Aguardando definição"
         accentColor={colors.text.secondary}
-        icon={<Iconify icon="solar:chart-square-linear" width={24} />}
+        icon={<Iconify icon="solar:chart-square-bold-duotone" width={24} />}
       />
     </Box>
   );

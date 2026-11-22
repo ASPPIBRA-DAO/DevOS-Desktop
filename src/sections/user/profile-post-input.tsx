@@ -29,7 +29,7 @@ export function ProfilePostInput({ onPost }: Props) {
         multiline
         fullWidth
         rows={3}
-        placeholder="Share what you are thinking here..."
+        placeholder="Compartilhe uma atualização ou comunicado com a rede..."
         value={content}
         onChange={(e) => setContent(e.target.value)}
         sx={{
@@ -46,7 +46,7 @@ export function ProfilePostInput({ onPost }: Props) {
           <Button
             size="small"
             color="inherit"
-            startIcon={<Iconify icon="solar:camera-add-bold" width={18} sx={{ color: 'success.main' }} />}
+            startIcon={<Iconify icon="solar:gallery-wide-bold-duotone" width={18} sx={{ color: 'success.main' }} />}
             sx={{
               fontWeight: 600,
               bgcolor: (theme) => theme.palette.action.hover,
@@ -54,13 +54,13 @@ export function ProfilePostInput({ onPost }: Props) {
               borderRadius: 1,
             }}
           >
-            Image/Video
+            Imagem/Vídeo
           </Button>
 
           <Button
             size="small"
             color="inherit"
-            startIcon={<Iconify icon="solar:videocamera-record-bold" width={18} sx={{ color: 'error.main' }} />}
+            startIcon={<Iconify icon="solar:videocamera-record-bold-duotone" width={18} sx={{ color: 'error.main' }} />}
             sx={{
               fontWeight: 600,
               bgcolor: (theme) => theme.palette.action.hover,
@@ -68,7 +68,7 @@ export function ProfilePostInput({ onPost }: Props) {
               borderRadius: 1,
             }}
           >
-            Streaming
+            Transmissão
           </Button>
         </Stack>
 
@@ -88,7 +88,7 @@ export function ProfilePostInput({ onPost }: Props) {
             },
           }}
         >
-          Post
+          Publicar
         </Button>
       </Stack>
     </Card>

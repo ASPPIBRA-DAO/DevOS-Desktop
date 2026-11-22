@@ -47,7 +47,7 @@ export const BLANK_SHEETS_REGISTRY: BlankSheetItem[] = [
     margins: 'Sup: 0.9cm • Esq: 3.0cm • Dir: 2.0cm • Inf: 0.7cm',
     description:
       '.',
-    icon: 'solar:document-bold',
+    icon: 'solar:document-bold-duotone',
     accentColor: '#00A76F',
     actionUrl: '/devos/cessao-posse',
     actionLabel: 'Usar Padrão ABNT',
@@ -118,7 +118,7 @@ export const BLANK_SHEETS_REGISTRY: BlankSheetItem[] = [
     margins: 'Sup: 1.0cm • Esq: 1.5cm • Dir: 1.5cm • Inf: 1.0cm',
     description:
       '.',
-    icon: 'solar:chart-2-bold',
+    icon: 'solar:chart-2-bold-duotone',
     accentColor: '#0284C7',
     actionUrl: '/devos/ledger',
     actionLabel: 'Usar Padrão de Relatório',
@@ -181,7 +181,7 @@ export const BLANK_SHEETS_REGISTRY: BlankSheetItem[] = [
     margins: 'Bordas simétricas de 2.0cm com moldura ornamental',
     description:
       '.',
-    icon: 'solar:diploma-verified-bold',
+    icon: 'solar:diploma-verified-bold-duotone',
     accentColor: '#D97706',
     actionUrl: '/devos/relatorios',
     actionLabel: 'Usar Padrão Paisagem',

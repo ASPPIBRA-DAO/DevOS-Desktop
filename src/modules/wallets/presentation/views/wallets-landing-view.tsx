@@ -56,7 +56,7 @@ export const BANKING_MODULES: ModuleCardItem[] = [
     status: 'active',
     statusLabel: 'Ativo',
     category: 'operacional',
-    icon: 'solar:widget-5-bold',
+    icon: 'solar:widget-5-bold-duotone',
     accent: 'cyan',
     features: ['Balanço consolidado multimoeda', 'Métricas de fluxo de caixa', 'Atalhos de remessa instantânea'],
   },
@@ -71,7 +71,7 @@ export const BANKING_MODULES: ModuleCardItem[] = [
     status: 'active',
     statusLabel: 'Ativo',
     category: 'gestao',
-    icon: 'solar:wallet-bold',
+    icon: 'solar:wallet-money-bold-duotone',
     accent: 'cyan',
     features: ['Cofre criptográfico seguro (BIP-39/BIP-44)', 'Privacidade de saldos on/off', 'Sub-ledger fiduciário pt-BR'],
   },
@@ -86,7 +86,7 @@ export const BANKING_MODULES: ModuleCardItem[] = [
     status: 'active',
     statusLabel: 'Ativo',
     category: 'operacional',
-    icon: 'solar:card-bold',
+    icon: 'solar:card-bold-duotone',
     accent: 'cyan',
     features: ['Cartões virtuais dinâmicos', 'Autenticação 3D Secure / Step-Up', 'Controle dinâmico de limites por categoria'],
   },
@@ -101,7 +101,7 @@ export const BANKING_MODULES: ModuleCardItem[] = [
     status: 'active',
     statusLabel: 'Ativo',
     category: 'gestao',
-    icon: 'solar:users-group-two-rounded-bold',
+    icon: 'solar:users-group-two-rounded-bold-duotone',
     accent: 'cyan',
     features: ['Árvore genealógica de afiliados', 'Comissionamento em tempo real', 'Votações de tesouraria da DAO'],
   },
@@ -117,7 +117,7 @@ export const BANKING_MODULES: ModuleCardItem[] = [
     status: 'active',
     statusLabel: 'Ativo',
     category: 'gestao',
-    icon: 'solar:document-text-bold',
+    icon: 'solar:document-text-bold-duotone',
     accent: 'cyan',
     features: ['Extrato bancário autenticado com hash', 'Exportação em PDF/CSV/Typst', 'Pesquisa instantânea por associado'],
   },
@@ -132,7 +132,7 @@ export const BANKING_MODULES: ModuleCardItem[] = [
     status: 'soon',
     statusLabel: 'Em Breve',
     category: 'operacional',
-    icon: 'solar:qr-code-bold',
+    icon: 'solar:qr-code-bold-duotone',
     accent: 'amber',
     features: ['Pix Copia e Cola / QR Code dinâmico', 'Geração de boletos com código de barras', 'Webhook de conciliação automática'],
   },
@@ -147,7 +147,7 @@ export const BANKING_MODULES: ModuleCardItem[] = [
     status: 'soon',
     statusLabel: 'Em Breve',
     category: 'operacional',
-    icon: 'solar:plain-bold',
+    icon: 'solar:plain-bold-duotone',
     accent: 'amber',
     features: ['Envio Pix 24/7 com chave ou dados', 'Transferências Web3 cross-chain', 'Remessas internacionais SWIFT'],
   },
@@ -163,7 +163,7 @@ export const BANKING_MODULES: ModuleCardItem[] = [
     status: 'restricted',
     statusLabel: 'Restrito Admin/Dev',
     category: 'gestao',
-    icon: 'solar:city-bold',
+    icon: 'solar:city-bold-duotone',
     accent: 'magenta',
     features: ['Assinatura multifirmada (Multisig)', 'Controle de reservas cambiais', 'Auditoria formal de solvência'],
   },
@@ -178,7 +178,7 @@ export const BANKING_MODULES: ModuleCardItem[] = [
     status: 'restricted',
     statusLabel: 'Restrito Admin/Dev',
     category: 'operacional',
-    icon: 'solar:bill-list-bold',
+    icon: 'solar:bill-list-bold-duotone',
     accent: 'magenta',
     features: ['Remessa e Retorno CNAB 240/400', 'Disparo de régua de cobrança', 'Relatório analítico de inadimplência'],
   },
@@ -273,7 +273,7 @@ export function WalletsLandingView() {
           <Chip
             size="small"
             label="ID: Navegador do Sistema Integrado / Banking"
-            icon={<Iconify icon="solar:shield-check-bold" width={14} sx={{ color: '#00d2ff' }} />}
+            icon={<Iconify icon="solar:shield-check-bold-duotone" width={14} sx={{ color: '#00d2ff' }} />}
             sx={{
               mb: 2,
               px: 1.25,
@@ -363,13 +363,13 @@ export function WalletsLandingView() {
                 input: {
                   startAdornment: (
                     <InputAdornment position="start">
-                      <Iconify icon="solar:magnifer-linear" width={20} sx={{ color: '#00d2ff' }} />
+                      <Iconify icon="solar:magnifer-bold-duotone" width={20} sx={{ color: '#00d2ff' }} />
                     </InputAdornment>
                   ),
                   endAdornment: searchQuery ? (
                     <InputAdornment position="end">
                       <IconButton size="small" onClick={() => setSearchQuery('')} sx={{ color: 'text.secondary' }}>
-                        <Iconify icon="solar:close-circle-bold" width={16} />
+                        <Iconify icon="solar:close-circle-bold-duotone" width={16} />
                       </IconButton>
                     </InputAdornment>
                   ) : null,
@@ -501,7 +501,7 @@ export function WalletsLandingView() {
               borderRadius: '16px',
             }}
           >
-            <Iconify icon="solar:magnifer-linear" width={48} sx={{ color: '#64748b', mb: 2 }} />
+            <Iconify icon="solar:magnifer-bold-duotone" width={48} sx={{ color: '#64748b', mb: 2 }} />
             <Typography variant="h6" sx={{ color: '#f8fafc', mb: 1 }}>
               Nenhum módulo encontrado
             </Typography>
@@ -726,7 +726,7 @@ export function WalletsLandingView() {
                         mb: 2.5,
                       }}
                     >
-                      <Iconify icon="solar:bolt-bold" width={12} sx={{ color: '#00d2ff' }} />
+                      <Iconify icon="solar:bolt-bold-duotone" width={12} sx={{ color: '#00d2ff' }} />
                       <Typography
                         variant="caption"
                         sx={{
@@ -778,7 +778,7 @@ export function WalletsLandingView() {
                           }}
                         >
                           <Iconify
-                            icon={copiedRoute === item.route ? 'solar:check-read-bold' : 'solar:copy-linear'}
+                            icon={copiedRoute === item.route ? 'solar:check-read-bold-duotone' : 'solar:copy-bold-duotone'}
                             width={14}
                           />
                         </IconButton>
@@ -788,7 +788,7 @@ export function WalletsLandingView() {
                     {/* Botão Acessar */}
                     <Button
                       size="small"
-                      endIcon={<Iconify icon="solar:arrow-right-up-linear" width={14} />}
+                      endIcon={<Iconify icon="solar:double-alt-arrow-right-bold-duotone" width={14} />}
                       onClick={(e) => {
                         e.stopPropagation();
                         handleAccess(item);
@@ -923,7 +923,7 @@ export function WalletsLandingView() {
                   <Stack spacing={0.75}>
                     {selectedModule.features.map((feat, idx) => (
                       <Stack key={idx} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                        <Iconify icon="solar:check-circle-bold" width={16} sx={{ color: '#00ff7f' }} />
+                        <Iconify icon="solar:check-circle-bold-duotone" width={16} sx={{ color: '#00ff7f' }} />
                         <Typography variant="body2" sx={{ color: '#94a3b8', fontSize: '0.82rem' }}>
                           {feat}
                         </Typography>

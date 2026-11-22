@@ -205,7 +205,7 @@ export function CitizenLedgerView() {
                 previewLoading ? (
                   <CircularProgress size={16} color="inherit" />
                 ) : (
-                  <Iconify icon={'solar:eye-bold' as any} />
+                  <Iconify icon={'solar:eye-bold-duotone' as any} />
                 )
               }
               onClick={handleOpenPreview}
@@ -222,7 +222,7 @@ export function CitizenLedgerView() {
                 exporting ? (
                   <CircularProgress size={16} color="inherit" />
                 ) : (
-                  <Iconify icon={'eva:file-text-fill' as any} />
+                  <Iconify icon={'solar:document-text-bold-duotone' as any} />
                 )
               }
               onClick={handleExportPdf}
@@ -325,7 +325,7 @@ export function CitizenLedgerView() {
           }}
         >
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-            <Iconify icon={'solar:document-text-bold' as any} width={24} sx={{ color: 'primary.main' }} />
+            <Iconify icon={'solar:document-text-bold-duotone' as any} width={24} sx={{ color: 'primary.main' }} />
             <Box>
               <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
                 Visualização do Documento Oficial • Extrato Financeiro do Associado
@@ -337,7 +337,7 @@ export function CitizenLedgerView() {
           </Box>
 
           <IconButton onClick={() => setOpenPreview(false)} sx={{ color: 'text.secondary' }}>
-            <Iconify icon={'eva:close-fill' as any} />
+            <Iconify icon={'solar:close-circle-bold-duotone' as any} />
           </IconButton>
         </DialogTitle>
 

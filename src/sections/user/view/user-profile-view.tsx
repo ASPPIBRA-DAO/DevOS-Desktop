@@ -1,11 +1,12 @@
+import type { SaveSocialLinks } from '../../account/account-socials';
+import type { ChangePasswordHandler } from '../../account/account-change-password';
+
 import { useSearchParams } from 'react-router';
 import React, { useState, useEffect } from 'react';
 
 import Box from '@mui/material/Box';
 
-import { paths } from 'src/app/router/paths';
-
-import { CustomBreadcrumbs } from 'src/shared/components/custom-breadcrumbs';
+import { VaultBridge } from 'src/platform/tauri/vault/vault-bridge';
 
 import { ProfileHome } from '../profile-home';
 import { ProfileCover } from '../profile-cover';
@@ -19,9 +20,32 @@ import { AccountChangePassword } from '../../account/account-change-password';
 // ----------------------------------------------------------------------
 
 export function UserProfileView() {
-  const { user: accountUser, updateProfile } = useAccountFacade();
-  const displayName = `${accountUser.firstName} ${accountUser.lastName}`.trim() || 'Usuário';
-  const displayRole = accountUser.occupation || 'Operador de Nó';
+  const {
+    user: accountUser,
+    loadStatus,
+    isLoading,
+    isVaultLocked,
+    isSaving,
+    migrationStatus,
+    updateProfile,
+  } = useAccountFacade();
+
+  const rawConfiguredName =
+    accountUser.personType === 'PJ'
+      ? accountUser.companyName?.trim()
+      : `${accountUser.firstName} ${accountUser.lastName}`.trim();
+
+  const displayName =
+    rawConfiguredName || accountUser.username?.trim() || 'Perfil Não Configurado';
+
+  const displayRole =
+    accountUser.occupation?.trim() || 'Não configurado';
+
+  const isVerified =
+    Boolean(rawConfiguredName) &&
+    ((accountUser.completenessScore ?? 0) >= 80 ||
+      Boolean(accountUser.cpf?.trim()) ||
+      Boolean(accountUser.cnpj?.trim()));
 
   const [searchParams, setSearchParams] = useSearchParams();
   const currentTab = searchParams.get('tab') || 'profile';
@@ -39,31 +63,45 @@ export function UserProfileView() {
     setSearchParams({ tab: newValue }, { replace: true });
   };
 
-  const handleUpdateAvatar = (photoURL: string) => {
-    updateProfile({ photoURL });
+  const handleUpdateAvatar = async (photoURL: string) => {
+    try {
+      await updateProfile({ photoURL });
+    } catch {
+      // Estado de erro já sincronizado pela store do cofre
+    }
   };
 
-  const handleUpdateCover = (coverURL: string) => {
-    updateProfile({ coverURL });
+  const handleUpdateCover = async (coverURL: string) => {
+    try {
+      await updateProfile({ coverURL });
+    } catch {
+      // Estado de erro já sincronizado pela store do cofre
+    }
+  };
+
+  const canSaveProfile =
+    loadStatus === 'ready' &&
+    !isLoading &&
+    !isVaultLocked &&
+    !isSaving &&
+    migrationStatus !== 'conflict' &&
+    migrationStatus !== 'error';
+
+  const handleSaveSocials: SaveSocialLinks = async (links) => {
+    await updateProfile({ socialLinks: links });
+  };
+
+  const handleRotatePassword: ChangePasswordHandler = async ({ currentPassword, newPassword }) => {
+    await VaultBridge.rotatePassword(currentPassword, newPassword);
   };
 
   return (
     <Box sx={{ width: '100%', maxWidth: 1400, mx: 'auto', p: { xs: 2, md: 3 } }}>
-      {/* Breadcrumbs de Navegação */}
-      <CustomBreadcrumbs
-        heading="Perfil do Usuário"
-        links={[
-          { name: 'Dashboard', href: '/' },
-          { name: 'Usuário', href: paths.dashboard.user.profile },
-          { name: displayName },
-        ]}
-        sx={{ mb: { xs: 3, md: 4 } }}
-      />
-
-      {/* Banner Panorâmico com Avatar e Abas Integradas */}
+      {/* Banner Panorâmico com Avatar e Roteador de Abas Integrado */}
       <ProfileCover
         name={displayName}
         role={displayRole}
+        isVerified={isVerified}
         avatarUrl={accountUser.photoURL || undefined}
         coverUrl={accountUser.coverURL || undefined}
         currentTab={currentTab}
@@ -86,11 +124,19 @@ export function UserProfileView() {
       </Box>
 
       <Box sx={{ display: currentTab === 'socials' ? 'block' : 'none' }}>
-        {visitedTabs.socials && <AccountSocials />}
+        {visitedTabs.socials && (
+          <AccountSocials
+            socialLinks={accountUser.socialLinks}
+            onSave={handleSaveSocials}
+            canSave={canSaveProfile}
+          />
+        )}
       </Box>
 
       <Box sx={{ display: currentTab === 'security' ? 'block' : 'none' }}>
-        {visitedTabs.security && <AccountChangePassword />}
+        {visitedTabs.security && (
+          <AccountChangePassword onChangePassword={handleRotatePassword} />
+        )}
       </Box>
 
       <Box sx={{ display: currentTab === '2fa' ? 'block' : 'none' }}>

@@ -43,7 +43,7 @@ export function BackLink({ sx, label, ...other }: BackLinkProps) {
       ]}
       {...other}
     >
-      <Iconify width={18} icon="eva:arrow-ios-back-fill" />
+      <Iconify width={18} icon="solar:alt-arrow-left-bold-duotone" />
       {label}
     </Link>
   );

@@ -36,7 +36,7 @@ export function FiltersResult({
         <Button
           color="error"
           onClick={onReset}
-          startIcon={<Iconify icon="solar:trash-bin-trash-bold" />}
+          startIcon={<Iconify icon="solar:trash-bin-trash-bold-duotone" />}
         >
           Clear
         </Button>

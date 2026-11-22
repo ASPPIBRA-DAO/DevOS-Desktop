@@ -217,7 +217,7 @@ export function TerritorialHubSelector({
                   justifyContent: 'center',
                 }}
               >
-                <Iconify icon="solar:global-bold" width={22} />
+                <Iconify icon="solar:global-bold-duotone" width={22} />
               </Box>
               <Typography variant="h4" sx={{ fontWeight: 800, letterSpacing: -0.5 }}>
                 Banco de Dados Imobiliário Nacional
@@ -238,7 +238,7 @@ export function TerritorialHubSelector({
               input: {
                 startAdornment: (
                   <InputAdornment position="start">
-                    <Iconify icon="solar:magnifer-bold" width={18} color="text.secondary" />
+                    <Iconify icon="solar:magnifer-bold-duotone" width={18} color="text.secondary" />
                   </InputAdornment>
                 ),
               },
@@ -412,7 +412,7 @@ export function TerritorialHubSelector({
                             justifyContent: 'center',
                           }}
                         >
-                          <Iconify icon={isCityActive ? 'solar:city-bold' : 'solar:lock-keyhole-bold'} width={24} />
+                          <Iconify icon={isCityActive ? 'solar:city-bold-duotone' : 'solar:lock-keyhole-bold-duotone'} width={24} />
                         </Box>
                         <Box>
                           <Typography variant="h6" sx={{ fontWeight: 800, lineHeight: 1.2 }}>
@@ -468,7 +468,7 @@ export function TerritorialHubSelector({
                         variant="contained"
                         color="primary"
                         onClick={() => onSelectCity(city.id)}
-                        endIcon={<Iconify icon="solar:arrow-right-bold" />}
+                        endIcon={<Iconify icon="solar:double-alt-arrow-right-bold-duotone" />}
                         sx={{ fontWeight: 800, py: 1 }}
                       >
                         Acessar Análise de {city.name}
@@ -478,7 +478,7 @@ export function TerritorialHubSelector({
                         fullWidth
                         disabled
                         variant="outlined"
-                        startIcon={<Iconify icon="solar:clock-circle-bold" />}
+                        startIcon={<Iconify icon="solar:clock-circle-bold-duotone" />}
                         sx={{ py: 1 }}
                       >
                         Aguardando Carga Territorial

@@ -127,7 +127,7 @@ export function Upload({
 
       {isSingleFileSelected && (
         <DeleteButton size="small" onClick={onDelete}>
-          <Iconify icon="mingcute:close-line" width={16} />
+          <Iconify icon="solar:close-circle-bold-duotone" width={16} />
         </DeleteButton>
       )}
 

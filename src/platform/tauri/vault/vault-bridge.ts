@@ -4,6 +4,7 @@ import type {
   ExportVaultBackupPayload,
   RestoreVaultBackupPayload,
   InitMasterPasswordPayload,
+  RotateVaultPasswordPayload,
   ExportAuthorizedSecretPayload,
 } from '../contracts/vault-contracts';
 
@@ -124,5 +125,23 @@ export const VaultBridge = {
       sourcePath,
     };
     return invokeNative<boolean>('restore_vault_backup', { ...payload });
+  },
+
+  /**
+   * Solicita a rotação da senha mestre do cofre V2 reempacotando a DEK.
+   *
+   * @param currentPassword Senha mestre atual.
+   * @param newPassword Nova senha mestre (mínimo de 12 caracteres no backend).
+   * @returns true quando a senha mestre for rotacionada com sucesso.
+   */
+  async rotatePassword(
+    currentPassword: string,
+    newPassword: string
+  ): Promise<boolean> {
+    const payload: RotateVaultPasswordPayload = {
+      currentPassword,
+      newPassword,
+    };
+    return invokeNative<boolean>('rotate_vault_password', { ...payload });
   },
 };

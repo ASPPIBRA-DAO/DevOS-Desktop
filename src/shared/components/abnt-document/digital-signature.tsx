@@ -90,7 +90,7 @@ export function DigitalSignature({ title, name, field, color = 'info' }: Digital
             textTransform: 'uppercase',
           }}
         >
-          <Iconify icon="solar:shield-check-bold" width={14} />
+          <Iconify icon="solar:shield-check-bold-duotone" width={14} />
           Assinado
         </Box>
       )}
@@ -108,7 +108,7 @@ export function DigitalSignature({ title, name, field, color = 'info' }: Digital
         }}
       >
         <Iconify
-          icon={(isSigned ? 'solar:pen-new-round-bold' : 'solar:pen-new-round-linear') as any}
+          icon={(isSigned ? 'solar:pen-new-round-bold-duotone' : 'solar:pen-new-round-bold-duotone') as any}
           width={18}
         />
         {title}
@@ -136,7 +136,7 @@ export function DigitalSignature({ title, name, field, color = 'info' }: Digital
                     gap: 0.5,
                   }}
                 >
-                  <Iconify icon={'solar:calendar-date-bold' as any} width={12} />
+                  <Iconify icon={'solar:calendar-date-bold-duotone' as any} width={12} />
                   <strong>Data/Hora:</strong> {sigObj.signedAt}
                 </Typography>
               )}
@@ -151,7 +151,7 @@ export function DigitalSignature({ title, name, field, color = 'info' }: Digital
                     gap: 0.5,
                   }}
                 >
-                  <Iconify icon={'solar:laptop-bold' as any} width={12} />
+                  <Iconify icon={'solar:laptop-bold-duotone' as any} width={12} />
                   <strong>IP de Origem:</strong> {sigObj.ip}
                 </Typography>
               )}
@@ -166,7 +166,7 @@ export function DigitalSignature({ title, name, field, color = 'info' }: Digital
                     gap: 0.5,
                   }}
                 >
-                  <Iconify icon={'solar:ssd-round-bold' as any} width={12} />
+                  <Iconify icon={'solar:ssd-round-bold-duotone' as any} width={12} />
                   <strong>Dispositivo:</strong> {sigObj.deviceId}
                 </Typography>
               )}
@@ -214,7 +214,7 @@ export function DigitalSignature({ title, name, field, color = 'info' }: Digital
               fontWeight: 'bold',
             }}
           >
-            <Iconify icon={'solar:danger-triangle-bold' as any} width={12} />
+            <Iconify icon={'solar:danger-triangle-bold-duotone' as any} width={12} />
             AGUARDANDO ASSINATURA
           </Typography>
         </Stack>

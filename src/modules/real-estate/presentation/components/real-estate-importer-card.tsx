@@ -66,7 +66,7 @@ export function RealEstateImporterCard({
   return (
     <Card sx={{ p: 3, mb: 4, borderRadius: 2 }}>
       <Typography variant="h6" sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Iconify icon="solar:import-bold" width={22} color={colors.primary.main} />
+        <Iconify icon="solar:import-bold-duotone" width={22} color={colors.primary.main} />
         Importador Cadastral V1 — Planilha Territorial (.xlsx)
       </Typography>
       <Typography variant="body2" sx={{ color: colors.text.secondary, mb: 3 }}>
@@ -110,7 +110,7 @@ export function RealEstateImporterCard({
             variant="outlined"
             color="primary"
             onClick={handlePickFile}
-            startIcon={<Iconify icon="solar:add-folder-bold" width={18} />}
+            startIcon={<Iconify icon="solar:add-folder-bold-duotone" width={18} />}
             sx={{ whiteSpace: 'nowrap', height: 40 }}
           >
             Procurar...
@@ -138,7 +138,7 @@ export function RealEstateImporterCard({
           color="primary"
           onClick={handleGeneratePreview}
           disabled={isLoadingPreview || isImporting || !filePath.trim()}
-          startIcon={isLoadingPreview ? <CircularProgress size={18} color="inherit" /> : <Iconify icon="solar:eye-bold" />}
+          startIcon={isLoadingPreview ? <CircularProgress size={18} color="inherit" /> : <Iconify icon="solar:eye-bold-duotone" />}
         >
           {isLoadingPreview ? 'Lendo XLSX...' : '1. Gerar Prévia'}
         </Button>
@@ -148,7 +148,7 @@ export function RealEstateImporterCard({
           color="primary"
           onClick={() => handleExecuteImport(50)}
           disabled={isImporting || isLoadingPreview || !filePath.trim()}
-          startIcon={isImporting ? <CircularProgress size={18} color="inherit" /> : <Iconify icon="solar:play-circle-bold" />}
+          startIcon={isImporting ? <CircularProgress size={18} color="inherit" /> : <Iconify icon="solar:play-circle-bold-duotone" />}
         >
           2. Executar Piloto (50 Linhas)
         </Button>
@@ -158,7 +158,7 @@ export function RealEstateImporterCard({
           color="warning"
           onClick={() => handleExecuteImport(undefined)}
           disabled={isImporting || isLoadingPreview || !filePath.trim()}
-          startIcon={isImporting ? <CircularProgress size={18} color="inherit" /> : <Iconify icon="solar:forward-bold" />}
+          startIcon={isImporting ? <CircularProgress size={18} color="inherit" /> : <Iconify icon="solar:forward-bold-duotone" />}
         >
           3. Importar Planilha Completa
         </Button>
@@ -207,7 +207,7 @@ export function RealEstateImporterCard({
       {preview && (
         <Box sx={{ mt: 3, pt: 2, borderTop: `1px dashed ${colors.background.borderSubtle}` }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Iconify icon="solar:verified-check-bold" width={20} color={colors.info.main} />
+            <Iconify icon="solar:verified-check-bold-duotone" width={20} color={colors.info.main} />
             Pré-Visualização & Metadados do Arquivo
           </Typography>
 

@@ -17,6 +17,7 @@ export type SocialLinks = Partial<Record<SocialField, string | null>>;
  */
 export interface UserProfile {
   personType: PersonType;
+  userNumber?: string;
   username: string;
   firstName: string;
   lastName: string;
@@ -64,6 +65,7 @@ export interface UserProfile {
  */
 export interface SaveUserProfilePayload {
   personType?: PersonType;
+  userNumber?: string;
   username?: string;
   firstName?: string;
   lastName?: string;

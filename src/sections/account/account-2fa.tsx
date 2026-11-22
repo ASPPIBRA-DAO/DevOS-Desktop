@@ -28,13 +28,13 @@ export function AccountTwoFA() {
   const { user, updateProfile } = useAccountFacade();
 
   const linkedProviders = user.linkedProviders || {
-    walletAddress: '0x71C8366420A0926793113693a740f11ee2273948',
-    walletNetwork: 'Polygon (POS) / Rede ASPPIBRA',
-    walletVerified: true,
-    googleEmail: user.email || 'sandro_ceo@asppibra.com.br',
-    googleVerified: true,
-    githubUsername: 'sandro-asppibra',
-    githubVerified: true,
+    walletAddress: '',
+    walletNetwork: '',
+    walletVerified: false,
+    googleEmail: '',
+    googleVerified: false,
+    githubUsername: '',
+    githubVerified: false,
     strictAuthEnabled: true,
   };
 
@@ -175,7 +175,7 @@ export function AccountTwoFA() {
         <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between', mb: 3 }} spacing={2}>
           <Box>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
-              <Iconify icon="solar:shield-check-bold" width={24} sx={{ color: 'success.main' }} />
+              <Iconify icon="solar:shield-check-bold-duotone" width={24} sx={{ color: 'success.main' }} />
               <Typography variant="h6" sx={{ fontWeight: 800 }}>
                 Contas e Provedores Autorizados para Autenticação
               </Typography>
@@ -200,7 +200,7 @@ export function AccountTwoFA() {
                 </Typography>
                 <Tooltip title="Quando ativo, tentativas de login por carteiras externas, Google ou GitHub não listados abaixo são bloqueadas imediatamente." arrow>
                   <Box component="span" sx={{ display: 'inline-flex', cursor: 'help' }}>
-                    <Iconify icon="solar:info-circle-bold" width={16} sx={{ color: 'text.secondary' }} />
+                    <Iconify icon="solar:info-circle-bold-duotone" width={16} sx={{ color: 'text.secondary' }} />
                   </Box>
                 </Tooltip>
               </Stack>
@@ -295,7 +295,7 @@ export function AccountTwoFA() {
                 variant="outlined"
                 color="primary"
                 onClick={() => handleOpenModal('wallet')}
-                startIcon={<Iconify icon="solar:pen-bold" />}
+                startIcon={<Iconify icon="solar:pen-bold-duotone" />}
                 sx={{ fontWeight: 700 }}
               >
                 {linkedProviders.walletAddress ? 'Alterar Carteira' : 'Vincular Carteira'}
@@ -378,7 +378,7 @@ export function AccountTwoFA() {
                 variant="outlined"
                 color="primary"
                 onClick={() => handleOpenModal('google')}
-                startIcon={<Iconify icon="solar:pen-bold" />}
+                startIcon={<Iconify icon="solar:pen-bold-duotone" />}
                 sx={{ fontWeight: 700 }}
               >
                 {linkedProviders.googleEmail ? 'Alterar E-mail' : 'Vincular Google'}
@@ -462,7 +462,7 @@ export function AccountTwoFA() {
                 variant="outlined"
                 color="primary"
                 onClick={() => handleOpenModal('github')}
-                startIcon={<Iconify icon="solar:pen-bold" />}
+                startIcon={<Iconify icon="solar:pen-bold-duotone" />}
                 sx={{ fontWeight: 700 }}
               >
                 {linkedProviders.githubUsername ? 'Alterar GitHub' : 'Vincular GitHub'}
@@ -520,7 +520,7 @@ export function AccountTwoFA() {
                   flexDirection: 'column',
                 }}
               >
-                <Iconify icon="solar:qr-code-bold" width={140} sx={{ color: 'common.black' }} />
+                <Iconify icon="solar:qr-code-bold-duotone" width={140} sx={{ color: 'common.black' }} />
               </Box>
 
               <Stack spacing={2} sx={{ width: 1 }}>

@@ -63,7 +63,7 @@ export function AssociateSearchCard({ onSelectAssociate, selectedAssociateId, se
               ...(params.InputProps || {}),
               startAdornment: (
                 <Box sx={{ ml: 1, display: 'flex', alignItems: 'center' }}>
-                  <Iconify icon="eva:search-fill" sx={{ color: 'text.disabled', mr: 1 }} />
+                  <Iconify icon="solar:magnifer-bold-duotone" sx={{ color: 'text.disabled', mr: 1 }} />
                   {params.InputProps?.startAdornment}
                 </Box>
               ),
@@ -108,7 +108,7 @@ export function AssociateSearchCard({ onSelectAssociate, selectedAssociateId, se
               bgcolor: (theme) => alpha(theme.palette.primary.main, 0.16),
             }}
           >
-            <Iconify icon="solar:user-id-bold" width={28} />
+            <Iconify icon="solar:user-id-bold-duotone" width={28} />
           </Box>
           <Box>
             <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700 }}>

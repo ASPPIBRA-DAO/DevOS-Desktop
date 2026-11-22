@@ -10,16 +10,20 @@ import Card from '@mui/material/Card';
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
+import Tooltip from '@mui/material/Tooltip';
 import MenuItem from '@mui/material/MenuItem';
 import Skeleton from '@mui/material/Skeleton';
+import TextField from '@mui/material/TextField';
+import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import LinearProgress from '@mui/material/LinearProgress';
+import InputAdornment from '@mui/material/InputAdornment';
 
 import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
 import { Form, Field } from 'src/shared/components/hook-form';
 
-import { useAccountFacade } from './use-account';
+import { useAccountFacade, deriveDefaultUserNumber } from './use-account';
 
 // ----------------------------------------------------------------------
 // Funções de Validação Documental Oficial e Estrita
@@ -190,6 +194,13 @@ export function isStrictValidWebsite(url: string | undefined | null): boolean {
 export const UpdateUserSchema = z
   .object({
     personType: z.enum(['PF', 'PJ']),
+    userNumber: z
+      .string()
+      .trim()
+      .max(32, 'Máximo de 32 caracteres')
+      .regex(/^[A-Za-z0-9_./-]*$/, {
+        message: 'Use apenas letras, números, hífen (-), ponto (.), barra (/) ou sublinhado (_)',
+      }),
     firstName: z.string().trim().max(100, 'Máximo de 100 caracteres'),
     lastName: z.string().trim().max(100, 'Máximo de 100 caracteres'),
     companyName: z.string().trim().max(150, 'Máximo de 150 caracteres'),
@@ -325,8 +336,17 @@ export type UpdateUserSchemaType = z.infer<typeof UpdateUserSchema>;
  * Elimina duplicidade de código entre defaultValues e reset pós-salvamento.
  */
 export function mapUserToFormValues(user: UserAccountData): UpdateUserSchemaType {
+  const hasIdentitySeed = Boolean(
+    user.cpf?.trim() ||
+      user.cnpj?.trim() ||
+      user.username?.trim() ||
+      user.email?.trim()
+  );
   return {
     personType: user.personType === 'PJ' ? 'PJ' : 'PF',
+    userNumber:
+      user.userNumber?.trim() ||
+      (hasIdentitySeed ? deriveDefaultUserNumber(user) : ''),
     firstName: user.firstName || '',
     lastName: user.lastName || '',
     companyName: user.companyName || '',
@@ -412,6 +432,9 @@ export function calculateIdentityCompleteness(values: Partial<UpdateUserSchemaTy
 export function AccountGeneral() {
   const {
     user,
+    publicWalletAddress,
+    publicWalletNetwork,
+    publicWalletLabel,
     loadStatus,
     updateProfile,
     isLoading,
@@ -567,7 +590,7 @@ export function AccountGeneral() {
     return (
       <Card sx={{ p: 4, textAlign: 'center', borderRadius: 2 }}>
         <Iconify
-          icon="solar:shield-keyhole-bold"
+          icon="solar:shield-keyhole-bold-duotone"
           width={64}
           sx={{ color: 'warning.main', mb: 2, mx: 'auto' }}
         />
@@ -585,7 +608,7 @@ export function AccountGeneral() {
         <Button
           variant="contained"
           color="primary"
-          startIcon={<Iconify icon="solar:lock-keyhole-minimalistic-bold" />}
+          startIcon={<Iconify icon="solar:lock-keyhole-minimalistic-bold-duotone" />}
           onClick={refreshProfile}
           sx={{ px: 3, py: 1, fontWeight: 700 }}
         >
@@ -600,7 +623,7 @@ export function AccountGeneral() {
     return (
       <Card sx={{ p: 4, textAlign: 'center', borderRadius: 2 }}>
         <Iconify
-          icon="solar:danger-triangle-bold"
+          icon="solar:danger-triangle-bold-duotone"
           width={64}
           sx={{ color: 'error.main', mb: 2, mx: 'auto' }}
         />
@@ -617,7 +640,7 @@ export function AccountGeneral() {
         <Button
           variant="contained"
           color="primary"
-          startIcon={<Iconify icon="solar:refresh-circle-bold" />}
+          startIcon={<Iconify icon="solar:refresh-circle-bold-duotone" />}
           onClick={refreshProfile}
           sx={{ px: 3, py: 1, fontWeight: 700 }}
         >
@@ -801,7 +824,7 @@ export function AccountGeneral() {
               variant="h6"
               sx={{ display: 'flex', alignItems: 'center', gap: 1.5, fontWeight: 800 }}
             >
-              <Iconify icon="solar:user-id-bold" width={22} sx={{ color: 'primary.main' }} />
+              <Iconify icon="solar:user-id-bold-duotone" width={22} sx={{ color: 'primary.main' }} />
               Sua Identidade
             </Typography>
 
@@ -894,6 +917,92 @@ export function AccountGeneral() {
 
             <Box sx={{ gridColumn: '1 / -1' }}>
               <Field.Text
+                name="userNumber"
+                label="Número do Usuário / Matrícula (Perfil Único)"
+                placeholder="Ex: ASPP-0001 ou matrícula oficial"
+                helperText="Identificador único do seu perfil soberano. Se deixado em branco, o cofre gera automaticamente."
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Iconify icon="solar:hashtag-square-bold-duotone" width={20} sx={{ color: 'primary.main' }} />
+                      </InputAdornment>
+                    ),
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <Tooltip title="Copiar Número do Usuário" arrow>
+                          <IconButton
+                            edge="end"
+                            size="small"
+                            onClick={() => {
+                              const currentVal = methods.getValues('userNumber') || user.userNumber || '';
+                              if (!currentVal) return;
+                              navigator.clipboard?.writeText(currentVal);
+                              toast.success('Número do usuário copiado!');
+                            }}
+                          >
+                            <Iconify icon="solar:copy-bold-duotone" width={18} />
+                          </IconButton>
+                        </Tooltip>
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+              />
+            </Box>
+
+            <Box sx={{ gridColumn: '1 / -1' }}>
+              <TextField
+                fullWidth
+                label="Endereço Público da Carteira (Cofre Local — Somente Leitura)"
+                value={
+                  publicWalletAddress ||
+                  'Nenhuma carteira criada no módulo Carteiras do cofre local'
+                }
+                helperText={
+                  publicWalletAddress
+                    ? `Vinculada automaticamente do cofre local (${[publicWalletLabel, publicWalletNetwork].filter(Boolean).join(' • ') || 'Rede EVM'})`
+                    : 'Crie ou importe sua carteira no módulo Carteiras & Banco Digital para vincular automaticamente ao perfil.'
+                }
+                slotProps={{
+                  input: {
+                    readOnly: true,
+                    sx: {
+                      fontFamily: publicWalletAddress ? 'monospace' : 'inherit',
+                      bgcolor: (theme) => theme.palette.action.hover,
+                    },
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Iconify
+                          icon="solar:wallet-money-bold-duotone"
+                          width={20}
+                          sx={{ color: publicWalletAddress ? 'success.main' : 'text.disabled' }}
+                        />
+                      </InputAdornment>
+                    ),
+                    endAdornment: publicWalletAddress ? (
+                      <InputAdornment position="end">
+                        <Tooltip title="Copiar Endereço Público da Carteira" arrow>
+                          <IconButton
+                            edge="end"
+                            size="small"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(publicWalletAddress);
+                              toast.success('Endereço público da carteira copiado!');
+                            }}
+                          >
+                            <Iconify icon="solar:copy-bold-duotone" width={18} />
+                          </IconButton>
+                        </Tooltip>
+                      </InputAdornment>
+                    ) : undefined,
+                  },
+                }}
+              />
+            </Box>
+
+            <Box sx={{ gridColumn: '1 / -1' }}>
+              <Field.Text
                 name="email"
                 label="Email de Acesso (Gerenciado pela Autenticação)"
                 disabled
@@ -915,7 +1024,7 @@ export function AccountGeneral() {
             variant="h6"
             sx={{ mb: 3, display: 'flex', alignItems: 'center', gap: 1.5, fontWeight: 800 }}
           >
-            <Iconify icon="solar:map-point-wave-bold" width={22} sx={{ color: 'primary.main' }} />
+            <Iconify icon="solar:map-point-wave-bold-duotone" width={22} sx={{ color: 'primary.main' }} />
             {watchedPersonType === 'PJ' ? 'Endereço Comercial / Sede' : 'Endereço Residencial'}
           </Typography>
 
@@ -952,7 +1061,7 @@ export function AccountGeneral() {
             variant="h6"
             sx={{ mb: 3, display: 'flex', alignItems: 'center', gap: 1.5, fontWeight: 800 }}
           >
-            <Iconify icon="solar:case-round-bold" width={22} sx={{ color: 'primary.main' }} />
+            <Iconify icon="solar:case-round-bold-duotone" width={22} sx={{ color: 'primary.main' }} />
             {watchedPersonType === 'PJ' ? 'Dados Institucionais' : 'Perfil Profissional'}
           </Typography>
 
@@ -1009,9 +1118,9 @@ export function AccountGeneral() {
             size="large"
             startIcon={
               isSubmitting || isSaving ? (
-                <Iconify icon="solar:refresh-circle-bold" className="animate-spin" />
+                <Iconify icon="solar:refresh-circle-bold-duotone" className="animate-spin" />
               ) : (
-                <Iconify icon="solar:diskette-bold" />
+                <Iconify icon="solar:diskette-bold-duotone" />
               )
             }
             sx={{ px: 4, fontWeight: 800 }}

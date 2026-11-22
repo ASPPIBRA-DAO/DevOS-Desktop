@@ -116,10 +116,10 @@ export function AppCommunicationCarousel({ list, sx, ...other }: Props) {
 
         <Stack direction="row" spacing={0.5}>
           <IconButton size="small" onClick={scrollPrev} aria-label="Anterior">
-            <Iconify icon="eva:arrow-ios-back-fill" width={18} />
+            <Iconify icon="solar:alt-arrow-left-bold-duotone" width={18} />
           </IconButton>
           <IconButton size="small" onClick={scrollNext} aria-label="Próximo">
-            <Iconify icon="eva:arrow-ios-forward-fill" width={18} />
+            <Iconify icon="solar:alt-arrow-right-bold-duotone" width={18} />
           </IconButton>
         </Stack>
       </Stack>

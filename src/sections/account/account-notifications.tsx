@@ -9,27 +9,65 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 
 import { toast } from 'src/shared/components/snackbar';
+import { Iconify } from 'src/shared/components/iconify';
 
 // ----------------------------------------------------------------------
 
 const NOTIFICATIONS = [
   {
     subheader: 'Canais de Notificação',
+    icon: 'solar:bell-bing-bold-duotone',
     caption: 'Selecione os canais através dos quais deseja receber alertas do sistema.',
     items: [
-      { id: 'email_notifications', label: 'E-mail', desc: 'Receber relatórios e notificações críticas por e-mail.' },
-      { id: 'sms_notifications', label: 'Mensagens SMS', desc: 'Alertas de segurança e códigos de autenticação via SMS.' },
-      { id: 'whatsapp_notifications', label: 'WhatsApp', desc: 'Avisos da diretoria e comunicados do associado via WhatsApp.' },
-      { id: 'push_notifications', label: 'Push no Navegador / Desktop', desc: 'Alertas em tempo real enquanto estiver utilizando a plataforma.' },
+      {
+        id: 'email_notifications',
+        label: 'E-mail',
+        icon: 'solar:letter-bold-duotone',
+        desc: 'Receber relatórios e notificações críticas por e-mail.',
+      },
+      {
+        id: 'sms_notifications',
+        label: 'Mensagens SMS',
+        icon: 'solar:smartphone-2-bold-duotone',
+        desc: 'Alertas de segurança e códigos de autenticação via SMS.',
+      },
+      {
+        id: 'whatsapp_notifications',
+        label: 'WhatsApp',
+        icon: 'solar:chat-round-dots-bold-duotone',
+        desc: 'Avisos da diretoria e comunicados do associado via WhatsApp.',
+      },
+      {
+        id: 'push_notifications',
+        label: 'Push no Navegador / Desktop',
+        icon: 'solar:monitor-bold-duotone',
+        desc: 'Alertas em tempo real enquanto estiver utilizando a plataforma.',
+      },
     ],
   },
   {
     subheader: 'Eventos e Atividades',
+    icon: 'solar:settings-bold-duotone',
     caption: 'Defina para quais eventos específicos você quer ser avisado.',
     items: [
-      { id: 'activity_comments', label: 'Comentários e Menções', desc: 'Quando alguém comentar em seus posts ou marcar seu usuário.' },
-      { id: 'activity_transactions', label: 'Transações Financeiras', desc: 'Envios, recebimentos e assinaturas de transações bancárias.' },
-      { id: 'security_alerts', label: 'Segurança da Conta', desc: 'Tentativas de login em novos dispositivos e trocas de credenciais.' },
+      {
+        id: 'activity_comments',
+        label: 'Comentários e Menções',
+        icon: 'solar:users-group-rounded-bold-duotone',
+        desc: 'Quando alguém comentar em seus posts ou marcar seu usuário.',
+      },
+      {
+        id: 'activity_transactions',
+        label: 'Transações Financeiras',
+        icon: 'solar:wallet-money-bold-duotone',
+        desc: 'Envios, recebimentos e assinaturas de transações bancárias.',
+      },
+      {
+        id: 'security_alerts',
+        label: 'Segurança da Conta',
+        icon: 'solar:shield-check-bold-duotone',
+        desc: 'Tentativas de login em novos dispositivos e trocas de credenciais.',
+      },
     ],
   },
 ];
@@ -56,9 +94,12 @@ export function AccountNotifications() {
       <Stack spacing={4} sx={{ width: 1 }}>
         {NOTIFICATIONS.map((section) => (
           <Card key={section.subheader} sx={{ p: 4, borderRadius: 2 }}>
-            <Typography variant="h6" sx={{ mb: 0.5, fontWeight: 800 }}>
-              {section.subheader}
-            </Typography>
+            <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', mb: 0.5 }}>
+              <Iconify icon={section.icon} width={22} sx={{ color: 'primary.main' }} />
+              <Typography variant="h6" sx={{ fontWeight: 800 }}>
+                {section.subheader}
+              </Typography>
+            </Stack>
             <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
               {section.caption}
             </Typography>
@@ -70,12 +111,15 @@ export function AccountNotifications() {
                   direction="row"
                   sx={{ alignItems: 'center', justifyContent: 'space-between' }}
                 >
-                  <Box>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{item.label}</Typography>
-                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                      {item.desc}
-                    </Typography>
-                  </Box>
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                    <Iconify icon={item.icon} width={22} sx={{ color: 'primary.main', flexShrink: 0 }} />
+                    <Box>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{item.label}</Typography>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                        {item.desc}
+                      </Typography>
+                    </Box>
+                  </Stack>
 
                   <Controller
                     name={item.id as any}
@@ -91,7 +135,13 @@ export function AccountNotifications() {
         ))}
 
         <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
-          <Button type="submit" variant="contained" size="large" sx={{ px: 4, fontWeight: 800 }}>
+          <Button
+            type="submit"
+            variant="contained"
+            size="large"
+            startIcon={<Iconify icon="solar:diskette-bold-duotone" />}
+            sx={{ px: 4, fontWeight: 800 }}
+          >
             Salvar Preferências
           </Button>
         </Stack>

@@ -17,27 +17,27 @@ import { CustomBreadcrumbs } from 'src/shared/components/custom-breadcrumbs';
 export const NAV_ITEMS = [
   {
     label: 'Perfil Geral',
-    icon: <Iconify width={20} icon="solar:user-id-bold" />,
+    icon: <Iconify width={20} icon="solar:user-id-bold-duotone" />,
     href: paths.dashboard.user.account,
   },
   {
     label: 'Notificações',
-    icon: <Iconify width={20} icon="solar:bell-bing-bold" />,
+    icon: <Iconify width={20} icon="solar:bell-bing-bold-duotone" />,
     href: `${paths.dashboard.user.account}/notifications`,
   },
   {
     label: 'Redes Sociais',
-    icon: <Iconify width={20} icon="solar:share-bold" />,
+    icon: <Iconify width={20} icon="solar:global-bold-duotone" />,
     href: `${paths.dashboard.user.account}/socials`,
   },
   {
     label: 'Segurança',
-    icon: <Iconify width={20} icon="ic:round-vpn-key" />,
+    icon: <Iconify width={20} icon="solar:lock-password-bold-duotone" />,
     href: `${paths.dashboard.user.account}/change-password`,
   },
   {
     label: 'Autenticador 2FA',
-    icon: <Iconify width={20} icon="solar:shield-keyhole-bold" />,
+    icon: <Iconify width={20} icon="solar:shield-check-bold-duotone" />,
     href: `${paths.dashboard.user.account}/2fa`,
   },
 ] as const;

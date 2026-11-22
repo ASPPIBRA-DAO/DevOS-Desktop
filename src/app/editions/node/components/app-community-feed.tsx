@@ -69,7 +69,7 @@ function FeedPostCard({ post }: { post: CommunityFeedPost }) {
         </Stack>
 
         <IconButton size="small">
-          <Iconify icon="eva:more-vertical-fill" />
+          <Iconify icon="solar:menu-dots-bold-duotone" />
         </IconButton>
       </Stack>
 
@@ -99,7 +99,7 @@ function FeedPostCard({ post }: { post: CommunityFeedPost }) {
           <Button
             size="small"
             color={hasLiked ? 'error' : 'inherit'}
-            startIcon={<Iconify icon={hasLiked ? 'solar:heart-bold' : 'solar:heart-outline'} />}
+            startIcon={<Iconify icon="solar:heart-bold-duotone" />}
             onClick={handleLike}
           >
             {likes}
@@ -108,7 +108,7 @@ function FeedPostCard({ post }: { post: CommunityFeedPost }) {
           <Button
             size="small"
             color="inherit"
-            startIcon={<Iconify icon="solar:chat-round-dots-outline" />}
+            startIcon={<Iconify icon="solar:chat-round-dots-bold-duotone" />}
           >
             {post.commentsCount}
           </Button>
@@ -116,7 +116,7 @@ function FeedPostCard({ post }: { post: CommunityFeedPost }) {
           <Button
             size="small"
             color="inherit"
-            startIcon={<Iconify icon="solar:share-outline" />}
+            startIcon={<Iconify icon="solar:share-bold-duotone" />}
           >
             {post.sharesCount}
           </Button>

@@ -157,7 +157,7 @@ export function BlankSheetCard({ sheet, onSelect }: Props) {
         fullWidth
         size="small"
         variant="outlined"
-        startIcon={<Iconify icon="solar:eye-bold" width={16} />}
+        startIcon={<Iconify icon="solar:eye-bold-duotone" width={16} />}
         onClick={(e) => {
           e.stopPropagation();
           onSelect?.(sheet);

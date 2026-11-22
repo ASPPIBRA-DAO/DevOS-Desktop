@@ -56,6 +56,8 @@ impl Zeroize for SocialLinksDto {
 #[serde(rename_all = "camelCase", default)]
 pub struct UserProfileDto {
     pub person_type: String,
+    #[serde(default)]
+    pub user_number: String,
     pub username: String,
     pub first_name: String,
     pub last_name: String,
@@ -119,6 +121,7 @@ impl fmt::Debug for UserProfileDto {
 impl Zeroize for UserProfileDto {
     fn zeroize(&mut self) {
         self.person_type.zeroize();
+        self.user_number.zeroize();
         self.username.zeroize();
         self.first_name.zeroize();
         self.last_name.zeroize();
@@ -166,6 +169,7 @@ impl Default for UserProfileDto {
     fn default() -> Self {
         Self {
             person_type: PERSON_TYPE_PF.to_string(),
+            user_number: String::new(),
             username: String::new(),
             first_name: String::new(),
             last_name: String::new(),
@@ -217,6 +221,8 @@ impl Default for UserProfileDto {
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicUserProfileDto {
+    #[serde(default)]
+    pub user_number: String,
     pub display_name: String,
     pub username: String,
     pub occupation: String,
@@ -241,6 +247,7 @@ impl fmt::Debug for PublicUserProfileDto {
 
 impl Zeroize for PublicUserProfileDto {
     fn zeroize(&mut self) {
+        self.user_number.zeroize();
         self.display_name.zeroize();
         self.username.zeroize();
         self.occupation.zeroize();
@@ -262,6 +269,7 @@ impl UserProfileDto {
         }
 
         Some(PublicUserProfileDto {
+            user_number: self.user_number.clone(),
             display_name: self.display_name.clone(),
             username: self.username.clone(),
             occupation: self.occupation.clone(),
@@ -282,6 +290,8 @@ impl UserProfileDto {
 pub struct SaveUserProfileRequest {
     #[serde(default)]
     pub person_type: String,
+    #[serde(default)]
+    pub user_number: String,
     #[serde(default)]
     pub username: Option<String>,
     #[serde(default)]
@@ -377,6 +387,7 @@ impl fmt::Debug for SaveUserProfileRequest {
 impl Zeroize for SaveUserProfileRequest {
     fn zeroize(&mut self) {
         self.person_type.zeroize();
+        self.user_number.zeroize();
         self.username.zeroize();
         self.first_name.zeroize();
         self.last_name.zeroize();
@@ -422,6 +433,7 @@ impl Default for SaveUserProfileRequest {
     fn default() -> Self {
         Self {
             person_type: String::new(),
+            user_number: String::new(),
             username: None,
             first_name: String::new(),
             last_name: String::new(),

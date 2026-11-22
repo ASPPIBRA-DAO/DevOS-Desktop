@@ -41,25 +41,25 @@ export const SOCIAL_FIELDS = [
   {
     name: 'linkedin',
     label: 'LinkedIn',
-    icon: 'eva:linkedin-fill',
+    icon: 'socials:linkedin',
     color: '#0A66C2',
   },
   {
     name: 'twitter',
     label: 'X / Twitter',
-    icon: 'ri:twitter-x-fill',
+    icon: 'socials:twitter',
     color: 'text.primary',
   },
   {
     name: 'instagram',
     label: 'Instagram',
-    icon: 'ant-design:instagram-filled',
+    icon: 'socials:instagram',
     color: '#DF3E30',
   },
   {
     name: 'facebook',
     label: 'Facebook',
-    icon: 'eva:facebook-fill',
+    icon: 'socials:facebook',
     color: '#1877F2',
   },
 ] as const satisfies readonly SocialFieldConfig[];

@@ -10,11 +10,26 @@ import Typography from '@mui/material/Typography';
 type Props = {
   follower?: number;
   following?: number;
+  completenessScore?: number;
+  walletsCount?: number;
 };
 
-export function ProfileFollowInfo({ follower = 1947, following = 9124 }: Props) {
-  const formatNumber = (num: number) =>
-    num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function ProfileFollowInfo({
+  follower,
+  following,
+  completenessScore,
+  walletsCount,
+}: Props) {
+  const hasVaultMetrics = completenessScore !== undefined || walletsCount !== undefined;
+  const leftValue = hasVaultMetrics
+    ? `${completenessScore ?? 0}%`
+    : (follower ?? 0).toLocaleString('pt-BR');
+  const leftLabel = hasVaultMetrics ? 'Completude Civil' : 'Seguidores';
+
+  const rightValue = hasVaultMetrics
+    ? `${walletsCount ?? 0}`
+    : (following ?? 0).toLocaleString('pt-BR');
+  const rightLabel = hasVaultMetrics ? 'Carteiras no Cofre' : 'Seguindo';
 
   return (
     <Card sx={{ py: 2.5, borderRadius: 2 }}>
@@ -25,19 +40,19 @@ export function ProfileFollowInfo({ follower = 1947, following = 9124 }: Props) 
       >
         <Stack sx={{ width: 1 }}>
           <Typography variant="h6" sx={{ fontWeight: 800 }}>
-            {formatNumber(follower)}
+            {leftValue}
           </Typography>
           <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
-            Follower
+            {leftLabel}
           </Typography>
         </Stack>
 
         <Stack sx={{ width: 1 }}>
           <Typography variant="h6" sx={{ fontWeight: 800 }}>
-            {formatNumber(following)}
+            {rightValue}
           </Typography>
           <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
-            Following
+            {rightLabel}
           </Typography>
         </Stack>
       </Stack>
