@@ -10,6 +10,7 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 
 import { Iconify } from 'src/shared/components/iconify';
+import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
 
 // ----------------------------------------------------------------------
 
@@ -53,103 +54,73 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
   const activeSocials = socialList.filter((s) => Boolean(s.url));
 
   return (
-    <Card sx={{ p: 3, borderRadius: 2 }}>
-      {/* Cabeçalho Editorial — Carbono & Ouro Binance */}
-      <Stack
-        direction="row"
-        sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2.25 }}
-      >
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+    <Card sx={{ borderRadius: 2, overflow: 'hidden' }}>
+      <SurfaceCardHeader
+        icon="solar:global-bold-duotone"
+        title="Redes Sociais"
+        subtitle="Canais Públicos"
+        action={
           <Box
             sx={{
-              width: 38,
-              height: 38,
-              borderRadius: '11px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              background: 'linear-gradient(135deg, #181A20 0%, #2B3139 100%)',
-              color: '#FCD535',
-              border: '1px solid rgba(240, 185, 11, 0.32)',
-              boxShadow:
-                '0 8px 18px -6px rgba(11, 14, 17, 0.38), inset 0 1px 0 rgba(252, 213, 53, 0.18)',
+              px: 1.15,
+              py: 0.35,
+              borderRadius: '999px',
+              bgcolor:
+                activeSocials.length > 0
+                  ? (theme) =>
+                      theme.palette.mode === 'dark'
+                        ? 'rgba(240, 185, 11, 0.14)'
+                        : 'rgba(254, 246, 216, 0.8)'
+                  : (theme) =>
+                      theme.palette.mode === 'dark'
+                        ? 'rgba(255, 255, 255, 0.06)'
+                        : 'rgba(255, 255, 255, 0.5)',
+              border:
+                activeSocials.length > 0
+                  ? '1px solid rgba(240, 185, 11, 0.35)'
+                  : (theme) =>
+                      theme.palette.mode === 'dark'
+                        ? '1px solid rgba(255, 255, 255, 0.1)'
+                        : '1px solid rgba(30, 35, 41, 0.09)',
+              boxShadow: (theme) =>
+                theme.palette.mode === 'dark' ? 'none' : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
             }}
           >
-            <Iconify icon="solar:global-bold-duotone" width={20} />
-          </Box>
-
-          <Box sx={{ minWidth: 0 }}>
-            <Typography
-              variant="subtitle1"
-              noWrap
-              sx={{
-                fontWeight: 800,
-                letterSpacing: '-0.02em',
-                lineHeight: 1.2,
-                color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
-              }}
-            >
-              Redes Sociais
-            </Typography>
             <Typography
               variant="caption"
               sx={{
-                color: (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
                 fontSize: '0.68rem',
-                fontWeight: 700,
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
-                display: 'block',
-                mt: 0.2,
+                fontWeight: 800,
+                color:
+                  activeSocials.length > 0
+                    ? (theme) => (theme.palette.mode === 'dark' ? '#FCD535' : '#C99400')
+                    : 'text.secondary',
               }}
             >
-              Canais Públicos
+              {activeSocials.length}/{socialList.length}
             </Typography>
           </Box>
-        </Stack>
+        }
+      />
 
-        <Box
-          sx={{
-            px: 1.1,
-            py: 0.35,
-            borderRadius: '999px',
-            bgcolor:
-              activeSocials.length > 0
-                ? (theme) =>
-                    theme.palette.mode === 'dark' ? 'rgba(240, 185, 11, 0.14)' : '#FEF6D8'
-                : (theme) => (theme.palette.mode === 'dark' ? '#2B3139' : '#F5F5F5'),
-            border:
-              activeSocials.length > 0
-                ? '1px solid rgba(240, 185, 11, 0.35)'
-                : (theme) =>
-                    theme.palette.mode === 'dark' ? '1px solid #363C45' : '1px solid #EAECEF',
-          }}
-        >
-          <Typography
-            variant="caption"
-            sx={{
-              fontSize: '0.68rem',
-              fontWeight: 800,
-              color:
-                activeSocials.length > 0
-                  ? (theme) => (theme.palette.mode === 'dark' ? '#FCD535' : '#C99400')
-                  : (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
-            }}
-          >
-            {activeSocials.length}/{socialList.length}
-          </Typography>
-        </Box>
-      </Stack>
-
+      <Box sx={{ px: 3, py: 2.5 }}>
       {activeSocials.length === 0 ? (
         <Box
           sx={{
             p: 2,
             borderRadius: '12px',
-            bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+            bgcolor: (theme) =>
+              theme.palette.mode === 'dark'
+                ? 'rgba(11, 14, 17, 0.42)'
+                : 'rgba(255, 255, 255, 0.32)',
             border: (theme) =>
-              theme.palette.mode === 'dark' ? '1px dashed #2B3139' : '1px dashed #D8DCE1',
+              theme.palette.mode === 'dark'
+                ? '1px dashed rgba(255, 255, 255, 0.12)'
+                : '1px dashed rgba(240, 185, 11, 0.36)',
+            boxShadow: (theme) =>
+              theme.palette.mode === 'dark'
+                ? 'none'
+                : 'inset 0 1px 0 rgba(255, 255, 255, 0.72)',
           }}
         >
           <Stack direction="row" spacing={1} sx={{ mb: 1.5 }}>
@@ -163,12 +134,21 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#2B3139' : '#FFFFFF'),
+                  bgcolor: (theme) =>
+                    theme.palette.mode === 'dark'
+                      ? 'rgba(255, 255, 255, 0.06)'
+                      : 'rgba(255, 255, 255, 0.5)',
                   border: (theme) =>
-                    theme.palette.mode === 'dark' ? '1px solid #363C45' : '1px solid #EAECEF',
+                    theme.palette.mode === 'dark'
+                      ? '1px solid rgba(255, 255, 255, 0.1)'
+                      : '1px solid rgba(30, 35, 41, 0.09)',
+                  boxShadow: (theme) =>
+                    theme.palette.mode === 'dark'
+                      ? 'none'
+                      : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
                   color: (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
                   filter: 'grayscale(100%)',
-                  opacity: 0.62,
+                  opacity: 0.65,
                   transition: 'all 180ms ease',
                   '&:hover': {
                     filter: 'grayscale(0%)',
@@ -210,20 +190,31 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
               endIcon={<Iconify icon="solar:alt-arrow-right-bold-duotone" width={15} />}
               sx={{
                 mt: 1.5,
-                px: 1.25,
-                py: 0.45,
+                px: 1.35,
+                py: 0.48,
                 borderRadius: '8px',
                 fontSize: '0.75rem',
                 fontWeight: 700,
                 color: (theme) => (theme.palette.mode === 'dark' ? '#FCD535' : '#1E2329'),
-                bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#2B3139' : '#FFFFFF'),
+                bgcolor: (theme) =>
+                  theme.palette.mode === 'dark'
+                    ? 'rgba(255, 255, 255, 0.06)'
+                    : 'rgba(255, 255, 255, 0.52)',
                 border: (theme) =>
-                  theme.palette.mode === 'dark' ? '1px solid #363C45' : '1px solid #EAECEF',
+                  theme.palette.mode === 'dark'
+                    ? '1px solid rgba(255, 255, 255, 0.12)'
+                    : '1px solid rgba(30, 35, 41, 0.1)',
+                boxShadow: (theme) =>
+                  theme.palette.mode === 'dark'
+                    ? 'none'
+                    : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
                 '& .MuiButton-endIcon': { ml: 0.4, color: '#F0B90B' },
                 '&:hover': {
                   borderColor: '#F0B90B',
                   bgcolor: (theme) =>
-                    theme.palette.mode === 'dark' ? 'rgba(240, 185, 11, 0.12)' : '#FEF6D8',
+                    theme.palette.mode === 'dark'
+                      ? 'rgba(240, 185, 11, 0.14)'
+                      : 'rgba(254, 246, 216, 0.78)',
                 },
               }}
             >
@@ -246,13 +237,21 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
                 gap: 1.5,
                 p: 1.15,
                 borderRadius: '11px',
-                bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+                bgcolor: (theme) =>
+                  theme.palette.mode === 'dark'
+                    ? 'rgba(11, 14, 17, 0.42)'
+                    : 'rgba(255, 255, 255, 0.42)',
                 border: (theme) =>
-                  theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+                  theme.palette.mode === 'dark'
+                    ? '1px solid rgba(255, 255, 255, 0.08)'
+                    : '1px solid rgba(30, 35, 41, 0.08)',
                 transition: 'all 200ms cubic-bezier(0.22, 1, 0.36, 1)',
                 '&:hover': {
                   transform: 'translateX(2px)',
-                  bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#2B3139' : '#FFFFFF'),
+                  bgcolor: (theme) =>
+                    theme.palette.mode === 'dark'
+                      ? 'rgba(255, 255, 255, 0.06)'
+                      : 'rgba(255, 255, 255, 0.68)',
                   borderColor: 'rgba(240, 185, 11, 0.5)',
                   boxShadow: '0 6px 16px -8px rgba(30, 35, 41, 0.14)',
                 },
@@ -311,6 +310,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
           ))}
         </Stack>
       )}
+      </Box>
     </Card>
   );
 }

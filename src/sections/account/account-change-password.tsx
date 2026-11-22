@@ -323,12 +323,15 @@ export function AccountChangePassword({
               sx={{
                 width: 52,
                 height: 52,
-                borderRadius: 1.5,
+                borderRadius: '14px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                bgcolor: 'rgba(0, 167, 111, 0.12)',
-                color: 'primary.main',
+                background: 'linear-gradient(145deg, #161A22 0%, #262C36 100%)',
+                color: '#FCD535',
+                border: '1px solid rgba(252, 213, 53, 0.36)',
+                boxShadow:
+                  '0 0 0 3px rgba(240, 185, 11, 0.12), 0 8px 18px -6px rgba(11, 14, 17, 0.42)',
                 flexShrink: 0,
               }}
             >

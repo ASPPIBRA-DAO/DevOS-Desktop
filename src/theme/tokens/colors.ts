@@ -1,26 +1,28 @@
 export const colors = {
-  // Backgrounds & Surface (Cristalino 3D / Vidromorfismo Oficial)
+  // Backgrounds & Surface (Cristal Líquido Lapidado — Padrão Oficial Ouro & Carbono)
   background: {
-    default: '#F4F6F8',
+    default: '#E9EDF3',
     paper: '#FFFFFF',
-    subtle: '#F4F6F8',
-    neutral: '#F4F6F8',
+    subtle: '#F5F7FA',
+    neutral: '#EAECEF',
     elevated: '#FFFFFF',
-    glass: 'linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(248, 250, 252, 0.75) 50%, rgba(241, 245, 249, 0.85) 100%)',
-    glassHeader: 'linear-gradient(135deg, rgba(255, 255, 255, 0.85) 0%, rgba(248, 250, 252, 0.72) 50%, rgba(241, 245, 249, 0.82) 100%)',
-    border: 'rgba(255, 255, 255, 0.85)',
-    borderSubtle: 'rgba(145, 158, 171, 0.2)',
+    glass:
+      'linear-gradient(160deg, rgba(255, 255, 255, 0.56) 0%, rgba(241, 245, 249, 0.44) 55%, rgba(226, 232, 240, 0.46) 100%)',
+    glassHeader:
+      'linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.08) 100%)',
+    border: 'rgba(240, 185, 11, 0.34)',
+    borderSubtle: 'rgba(30, 35, 41, 0.08)',
     borderLight: 'rgba(255, 255, 255, 0.95)',
   },
-  // Primárias & Destaques (Verde Esmeralda Mint Oficial)
+  // Primárias & Destaques (Ouro Binance Oficial)
   primary: {
-    lighter: '#C8FAD6',
-    light: '#5BE49B',
-    main: '#00A76F',
-    dark: '#007867',
-    darker: '#004B50',
-    contrastText: '#FFFFFF',
-    neon: '#00A76F',
+    lighter: '#FEF6D8',
+    light: '#FCD535',
+    main: '#F0B90B',
+    dark: '#C99400',
+    darker: '#8C6400',
+    contrastText: '#1E2329',
+    neon: '#FCD535',
   },
   // Secundárias
   secondary: {
@@ -31,29 +33,29 @@ export const colors = {
     darker: '#27097A',
     contrastText: '#FFFFFF',
   },
-  // Estados Semânticos
+  // Estados Semânticos (Verde Binance Positivo/Verificado #0ECB81)
   success: {
-    lighter: '#D3FCD2',
-    light: '#77ED8B',
-    main: '#22C55E',
-    dark: '#118D57',
-    darker: '#065E49',
+    lighter: '#E6FBF3',
+    light: '#47E0A4',
+    main: '#0ECB81',
+    dark: '#0A9E64',
+    darker: '#066640',
     contrastText: '#FFFFFF',
   },
   warning: {
     lighter: '#FFF5CC',
     light: '#FFD666',
-    main: '#FFAB00',
+    main: '#F0B90B',
     dark: '#B76E00',
     darker: '#7A4100',
-    contrastText: '#1C252E',
+    contrastText: '#1E2329',
   },
   error: {
-    lighter: '#FFE9D5',
-    light: '#FFAC82',
-    main: '#FF5630',
-    dark: '#B71D18',
-    darker: '#7A0916',
+    lighter: '#FEECEF',
+    light: '#F97A8B',
+    main: '#F6465D',
+    dark: '#C92B40',
+    darker: '#8A1525',
     contrastText: '#FFFFFF',
   },
   info: {
@@ -64,17 +66,17 @@ export const colors = {
     darker: '#003768',
     contrastText: '#FFFFFF',
   },
-  // Acentos Neon & Cyber
+  // Acentos Institucionais
   neon: {
-    green: '#00A76F',
+    green: '#0ECB81',
     cyan: '#00B8D9',
-    emerald: '#00A76F',
-    gold: '#FFAB00',
+    emerald: '#0ECB81',
+    gold: '#FCD535',
   },
-  // Textos
+  // Textos (Hierarquia Carbono Binance)
   text: {
-    primary: '#1C252E',
-    secondary: '#637381',
-    disabled: '#919EAB',
+    primary: '#1E2329',
+    secondary: '#707A8A',
+    disabled: '#929AA5',
   },
 };

@@ -164,7 +164,7 @@ const ItemRoot = styled(ButtonBase, { shouldForwardProp })<StyledState>(({
       },
       ...theme.applyStyles('dark', {
         color: 'var(--nav-item-root-active-color-on-dark)',
-        boxShadow: '0 0 16px rgba(0, 255, 127, 0.22)',
+        boxShadow: '0 0 16px rgba(240, 185, 11, 0.28)',
       }),
     }),
   };

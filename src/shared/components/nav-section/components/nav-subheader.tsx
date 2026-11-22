@@ -78,8 +78,8 @@ export const NavSubheader = styled(
   },
   ...theme.applyStyles('dark', {
     '&::before': {
-      backgroundColor: '#00ff7f',
-      boxShadow: open ? '0 0 12px #00ff7f' : '0 0 5px rgba(0, 255, 127, 0.6)',
+      backgroundColor: '#FCD535',
+      boxShadow: open ? '0 0 12px rgba(252, 213, 53, 0.85)' : '0 0 5px rgba(240, 185, 11, 0.55)',
       opacity: open ? 1 : 0.6,
     },
   }),

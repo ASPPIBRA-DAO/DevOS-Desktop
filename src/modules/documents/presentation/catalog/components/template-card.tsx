@@ -40,6 +40,7 @@ export function TemplateCard({ template, onPreview }: Props) {
 
   return (
     <Card
+      variant="outlined"
       sx={{
         borderRadius: 2,
         height: '100%',

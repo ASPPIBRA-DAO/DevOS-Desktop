@@ -214,7 +214,10 @@ export function AccountTwoFA() {
             p: 2,
             mb: 3,
             borderRadius: 1.5,
-            bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'rgba(0, 167, 111, 0.12)' : 'rgba(0, 167, 111, 0.08)'),
+            bgcolor: (theme) =>
+              theme.palette.mode === 'dark'
+                ? 'rgba(14, 203, 129, 0.12)'
+                : 'rgba(14, 203, 129, 0.08)',
             border: (theme) => `solid 1px ${theme.palette.success.main}`,
             display: 'flex',
             alignItems: 'center',

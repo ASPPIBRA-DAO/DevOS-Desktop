@@ -24,6 +24,7 @@ export function BlankSheetCard({ sheet, onSelect }: Props) {
 
   return (
     <Card
+      variant="outlined"
       onClick={() => onSelect?.(sheet)}
       sx={{
         p: 2,

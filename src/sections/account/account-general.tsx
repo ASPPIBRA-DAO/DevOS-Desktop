@@ -338,9 +338,9 @@ export type UpdateUserSchemaType = z.infer<typeof UpdateUserSchema>;
 export function mapUserToFormValues(user: UserAccountData): UpdateUserSchemaType {
   const hasIdentitySeed = Boolean(
     user.cpf?.trim() ||
-      user.cnpj?.trim() ||
-      user.username?.trim() ||
-      user.email?.trim()
+    user.cnpj?.trim() ||
+    user.username?.trim() ||
+    user.email?.trim()
   );
   return {
     personType: user.personType === 'PJ' ? 'PJ' : 'PF',
@@ -735,9 +735,21 @@ export function AccountGeneral() {
             <Typography
               variant="subtitle2"
               sx={{
-                color: 'primary.main',
+                color: (theme) =>
+                  completenessScore > 75
+                    ? '#0ECB81'
+                    : theme.palette.mode === 'dark'
+                      ? '#FCD535'
+                      : '#B88600',
                 fontWeight: 800,
-                bgcolor: 'rgba(0, 167, 111, 0.12)',
+                bgcolor:
+                  completenessScore > 75
+                    ? 'rgba(14, 203, 129, 0.14)'
+                    : 'rgba(240, 185, 11, 0.14)',
+                border:
+                  completenessScore > 75
+                    ? '1px solid rgba(14, 203, 129, 0.32)'
+                    : '1px solid rgba(240, 185, 11, 0.35)',
                 px: 1.5,
                 py: 0.5,
                 borderRadius: 1,

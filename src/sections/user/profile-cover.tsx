@@ -85,17 +85,11 @@ export function ProfileCover({
         position: 'relative',
         borderRadius: 2,
         overflow: 'hidden',
-        border: '1px solid #2B3139',
+        border: '1px solid rgba(240, 185, 11, 0.38)',
         boxShadow:
-          '0 18px 40px -16px rgba(11, 14, 17, 0.38), 0 4px 12px -4px rgba(11, 14, 17, 0.18)',
+          '0 18px 40px -16px rgba(11, 14, 17, 0.38), 0 4px 16px -6px rgba(240, 185, 11, 0.16)',
         '&::before': {
           display: 'none',
-        },
-        '&:hover': {
-          transform: 'none',
-          borderColor: 'rgba(240, 185, 11, 0.35)',
-          boxShadow:
-            '0 18px 40px -16px rgba(11, 14, 17, 0.38), 0 4px 12px -4px rgba(11, 14, 17, 0.18)',
         },
       }}
     >
@@ -127,8 +121,8 @@ export function ProfileCover({
         size="small"
         sx={{
           position: 'absolute',
-          top: 14,
-          right: 14,
+          top: { xs: 14, md: 20 },
+          right: { xs: 20, md: 24 },
           zIndex: 10,
           bgcolor: 'rgba(11, 14, 17, 0.68)',
           color: '#EAECEF',

@@ -7,10 +7,10 @@ import Card from '@mui/material/Card';
 import Grid from '@mui/material/Grid';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
-import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
 
 import { Iconify } from 'src/shared/components/iconify';
+import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
 
 import { ProfileAbout } from './profile-about';
 import { ProfilePostItem } from './profile-post-item';
@@ -131,83 +131,63 @@ export function ProfileHome({ onNavigateTab }: Props) {
       </Grid>
 
       {/* Coluna Direita: Caixa de Publicação e Feed */}
-      <Grid size={{ xs: 12, md: 8 }}>
-        <Stack spacing={3}>
+      <Grid size={{ xs: 12, md: 8 }} sx={{ display: 'flex', flexDirection: 'column' }}>
+        <Stack spacing={3} sx={{ flex: 1 }}>
           <ProfilePostInput onPost={handleAddPost} inputRef={postInputRef} />
 
           {posts.length === 0 ? (
-            <Card sx={{ borderRadius: 2, overflow: 'hidden' }}>
-              {/* Cabeçalho Discreto da Linha do Tempo */}
-              <Stack
-                direction="row"
-                sx={{
-                  px: 3,
-                  py: 2,
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+            <Card
+              sx={{
+                borderRadius: 2,
+                overflow: 'hidden',
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
+              <SurfaceCardHeader
+                icon="solar:notes-bold-duotone"
+                title="Linha do Tempo"
+                subtitle="Histórico de Atividade"
+                action={
                   <Box
                     sx={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: '9px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      background: 'linear-gradient(135deg, #181A20 0%, #2B3139 100%)',
-                      color: '#FCD535',
-                      border: '1px solid rgba(240, 185, 11, 0.3)',
+                      px: 1.15,
+                      py: 0.35,
+                      borderRadius: '999px',
+                      bgcolor: (theme) =>
+                        theme.palette.mode === 'dark'
+                          ? 'rgba(255, 255, 255, 0.06)'
+                          : 'rgba(255, 255, 255, 0.5)',
+                      border: (theme) =>
+                        theme.palette.mode === 'dark'
+                          ? '1px solid rgba(255, 255, 255, 0.1)'
+                          : '1px solid rgba(30, 35, 41, 0.09)',
+                      boxShadow: (theme) =>
+                        theme.palette.mode === 'dark'
+                          ? 'none'
+                          : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
                     }}
                   >
-                    <Iconify icon="solar:notes-bold-duotone" width={17} />
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        color: 'text.secondary',
+                      }}
+                    >
+                      0 publicações
+                    </Typography>
                   </Box>
-                  <Typography
-                    variant="subtitle2"
-                    sx={{
-                      fontWeight: 800,
-                      letterSpacing: '-0.015em',
-                      color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
-                    }}
-                  >
-                    Linha do Tempo
-                  </Typography>
-                </Stack>
-
-                <Box
-                  sx={{
-                    px: 1.15,
-                    py: 0.35,
-                    borderRadius: '999px',
-                    bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#2B3139' : '#F5F5F5'),
-                    border: (theme) =>
-                      theme.palette.mode === 'dark' ? '1px solid #363C45' : '1px solid #EAECEF',
-                  }}
-                >
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      fontSize: '0.68rem',
-                      fontWeight: 700,
-                      color: (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
-                    }}
-                  >
-                    0 publicações
-                  </Typography>
-                </Box>
-              </Stack>
-
-              <Divider
-                sx={{
-                  borderColor: (theme) => (theme.palette.mode === 'dark' ? '#2B3139' : '#F0F2F5'),
-                }}
+                }
               />
 
               {/* Palco Editorial Centralizado */}
               <Box
                 sx={{
                   position: 'relative',
+                  flex: 1,
                   px: { xs: 3, sm: 5 },
                   py: { xs: 6, sm: 8 },
                   minHeight: 330,
@@ -223,8 +203,8 @@ export function ProfileHome({ onNavigateTab }: Props) {
                     inset: 0,
                     backgroundImage: (theme) =>
                       theme.palette.mode === 'dark'
-                        ? 'radial-gradient(rgba(132, 142, 156, 0.15) 1px, transparent 1px)'
-                        : 'radial-gradient(rgba(30, 35, 41, 0.08) 1px, transparent 1px)',
+                        ? 'radial-gradient(rgba(132, 142, 156, 0.14) 1px, transparent 1px)'
+                        : 'radial-gradient(rgba(30, 35, 41, 0.07) 1px, transparent 1px)',
                     backgroundSize: '20px 20px',
                     maskImage:
                       'radial-gradient(ellipse 68% 68% at 50% 48%, black 22%, transparent 82%)',
@@ -234,38 +214,53 @@ export function ProfileHome({ onNavigateTab }: Props) {
                   },
                 }}
               >
-                {/* Emblema Orbital Carbono & Ouro Binance */}
+                {/* Emblema Orbital Triplo de Precisão (Mostrador Carbono & Ouro 24k) */}
                 <Box
                   sx={{
                     position: 'relative',
                     zIndex: 1,
-                    width: 84,
-                    height: 84,
+                    width: 122,
+                    height: 122,
                     borderRadius: '50%',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     mb: 2.5,
-                    bgcolor: 'rgba(240, 185, 11, 0.07)',
-                    border: '1px dashed rgba(240, 185, 11, 0.42)',
+                    background:
+                      'radial-gradient(circle, rgba(240, 185, 11, 0.08) 0%, rgba(240, 185, 11, 0.02) 60%, transparent 100%)',
+                    border: '1px solid rgba(240, 185, 11, 0.16)',
                   }}
                 >
                   <Box
                     sx={{
-                      width: 56,
-                      height: 56,
-                      borderRadius: '14px',
+                      width: 86,
+                      height: 86,
+                      borderRadius: '50%',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      background: 'linear-gradient(145deg, #0B0E11 0%, #181A20 65%, #232730 100%)',
-                      color: '#FCD535',
-                      border: '1px solid rgba(240, 185, 11, 0.38)',
-                      boxShadow:
-                        '0 14px 28px -8px rgba(11, 14, 17, 0.42), 0 4px 16px -4px rgba(240, 185, 11, 0.28), inset 0 1px 0 rgba(252, 213, 53, 0.24)',
+                      bgcolor: 'rgba(240, 185, 11, 0.06)',
+                      border: '1px dashed rgba(240, 185, 11, 0.44)',
                     }}
                   >
-                    <Iconify icon="solar:notes-bold-duotone" width={26} />
+                    <Box
+                      sx={{
+                        width: 56,
+                        height: 56,
+                        borderRadius: '14px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background:
+                          'linear-gradient(145deg, #090C10 0%, #161A22 60%, #242A36 100%)',
+                        color: '#FCD535',
+                        border: '1px solid rgba(252, 213, 53, 0.42)',
+                        boxShadow:
+                          '0 0 0 4px rgba(240, 185, 11, 0.12), 0 16px 30px -8px rgba(9, 12, 16, 0.46), 0 4px 16px -4px rgba(240, 185, 11, 0.3), inset 0 1px 0 rgba(252, 213, 53, 0.34)',
+                      }}
+                    >
+                      <Iconify icon="solar:notes-bold-duotone" width={26} />
+                    </Box>
                   </Box>
                 </Box>
 
@@ -317,14 +312,19 @@ export function ProfileHome({ onNavigateTab }: Props) {
                     fontWeight: 700,
                     fontSize: '0.8rem',
                     color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
-                    bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+                    bgcolor: (theme) =>
+                      theme.palette.mode === 'dark'
+                        ? 'rgba(24, 26, 32, 0.65)'
+                        : 'rgba(255, 255, 255, 0.45)',
                     border: (theme) =>
-                      theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+                      theme.palette.mode === 'dark'
+                        ? '1px solid rgba(255, 255, 255, 0.1)'
+                        : '1px solid rgba(240, 185, 11, 0.32)',
                     transition: 'all 180ms ease',
                     '&:hover': {
                       borderColor: '#F0B90B',
                       bgcolor: (theme) =>
-                        theme.palette.mode === 'dark' ? 'rgba(240, 185, 11, 0.12)' : '#FEF6D8',
+                        theme.palette.mode === 'dark' ? 'rgba(240, 185, 11, 0.14)' : 'rgba(254, 246, 216, 0.78)',
                     },
                   }}
                 >

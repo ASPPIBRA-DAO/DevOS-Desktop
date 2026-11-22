@@ -14,6 +14,7 @@ import Typography from '@mui/material/Typography';
 
 import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
+import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
 
 // ----------------------------------------------------------------------
 
@@ -77,110 +78,65 @@ export function ProfileAbout({ about, onConfigure }: Props) {
   ];
 
   return (
-    <Card sx={{ p: 3, borderRadius: 2 }}>
-      {/* Cabeçalho Editorial — Carbono & Ouro Binance */}
-      <Stack
-        direction="row"
-        sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2.5 }}
-      >
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+    <Card sx={{ borderRadius: 2, overflow: 'hidden' }}>
+      <SurfaceCardHeader
+        icon="solar:user-id-bold-duotone"
+        title="Identificação & Sobre"
+        subtitle="Dossiê Soberano"
+        action={
           <Box
             sx={{
-              width: 38,
-              height: 38,
-              borderRadius: '11px',
-              display: 'flex',
+              px: 1.1,
+              py: 0.35,
+              borderRadius: '999px',
+              display: 'inline-flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              background: 'linear-gradient(135deg, #181A20 0%, #2B3139 100%)',
-              color: '#FCD535',
-              border: '1px solid rgba(240, 185, 11, 0.32)',
-              boxShadow:
-                '0 8px 18px -6px rgba(11, 14, 17, 0.38), inset 0 1px 0 rgba(252, 213, 53, 0.18)',
+              gap: 0.65,
+              bgcolor: isCredentialConfigured
+                ? (theme) =>
+                    theme.palette.mode === 'dark'
+                      ? 'rgba(14, 203, 129, 0.14)'
+                      : 'rgba(230, 251, 243, 0.78)'
+                : (theme) =>
+                    theme.palette.mode === 'dark'
+                      ? 'rgba(240, 185, 11, 0.14)'
+                      : 'rgba(254, 246, 216, 0.8)',
+              border: isCredentialConfigured
+                ? '1px solid rgba(14, 203, 129, 0.35)'
+                : '1px solid rgba(240, 185, 11, 0.38)',
             }}
           >
-            <Iconify icon="solar:user-id-bold-duotone" width={20} />
-          </Box>
-
-          <Box sx={{ minWidth: 0 }}>
-            <Typography
-              variant="subtitle1"
-              noWrap
+            <Box
               sx={{
-                fontWeight: 800,
-                letterSpacing: '-0.02em',
-                lineHeight: 1.2,
-                color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                bgcolor: isCredentialConfigured ? '#0ECB81' : '#F0B90B',
+                boxShadow: isCredentialConfigured
+                  ? '0 0 8px rgba(14, 203, 129, 0.7)'
+                  : '0 0 8px rgba(240, 185, 11, 0.55)',
               }}
-            >
-              Identificação & Sobre
-            </Typography>
+            />
             <Typography
               variant="caption"
               sx={{
-                color: (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
-                fontSize: '0.68rem',
-                fontWeight: 700,
-                letterSpacing: '0.06em',
+                fontSize: '0.64rem',
+                fontWeight: 800,
+                letterSpacing: '0.05em',
                 textTransform: 'uppercase',
-                display: 'block',
-                mt: 0.2,
+                color: isCredentialConfigured
+                  ? '#0ECB81'
+                  : (theme) => (theme.palette.mode === 'dark' ? '#FCD535' : '#B88600'),
               }}
             >
-              Dossiê Soberano
+              {isCredentialConfigured ? 'Ativo' : 'Pendente'}
             </Typography>
           </Box>
-        </Stack>
+        }
+      />
 
-        <Box
-          sx={{
-            px: 1.1,
-            py: 0.35,
-            borderRadius: '999px',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 0.65,
-            flexShrink: 0,
-            bgcolor: isCredentialConfigured
-              ? (theme) =>
-                  theme.palette.mode === 'dark' ? 'rgba(14, 203, 129, 0.14)' : '#E6FBF3'
-              : (theme) =>
-                  theme.palette.mode === 'dark' ? 'rgba(240, 185, 11, 0.14)' : '#FEF6D8',
-            border: isCredentialConfigured
-              ? '1px solid rgba(14, 203, 129, 0.35)'
-              : '1px solid rgba(240, 185, 11, 0.35)',
-          }}
-        >
-          <Box
-            sx={{
-              width: 6,
-              height: 6,
-              borderRadius: '50%',
-              bgcolor: isCredentialConfigured ? '#0ECB81' : '#F0B90B',
-              boxShadow: isCredentialConfigured
-                ? '0 0 8px rgba(14, 203, 129, 0.7)'
-                : '0 0 8px rgba(240, 185, 11, 0.55)',
-            }}
-          />
-          <Typography
-            variant="caption"
-            sx={{
-              fontSize: '0.66rem',
-              fontWeight: 800,
-              letterSpacing: '0.05em',
-              textTransform: 'uppercase',
-              color: isCredentialConfigured
-                ? '#0ECB81'
-                : (theme) => (theme.palette.mode === 'dark' ? '#FCD535' : '#B88600'),
-            }}
-          >
-            {isCredentialConfigured ? 'Ativo' : 'Pendente'}
-          </Typography>
-        </Box>
-      </Stack>
-
-      {/* Placa Criptográfica de Identidade & Cofre (Titânio Carbono Jet & Ouro 24k) */}
+      <Box sx={{ px: 3, py: 2.5 }}>
+      {/* Placa Criptográfica Metal Black Card (Micro-Guilloché Carbono Escovado & Ouro 24k) */}
       <Box
         sx={{
           position: 'relative',
@@ -188,31 +144,23 @@ export function ProfileAbout({ about, onConfigure }: Props) {
           mb: 2.25,
           borderRadius: '14px',
           overflow: 'hidden',
-          background: 'linear-gradient(145deg, #0B0E11 0%, #14181F 55%, #1A1F28 100%)',
-          border: '1px solid rgba(240, 185, 11, 0.22)',
+          backgroundImage: [
+            'repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.018) 0px, rgba(255, 255, 255, 0.018) 1px, transparent 1px, transparent 8px)',
+            'radial-gradient(circle at 92% 8%, rgba(240, 185, 11, 0.18) 0%, rgba(240, 185, 11, 0) 56%)',
+            'linear-gradient(145deg, #090C10 0%, #13171F 54%, #1A1F29 100%)',
+          ].join(', '),
+          border: '1px solid rgba(240, 185, 11, 0.28)',
           boxShadow:
-            '0 14px 28px -12px rgba(11, 14, 17, 0.5), inset 0 1px 0 rgba(252, 213, 53, 0.22)',
+            '0 16px 30px -12px rgba(9, 12, 16, 0.54), inset 0 1px 0 rgba(252, 213, 53, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.05)',
           '&::before': {
             content: '""',
             position: 'absolute',
             top: 0,
-            left: 16,
-            right: 16,
+            left: 14,
+            right: 14,
             height: '1px',
             background:
-              'linear-gradient(90deg, transparent 0%, rgba(252, 213, 53, 0.55) 50%, transparent 100%)',
-            pointerEvents: 'none',
-          },
-          '&::after': {
-            content: '""',
-            position: 'absolute',
-            top: -42,
-            right: -42,
-            width: 132,
-            height: 132,
-            borderRadius: '50%',
-            background:
-              'radial-gradient(circle, rgba(240, 185, 11, 0.14) 0%, rgba(240, 185, 11, 0) 70%)',
+              'linear-gradient(90deg, transparent 0%, rgba(252, 213, 53, 0.65) 50%, transparent 100%)',
             pointerEvents: 'none',
           },
         }}
@@ -449,22 +397,74 @@ export function ProfileAbout({ about, onConfigure }: Props) {
             )}
           </Box>
         </Stack>
+
+        {/* Rodapé Criptográfico Institucional da Placa Metálica */}
+        <Stack
+          direction="row"
+          sx={{
+            mt: 1.5,
+            pt: 1.15,
+            borderTop: '1px solid rgba(255, 255, 255, 0.07)',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            position: 'relative',
+            zIndex: 1,
+          }}
+        >
+          <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
+            <Iconify icon="solar:lock-keyhole-bold-duotone" width={13} sx={{ color: '#F0B90B' }} />
+            <Typography
+              variant="caption"
+              sx={{
+                fontFamily: 'monospace',
+                fontSize: '0.6rem',
+                fontWeight: 700,
+                letterSpacing: '0.08em',
+                color: 'rgba(194, 200, 209, 0.68)',
+              }}
+            >
+              COFRE LOCAL • ED25519
+            </Typography>
+          </Stack>
+
+          <Typography
+            variant="caption"
+            sx={{
+              fontSize: '0.58rem',
+              fontWeight: 700,
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+              color: 'rgba(154, 163, 176, 0.52)',
+            }}
+          >
+            Soberania Digital
+          </Typography>
+        </Stack>
       </Box>
 
-      {/* Biografia / Nota Editorial Enquadrada */}
+      {/* Biografia / Nota Editorial Enquadrada (Vidro Interno) */}
       <Box
         sx={{
           px: 1.75,
           py: 1.35,
           mb: 2.25,
           borderRadius: '10px',
-          bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+          bgcolor: (theme) =>
+            theme.palette.mode === 'dark'
+              ? 'rgba(11, 14, 17, 0.42)'
+              : 'rgba(255, 255, 255, 0.34)',
           border: (theme) =>
-            theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #F0F2F5',
+            theme.palette.mode === 'dark'
+              ? '1px solid rgba(255, 255, 255, 0.07)'
+              : '1px solid rgba(30, 35, 41, 0.08)',
+          boxShadow: (theme) =>
+            theme.palette.mode === 'dark'
+              ? 'none'
+              : 'inset 0 1px 0 rgba(255, 255, 255, 0.72)',
           borderLeft: hasQuote
             ? '3px solid #F0B90B'
             : (theme) =>
-                theme.palette.mode === 'dark' ? '3px solid #474D57' : '3px solid #D8DCE1',
+                theme.palette.mode === 'dark' ? '3px solid #474D57' : '3px solid rgba(240, 185, 11, 0.45)',
         }}
       >
         <Typography
@@ -491,11 +491,14 @@ export function ProfileAbout({ about, onConfigure }: Props) {
       <Divider
         sx={{
           mb: 1.75,
-          borderColor: (theme) => (theme.palette.mode === 'dark' ? '#2B3139' : '#EAECEF'),
+          borderColor: (theme) =>
+            theme.palette.mode === 'dark'
+              ? 'rgba(255, 255, 255, 0.07)'
+              : 'rgba(30, 35, 41, 0.07)',
         }}
       />
 
-      {/* Lista Estruturada de Metadados — Contraste Carbono & Ouro Binance */}
+      {/* Lista Estruturada de Metadados — Vidro sobre Vidro */}
       <Stack spacing={0.5}>
         {infoItems.map((item, idx) => (
           <Stack
@@ -512,13 +515,15 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                 idx < infoItems.length - 1 || Boolean(about.school)
                   ? (theme) =>
                       theme.palette.mode === 'dark'
-                        ? '1px solid rgba(255, 255, 255, 0.04)'
-                        : '1px solid #F5F5F5'
+                        ? '1px solid rgba(255, 255, 255, 0.055)'
+                        : '1px solid rgba(30, 35, 41, 0.065)'
                   : 'none',
               transition: 'background-color 180ms ease',
               '&:hover': {
                 bgcolor: (theme) =>
-                  theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.035)' : '#FAFAFA',
+                  theme.palette.mode === 'dark'
+                    ? 'rgba(255, 255, 255, 0.035)'
+                    : 'rgba(255, 255, 255, 0.35)',
               },
             }}
           >
@@ -533,12 +538,23 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                 flexShrink: 0,
                 bgcolor: item.configured
                   ? (theme) =>
-                      theme.palette.mode === 'dark' ? 'rgba(240, 185, 11, 0.14)' : '#FEF6D8'
-                  : (theme) => (theme.palette.mode === 'dark' ? '#2B3139' : '#F5F5F5'),
-                border: item.configured
-                  ? '1px solid rgba(240, 185, 11, 0.35)'
+                      theme.palette.mode === 'dark'
+                        ? 'rgba(240, 185, 11, 0.14)'
+                        : 'rgba(254, 246, 216, 0.78)'
                   : (theme) =>
-                      theme.palette.mode === 'dark' ? '1px solid #363C45' : '1px solid #EAECEF',
+                      theme.palette.mode === 'dark'
+                        ? 'rgba(255, 255, 255, 0.06)'
+                        : 'rgba(255, 255, 255, 0.48)',
+                border: item.configured
+                  ? '1px solid rgba(240, 185, 11, 0.38)'
+                  : (theme) =>
+                      theme.palette.mode === 'dark'
+                        ? '1px solid rgba(255, 255, 255, 0.09)'
+                        : '1px solid rgba(30, 35, 41, 0.08)',
+                boxShadow: (theme) =>
+                  theme.palette.mode === 'dark'
+                    ? 'none'
+                    : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
                 color: item.configured
                   ? (theme) => (theme.palette.mode === 'dark' ? '#FCD535' : '#C99400')
                   : (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
@@ -666,6 +682,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
           </Stack>
         )}
       </Stack>
+      </Box>
     </Card>
   );
 }

@@ -340,11 +340,15 @@ export function WalletsLandingView() {
           sx={{
             mb: 4,
             p: 1.25,
-            bgcolor: 'rgba(15, 23, 42, 0.65)',
+            bgcolor: 'rgba(15, 23, 42, 0.72)',
+            backgroundImage: 'none',
             backdropFilter: 'blur(16px)',
             border: '1px solid rgba(255, 255, 255, 0.1)',
             boxShadow: '0 8px 32px -4px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
             borderRadius: '16px',
+            '&::before': {
+              display: 'none',
+            },
           }}
         >
           <Stack
@@ -573,22 +577,29 @@ export function WalletsLandingView() {
                     justifyContent: 'space-between',
                     minHeight: 290,
                     borderRadius: '16px',
-                    bgcolor: 'rgba(15, 23, 42, 0.72)',
-                    backdropFilter: 'blur(20px)',
+                    bgcolor: 'rgba(15, 23, 42, 0.76)',
+                    backgroundImage: 'none',
+                    backdropFilter: 'blur(16px)',
                     border: '1px solid rgba(255, 255, 255, 0.08)',
                     boxShadow: '0 12px 36px -6px rgba(0, 0, 0, 0.65)',
                     cursor: 'pointer',
                     transition: 'all 0.28s cubic-bezier(0.4, 0, 0.2, 1)',
                     overflow: 'hidden',
 
-                    // 💎 Borda superior de destaque colorida
+                    // 💎 Borda superior de destaque colorida (isolada da máscara global do MuiCard)
                     '&::before': {
                       content: '""',
                       position: 'absolute',
                       top: 0,
                       left: 0,
                       right: 0,
+                      bottom: 'auto',
                       height: '3px',
+                      padding: 0,
+                      borderRadius: 0,
+                      WebkitMask: 'none',
+                      WebkitMaskComposite: 'source-over',
+                      maskComposite: 'add',
                       background: topBorderColor,
                     },
 

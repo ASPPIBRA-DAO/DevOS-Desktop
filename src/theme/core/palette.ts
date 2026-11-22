@@ -77,12 +77,12 @@ export const grey = createPaletteChannel(themeConfig.palette.grey);
  * Text, background, action
  */
 export const text = {
-  light: createPaletteChannel({ primary: grey[800], secondary: grey[600], disabled: grey[500] }),
-  dark: createPaletteChannel({ primary: '#FFFFFF', secondary: grey[500], disabled: grey[600] }),
+  light: createPaletteChannel({ primary: '#1E2329', secondary: '#707A8A', disabled: '#929AA5' }),
+  dark: createPaletteChannel({ primary: '#EAECEF', secondary: '#848E9C', disabled: '#5E6673' }),
 };
 
 export const background = {
-  light: createPaletteChannel({ paper: '#FFFFFF', default: '#F5F5F5', neutral: '#EAECEF' }),
+  light: createPaletteChannel({ paper: '#FFFFFF', default: '#E9EDF3', neutral: '#EAECEF' }),
   dark: createPaletteChannel({ paper: '#1E2329', default: '#0B0E11', neutral: '#2B3139' }),
 };
 

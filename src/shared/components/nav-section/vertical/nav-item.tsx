@@ -174,28 +174,28 @@ const ItemRoot = styled(ButtonBase, { shouldForwardProp })<StyledState>(({
     ...(active && {
       color: 'var(--nav-item-root-active-color)',
       background:
-        'linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(240, 253, 244, 0.95) 100%)',
-      borderColor: alpha(theme.palette.primary.main, 0.35),
+        'linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(254, 246, 216, 0.72) 100%)',
+      borderColor: alpha(theme.palette.primary.main, 0.42),
       borderLeft: `4px solid ${theme.palette.primary.main}`,
       boxShadow: [
-        `0 8px 24px -4px ${alpha(theme.palette.primary.main, 0.28)}`,
-        '0 2px 6px -1px rgba(15, 23, 42, 0.08)',
+        `0 8px 22px -6px ${alpha(theme.palette.primary.main, 0.24)}`,
+        '0 2px 6px -1px rgba(15, 23, 42, 0.07)',
         'inset 0 1.5px 0 #ffffff',
-        `inset 0 -1.5px 0 ${alpha(theme.palette.primary.main, 0.15)}`,
+        `inset 0 -1px 0 ${alpha(theme.palette.primary.main, 0.16)}`,
       ].join(', '),
       '&:hover': {
         background:
-          'linear-gradient(180deg, rgba(255, 255, 255, 1) 0%, rgba(235, 252, 241, 0.98) 100%)',
+          'linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(254, 246, 216, 0.88) 100%)',
         transform: 'none',
       },
       ...theme.applyStyles('dark', {
         color: 'var(--nav-item-root-active-color-on-dark)',
         background:
-          'linear-gradient(180deg, rgba(6, 78, 59, 0.35) 0%, rgba(2, 44, 34, 0.45) 100%)',
-        borderColor: 'rgba(0, 255, 127, 0.35)',
-        borderLeft: '4px solid #00ff7f',
+          'linear-gradient(135deg, rgba(240, 185, 11, 0.16) 0%, rgba(24, 26, 32, 0.82) 100%)',
+        borderColor: 'rgba(240, 185, 11, 0.38)',
+        borderLeft: '4px solid #FCD535',
         boxShadow:
-          '0 0 24px -2px rgba(0, 255, 127, 0.32), inset 0 1.5px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(0, 255, 127, 0.2)',
+          '0 6px 22px -4px rgba(240, 185, 11, 0.28), inset 0 1px 0 rgba(252, 213, 53, 0.22)',
       }),
     }),
   };
@@ -244,26 +244,26 @@ const ItemIcon = styled('span', { shouldForwardProp })<StyledState>(({ theme, ac
   marginRight: 10,
   transition: theme.transitions.create(['background-color', 'border-color', 'box-shadow', 'color', 'transform']),
   background: active
-    ? 'linear-gradient(135deg, rgba(0, 167, 111, 0.2) 0%, rgba(0, 210, 255, 0.14) 100%)'
+    ? 'linear-gradient(145deg, #161A22 0%, #262C36 100%)'
     : 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%)',
   border: active
-    ? `1px solid ${alpha(theme.palette.primary.main, 0.45)}`
+    ? '1px solid rgba(252, 213, 53, 0.42)'
     : '1px solid rgba(145, 158, 171, 0.22)',
   boxShadow: active
-    ? `0 0 14px 0 ${alpha(theme.palette.primary.main, 0.35)}, inset 0 1px 0 #ffffff`
+    ? '0 0 0 2px rgba(240, 185, 11, 0.14), 0 6px 14px -4px rgba(11, 14, 17, 0.4), inset 0 1px 0 rgba(252, 213, 53, 0.3)'
     : '0 1px 3px rgba(0, 0, 0, 0.05), inset 0 1px 0 #ffffff',
-  color: active ? theme.palette.primary.main : 'inherit',
+  color: active ? '#FCD535' : 'inherit',
   ...theme.applyStyles('dark', {
     background: active
-      ? 'linear-gradient(135deg, rgba(0, 255, 127, 0.25) 0%, rgba(0, 210, 255, 0.15) 100%)'
-      : 'linear-gradient(180deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.9) 100%)',
+      ? 'linear-gradient(145deg, #242A36 0%, #161A22 100%)'
+      : 'linear-gradient(180deg, rgba(30, 35, 41, 0.85) 0%, rgba(18, 20, 26, 0.92) 100%)',
     border: active
-      ? '1px solid rgba(0, 255, 127, 0.5)'
+      ? '1px solid rgba(252, 213, 53, 0.48)'
       : '1px solid rgba(255, 255, 255, 0.08)',
     boxShadow: active
-      ? '0 0 16px 0 rgba(0, 255, 127, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2)'
+      ? '0 0 14px 0 rgba(240, 185, 11, 0.32), inset 0 1px 0 rgba(252, 213, 53, 0.28)'
       : '0 1px 3px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
-    color: active ? '#00ff7f' : 'inherit',
+    color: active ? '#FCD535' : 'inherit',
   }),
   '& > svg, & > span': {
     width: 20,

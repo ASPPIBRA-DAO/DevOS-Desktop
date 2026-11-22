@@ -98,7 +98,13 @@ export function ProfilePostItem({
           size="small"
           sx={{
             border: (theme) =>
-              theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+              theme.palette.mode === 'dark'
+                ? '1px solid rgba(255, 255, 255, 0.1)'
+                : '1px solid rgba(30, 35, 41, 0.09)',
+            bgcolor: (theme) =>
+              theme.palette.mode === 'dark'
+                ? 'rgba(255, 255, 255, 0.05)'
+                : 'rgba(255, 255, 255, 0.45)',
             borderRadius: '10px',
           }}
         >
@@ -110,7 +116,7 @@ export function ProfilePostItem({
       <Typography
         variant="body2"
         sx={{
-          color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
+          color: 'text.primary',
           mb: 2,
           lineHeight: 1.68,
           fontSize: '0.92rem',
@@ -127,7 +133,9 @@ export function ProfilePostItem({
             overflow: 'hidden',
             mb: 2,
             border: (theme) =>
-              theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+              theme.palette.mode === 'dark'
+                ? '1px solid rgba(255, 255, 255, 0.09)'
+                : '1px solid rgba(30, 35, 41, 0.08)',
           }}
         >
           <Image
@@ -139,7 +147,7 @@ export function ProfilePostItem({
         </Box>
       )}
 
-      {/* Barra de Reações */}
+      {/* Barra de Reações (Vidro sobre Vidro) */}
       <Stack
         direction="row"
         sx={{
@@ -160,12 +168,19 @@ export function ProfilePostItem({
             cursor: 'pointer',
             bgcolor: hasLiked
               ? (theme) =>
-                  theme.palette.mode === 'dark' ? 'rgba(246, 70, 93, 0.16)' : '#FEECEF'
-              : (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+                  theme.palette.mode === 'dark'
+                    ? 'rgba(246, 70, 93, 0.16)'
+                    : 'rgba(254, 236, 239, 0.8)'
+              : (theme) =>
+                  theme.palette.mode === 'dark'
+                    ? 'rgba(255, 255, 255, 0.05)'
+                    : 'rgba(255, 255, 255, 0.45)',
             border: hasLiked
               ? '1px solid rgba(246, 70, 93, 0.4)'
               : (theme) =>
-                  theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+                  theme.palette.mode === 'dark'
+                    ? '1px solid rgba(255, 255, 255, 0.1)'
+                    : '1px solid rgba(30, 35, 41, 0.09)',
             transition: 'all 180ms ease',
             '&:hover': {
               borderColor: 'rgba(246, 70, 93, 0.45)',
@@ -173,13 +188,7 @@ export function ProfilePostItem({
           }}
         >
           <Iconify icon="solar:heart-bold-duotone" width={18} sx={{ color: '#F6465D' }} />
-          <Typography
-            variant="caption"
-            sx={{
-              fontWeight: 800,
-              color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
-            }}
-          >
+          <Typography variant="caption" sx={{ fontWeight: 800, color: 'text.primary' }}>
             {likes}
           </Typography>
         </Box>
@@ -189,23 +198,33 @@ export function ProfilePostItem({
             size="small"
             sx={{
               borderRadius: '10px',
-              bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+              bgcolor: (theme) =>
+                theme.palette.mode === 'dark'
+                  ? 'rgba(255, 255, 255, 0.05)'
+                  : 'rgba(255, 255, 255, 0.45)',
               border: (theme) =>
-                theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+                theme.palette.mode === 'dark'
+                  ? '1px solid rgba(255, 255, 255, 0.1)'
+                  : '1px solid rgba(30, 35, 41, 0.09)',
             }}
           >
-            <Iconify icon="solar:chat-round-dots-bold-duotone" width={17} sx={{ color: '#707A8A' }} />
+            <Iconify icon="solar:chat-round-dots-bold-duotone" width={17} sx={{ color: 'text.secondary' }} />
           </IconButton>
           <IconButton
             size="small"
             sx={{
               borderRadius: '10px',
-              bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+              bgcolor: (theme) =>
+                theme.palette.mode === 'dark'
+                  ? 'rgba(255, 255, 255, 0.05)'
+                  : 'rgba(255, 255, 255, 0.45)',
               border: (theme) =>
-                theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+                theme.palette.mode === 'dark'
+                  ? '1px solid rgba(255, 255, 255, 0.1)'
+                  : '1px solid rgba(30, 35, 41, 0.09)',
             }}
           >
-            <Iconify icon="solar:share-bold-duotone" width={17} sx={{ color: '#707A8A' }} />
+            <Iconify icon="solar:share-bold-duotone" width={17} sx={{ color: 'text.secondary' }} />
           </IconButton>
         </Stack>
       </Stack>
@@ -218,7 +237,9 @@ export function ProfilePostItem({
             mt: 1.5,
             pt: 1.75,
             borderTop: (theme) =>
-              theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+              theme.palette.mode === 'dark'
+                ? '1px solid rgba(255, 255, 255, 0.07)'
+                : '1px solid rgba(30, 35, 41, 0.07)',
           }}
         >
           {comments.map((comment) => (
@@ -241,16 +262,21 @@ export function ProfilePostItem({
                   flexGrow: 1,
                   p: 1.5,
                   borderRadius: '11px',
-                  bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+                  bgcolor: (theme) =>
+                    theme.palette.mode === 'dark'
+                      ? 'rgba(11, 14, 17, 0.42)'
+                      : 'rgba(255, 255, 255, 0.4)',
                   border: (theme) =>
-                    theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+                    theme.palette.mode === 'dark'
+                      ? '1px solid rgba(255, 255, 255, 0.08)'
+                      : '1px solid rgba(30, 35, 41, 0.08)',
                 }}
               >
                 <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
                   <Typography variant="subtitle2" sx={{ fontWeight: 800, fontSize: '0.8rem' }}>
                     {comment.author.name}
                   </Typography>
-                  <Typography variant="caption" sx={{ color: '#848E9C', fontSize: '0.7rem' }}>
+                  <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.7rem' }}>
                     {comment.createdAt}
                   </Typography>
                 </Stack>
@@ -284,16 +310,24 @@ export function ProfilePostItem({
             display: 'flex',
             alignItems: 'center',
             borderRadius: '11px',
-            bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+            bgcolor: (theme) =>
+              theme.palette.mode === 'dark'
+                ? 'rgba(11, 14, 17, 0.48)'
+                : 'rgba(255, 255, 255, 0.42)',
             border: (theme) =>
-              theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+              theme.palette.mode === 'dark'
+                ? '1px solid rgba(255, 255, 255, 0.09)'
+                : '1px solid rgba(30, 35, 41, 0.1)',
             px: 1.5,
             py: 0.5,
             transition: 'all 180ms ease',
             '&:focus-within': {
-              bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#0B0E11' : '#FFFFFF'),
+              bgcolor: (theme) =>
+                theme.palette.mode === 'dark'
+                  ? 'rgba(11, 14, 17, 0.78)'
+                  : 'rgba(255, 255, 255, 0.78)',
               borderColor: '#F0B90B',
-              boxShadow: '0 0 0 3px rgba(240, 185, 11, 0.16)',
+              boxShadow: '0 0 0 3px rgba(240, 185, 11, 0.18)',
             },
           }}
         >

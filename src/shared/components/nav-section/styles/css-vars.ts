@@ -13,11 +13,11 @@ function colorVars(theme: Theme, variant?: 'vertical' | 'mini' | 'horizontal') {
     '--nav-item-color': palette.text.secondary,
     '--nav-item-hover-bg': palette.action.hover,
     '--nav-item-caption-color': palette.text.disabled,
-    // root
-    '--nav-item-root-active-color': palette.primary.main,
+    // root (Carbono nítido no Light, Ouro radiante no Dark)
+    '--nav-item-root-active-color': palette.text.primary,
     '--nav-item-root-active-color-on-dark': palette.primary.light,
-    '--nav-item-root-active-bg': alpha(palette.primary.main, 0.08),
-    '--nav-item-root-active-hover-bg': alpha(palette.primary.main, 0.16),
+    '--nav-item-root-active-bg': alpha(palette.primary.main, 0.1),
+    '--nav-item-root-active-hover-bg': alpha(palette.primary.main, 0.18),
     '--nav-item-root-open-color': palette.text.primary,
     '--nav-item-root-open-bg': palette.action.hover,
     // sub

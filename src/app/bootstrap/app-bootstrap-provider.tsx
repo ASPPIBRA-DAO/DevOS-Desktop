@@ -953,20 +953,25 @@ export function AppBootstrapProvider({
         </Box>
       )}
 
-      {/* 4. Aviso do modo de demonstração web */}
+      {/* 4. Aviso do modo de demonstração web — Carbono & Ouro Institucional */}
       {state === 'WEB_PREVIEW' && (
         <Alert
           severity="info"
           variant="filled"
           sx={{
             borderRadius: 0,
-            bgcolor: 'rgba(2, 153, 219, 0.9)',
-            py: 0.5,
-            fontSize: '0.8rem',
+            bgcolor: '#181A20',
+            color: '#EAECEF',
+            borderBottom: '1px solid rgba(240, 185, 11, 0.34)',
+            py: 0.45,
+            fontSize: '0.78rem',
             justifyContent: 'center',
+            '& .MuiAlert-icon': {
+              color: '#FCD535',
+            },
           }}
         >
-          <strong>
+          <strong style={{ color: '#FCD535' }}>
             Ambiente Web (Modo Demonstração)
           </strong>{' '}
           — Chaves criptográficas e cofre nativo de hardware
