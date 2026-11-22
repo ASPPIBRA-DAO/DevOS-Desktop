@@ -130,16 +130,17 @@ export async function signInWithPassword({
   }
 
   // ------------------------------------------------------------
-  // Web Preview
+  // Web Preview (apenas em ambiente de desenvolvimento)
   // ------------------------------------------------------------
   //
-  // Comportamento de demonstração preservado por compatibilidade.
-  //
-  // IMPORTANTE:
-  // Este retorno não verifica uma identidade real.
-  // Não deve ser utilizado como autorização para acessar
-  // dados protegidos ou funcionalidades privilegiadas em produção.
+  // Em builds de produção fora do Tauri, a autenticação simulada é bloqueada
+  // de forma fechada para impedir bypass acidental em deploy Web.
   // ------------------------------------------------------------
+  if (!import.meta.env.DEV) {
+    throw new Error(
+      'Autenticação local requer o aplicativo DevOS Desktop (Tauri).'
+    );
+  }
 
   assertNonEmptyEmail(email);
 

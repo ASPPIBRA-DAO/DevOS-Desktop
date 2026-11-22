@@ -10,6 +10,7 @@ pub mod identity_commands;
 pub mod ipfs_commands;
 pub mod monitoring_commands;
 pub mod real_estate_commands;
+pub mod step_up;
 pub mod system_commands;
 pub mod vault_commands;
 pub mod wallet_commands;

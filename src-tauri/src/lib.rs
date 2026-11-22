@@ -140,14 +140,16 @@ pub fn run() {
     };
 
     let builder = tauri::Builder::default().setup(move |app| {
-        #[cfg(debug_assertions)]
-        {
-            app.handle().plugin(
-                tauri_plugin_log::Builder::default()
-                    .level(log::LevelFilter::Info)
-                    .build(),
-            )?;
-        }
+        let log_level = if cfg!(debug_assertions) {
+            log::LevelFilter::Info
+        } else {
+            log::LevelFilter::Warn
+        };
+        app.handle().plugin(
+            tauri_plugin_log::Builder::default()
+                .level(log_level)
+                .build(),
+        )?;
 
         // 0. Inicializar imutavelmente a edição do módulo de documentos no boot
         modules::documents::initialize_application_edition(edition).map_err(|error| {
@@ -196,6 +198,30 @@ pub fn run() {
             log::error!("[Startup] {}", error);
             return Err(Box::new(error) as Box<dyn Error>);
         }
+
+        if !app.manage(commands::step_up::StepUpLimiter::default()) {
+            let error = startup_error(
+                "Falha ao registrar o limitador de step-up",
+                "o estado StepUpLimiter já estava registrado",
+            );
+            log::error!("[Startup] {}", error);
+            return Err(Box::new(error) as Box<dyn Error>);
+        }
+
+        if !app.manage(commands::step_up::MaintenanceLock::default()) {
+            let error = startup_error(
+                "Falha ao registrar o lock de manutenção do cofre",
+                "o estado MaintenanceLock já estava registrado",
+            );
+            log::error!("[Startup] {}", error);
+            return Err(Box::new(error) as Box<dyn Error>);
+        }
+
+        // Inicia varredura periódica de sessões efêmeras de criação expiradas na RAM
+        modules::wallets::CreationSessionStore::spawn_sweeper(
+            &modules::wallets::GLOBAL_CREATION_STORE,
+            std::time::Duration::from_secs(15),
+        );
 
         // 3. Inicializar banco do Cadastro Imobiliário (real_estate.sqlite) exclusivamente na edição Cockpit
         if is_cockpit {

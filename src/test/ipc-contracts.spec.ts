@@ -201,19 +201,8 @@ describe('Onda 5 — IPC Contracts & Bridges Test Suite', () => {
     ];
 
     const savePayload: SaveWalletsRequest = {
-      master_password: 'secretPassword123',
       session_id: 'session-xyz',
-      target: 'DAO',
-      network: 'ethereum',
-      previews: [
-        {
-          index: 0,
-          derivation_path: "m/44'/60'/0'/0/0",
-          address: '0x1111111111111111111111111111111111111111',
-          label: 'DAO-001',
-          network: 'ethereum',
-        },
-      ],
+      label: 'DAO-001',
     };
 
     it('deve gerar seed e preview com GeneratePreviewResponse', async () => {

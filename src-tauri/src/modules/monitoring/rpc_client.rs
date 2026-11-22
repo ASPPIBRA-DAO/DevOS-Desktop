@@ -1,7 +1,21 @@
 use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use crate::modules::wallets::address::is_valid_evm_address;
+
+/// Limite máximo de payload JSON-RPC aceito de provedores externos (64 KiB).
+const MAX_RPC_RESPONSE_BYTES: usize = 64 * 1024;
+/// Limite de caracteres para mensagens de erro vindas de provedores externos.
+const MAX_EXTERNAL_ERROR_LEN: usize = 200;
+
+/// Cliente HTTP compartilhado entre todas as consultas RPC (reaproveita pool TLS/keep-alive).
+static SHARED_HTTP_CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(6))
+        .build()
+        .map_err(|e| format!("Falha ao instanciar cliente HTTP: {e}"))
+});
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum BalanceQueryStatus {
@@ -51,17 +65,69 @@ struct JsonRpcRequest<'a> {
 
 #[derive(Deserialize)]
 struct JsonRpcResponse {
+    jsonrpc: Option<String>,
+    id: Option<u64>,
     result: Option<String>,
     error: Option<serde_json::Value>,
+}
+
+fn truncate_external_error(msg: &str) -> String {
+    if msg.chars().count() <= MAX_EXTERNAL_ERROR_LEN {
+        msg.to_string()
+    } else {
+        let truncated: String = msg.chars().take(MAX_EXTERNAL_ERROR_LEN).collect();
+        format!("{truncated}...")
+    }
+}
+
+fn is_valid_hex_quantity(value: &str) -> bool {
+    let Some(hex_digits) = value.strip_prefix("0x") else {
+        return false;
+    };
+    !hex_digits.is_empty()
+        && hex_digits.len() <= 64
+        && hex_digits.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+async fn read_bounded_rpc_json(
+    mut response: reqwest::Response,
+    expected_id: u64,
+) -> Result<JsonRpcResponse, String> {
+    if let Some(len) = response.content_length()
+        && len > MAX_RPC_RESPONSE_BYTES as u64
+    {
+        return Err("Resposta RPC excede o limite de tamanho permitido.".to_string());
+    }
+
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| format!("Falha ao ler resposta RPC: {}", truncate_external_error(&e.to_string())))?
+    {
+        if body.len().saturating_add(chunk.len()) > MAX_RPC_RESPONSE_BYTES {
+            return Err("Resposta RPC excede o limite de tamanho permitido.".to_string());
+        }
+        body.extend_from_slice(&chunk);
+    }
+
+    let parsed: JsonRpcResponse = serde_json::from_slice(&body)
+        .map_err(|e| format!("Erro ao desserializar JSON RPC: {}", truncate_external_error(&e.to_string())))?;
+
+    if parsed.jsonrpc.as_deref() != Some("2.0") || parsed.id != Some(expected_id) {
+        return Err("Envelope JSON-RPC inválido (versão ou id incompatível).".to_string());
+    }
+
+    Ok(parsed)
 }
 
 pub struct EvmRpcClient;
 
 impl EvmRpcClient {
     pub fn get_network_config(network_name: &str) -> Option<NetworkConfig> {
-        let net = network_name.to_lowercase();
-        if net.contains("arbitrum") {
-            Some(NetworkConfig {
+        let net = network_name.trim().to_ascii_lowercase();
+        match net.as_str() {
+            "arbitrum one" | "arbitrum" => Some(NetworkConfig {
                 name: "Arbitrum One".to_string(),
                 chain_id: 42161,
                 rpc_url: "https://arb1.arbitrum.io/rpc".to_string(),
@@ -79,9 +145,8 @@ impl EvmRpcClient {
                         decimals: 6,
                     },
                 ],
-            })
-        } else if net.contains("polygon") {
-            Some(NetworkConfig {
+            }),
+            "polygon" | "polygon pos" => Some(NetworkConfig {
                 name: "Polygon".to_string(),
                 chain_id: 137,
                 rpc_url: "https://polygon-rpc.com".to_string(),
@@ -99,9 +164,8 @@ impl EvmRpcClient {
                         decimals: 6,
                     },
                 ],
-            })
-        } else if net.contains("bnb") || net.contains("bsc") {
-            Some(NetworkConfig {
+            }),
+            "bnb chain" | "bsc" | "binance smart chain" => Some(NetworkConfig {
                 name: "BNB Chain".to_string(),
                 chain_id: 56,
                 rpc_url: "https://bsc-dataseed.binance.org".to_string(),
@@ -119,9 +183,8 @@ impl EvmRpcClient {
                         decimals: 18,
                     },
                 ],
-            })
-        } else if net.contains("ethereum") || net.contains("eth") {
-            Some(NetworkConfig {
+            }),
+            "ethereum" | "ethereum mainnet" => Some(NetworkConfig {
                 name: "Ethereum".to_string(),
                 chain_id: 1,
                 rpc_url: "https://cloudflare-eth.com".to_string(),
@@ -139,9 +202,8 @@ impl EvmRpcClient {
                         decimals: 6,
                     },
                 ],
-            })
-        } else {
-            None
+            }),
+            _ => None,
         }
     }
 
@@ -220,12 +282,9 @@ impl EvmRpcClient {
             }
         };
 
-        let client = match reqwest::Client::builder()
-            .timeout(Duration::from_secs(6))
-            .build()
-        {
+        let client = match SHARED_HTTP_CLIENT.as_ref() {
             Ok(c) => c,
-            Err(e) => {
+            Err(err_msg) => {
                 return WalletBalanceReport {
                     address: address.to_string(),
                     network: network.to_string(),
@@ -234,14 +293,14 @@ impl EvmRpcClient {
                     formatted_balance: "Erro de Conexão".to_string(),
                     symbol: config.native_symbol,
                     transaction_count: None,
-                    error_message: Some(format!("Falha ao instanciar cliente HTTP: {}", e)),
+                    error_message: Some(err_msg.clone()),
                     last_updated_at: now,
                 };
             }
         };
 
-        // Identifica se a consulta é de Token ERC-20 ou Moeda Nativa
-        let (rpc_req, decimals, symbol) = match token_symbol {
+        // Identifica se a consulta é de Token ERC-20 ou Moeda Nativa (sem fallback silencioso)
+        let (rpc_req, decimals, symbol) = match token_symbol.map(str::trim).filter(|s| !s.is_empty()) {
             Some(sym) => {
                 let token_match = config
                     .supported_tokens
@@ -262,14 +321,20 @@ impl EvmRpcClient {
                         (req, token.decimals, token.symbol.clone())
                     }
                     None => {
-                        // Se token solicitado não estiver configurado para a rede
-                        let req = JsonRpcRequest {
-                            jsonrpc: "2.0",
-                            method: "eth_getBalance",
-                            params: serde_json::json!([address, "latest"]),
-                            id: 1,
+                        return WalletBalanceReport {
+                            address: address.to_string(),
+                            network: network.to_string(),
+                            status: BalanceQueryStatus::Unavailable,
+                            raw_balance_hex: None,
+                            formatted_balance: "Token Não Suportado".to_string(),
+                            symbol: sym.to_ascii_uppercase(),
+                            transaction_count: None,
+                            error_message: Some(format!(
+                                "Token '{}' não é suportado na rede '{}'.",
+                                sym, config.name
+                            )),
+                            last_updated_at: now,
                         };
-                        (req, config.native_decimals, config.native_symbol.clone())
                     }
                 }
             }
@@ -284,7 +349,7 @@ impl EvmRpcClient {
             }
         };
 
-        // Consulta também nonce de transações enviadas (eth_getTransactionCount)
+        // Consulta nonce e saldo em paralelo
         let nonce_req = JsonRpcRequest {
             jsonrpc: "2.0",
             method: "eth_getTransactionCount",
@@ -292,21 +357,24 @@ impl EvmRpcClient {
             id: 2,
         };
 
-        let tx_count = match client.post(&config.rpc_url).json(&nonce_req).send().await {
-            Ok(res) => {
-                if let Ok(json_res) = res.json::<JsonRpcResponse>().await {
-                    json_res.result.and_then(|h| {
-                        let clean = h.strip_prefix("0x").unwrap_or(&h);
-                        u64::from_str_radix(clean, 16).ok()
+        let nonce_fut = async {
+            match client.post(&config.rpc_url).json(&nonce_req).send().await {
+                Ok(res) if res.status().is_success() => {
+                    read_bounded_rpc_json(res, 2).await.ok().and_then(|json_res| {
+                        json_res
+                            .result
+                            .filter(|h| is_valid_hex_quantity(h))
+                            .and_then(|h| u64::from_str_radix(h.strip_prefix("0x").unwrap_or(&h), 16).ok())
                     })
-                } else {
-                    None
                 }
+                _ => None,
             }
-            Err(_) => None,
         };
 
-        match client.post(&config.rpc_url).json(&rpc_req).send().await {
+        let balance_fut = client.post(&config.rpc_url).json(&rpc_req).send();
+        let (tx_count, balance_res) = tokio::join!(nonce_fut, balance_fut);
+
+        match balance_res {
             Ok(res) => {
                 if !res.status().is_success() {
                     return WalletBalanceReport {
@@ -326,7 +394,7 @@ impl EvmRpcClient {
                     };
                 }
 
-                match res.json::<JsonRpcResponse>().await {
+                match read_bounded_rpc_json(res, 1).await {
                     Ok(rpc_res) => {
                         if let Some(err) = rpc_res.error {
                             return WalletBalanceReport {
@@ -337,12 +405,31 @@ impl EvmRpcClient {
                                 formatted_balance: "Erro RPC".to_string(),
                                 symbol,
                                 transaction_count: tx_count,
-                                error_message: Some(format!("RPC error: {}", err)),
+                                error_message: Some(format!(
+                                    "RPC error: {}",
+                                    truncate_external_error(&err.to_string())
+                                )),
                                 last_updated_at: now,
                             };
                         }
 
                         if let Some(hex_bal) = rpc_res.result {
+                            if !is_valid_hex_quantity(&hex_bal) {
+                                return WalletBalanceReport {
+                                    address: address.to_string(),
+                                    network: network.to_string(),
+                                    status: BalanceQueryStatus::Unavailable,
+                                    raw_balance_hex: None,
+                                    formatted_balance: "Resposta Inválida".to_string(),
+                                    symbol,
+                                    transaction_count: tx_count,
+                                    error_message: Some(
+                                        "Valor hexadecimal retornado pelo RPC é inválido."
+                                            .to_string(),
+                                    ),
+                                    last_updated_at: now,
+                                };
+                            }
                             let formatted = Self::format_raw_balance(&hex_bal, decimals, &symbol);
                             WalletBalanceReport {
                                 address: address.to_string(),
@@ -377,7 +464,7 @@ impl EvmRpcClient {
                         formatted_balance: "Resposta Inválida".to_string(),
                         symbol,
                         transaction_count: tx_count,
-                        error_message: Some(format!("Erro ao desserializar JSON RPC: {}", e)),
+                        error_message: Some(e),
                         last_updated_at: now,
                     },
                 }
@@ -390,7 +477,10 @@ impl EvmRpcClient {
                 formatted_balance: "Indisponível (Timeout)".to_string(),
                 symbol,
                 transaction_count: tx_count,
-                error_message: Some(format!("Timeout ou falha de rede RPC: {}", e)),
+                error_message: Some(format!(
+                    "Timeout ou falha de rede RPC: {}",
+                    truncate_external_error(&e.to_string())
+                )),
                 last_updated_at: now,
             },
         }
@@ -463,5 +553,20 @@ mod tests {
         });
         assert_eq!(report.status, BalanceQueryStatus::NetworkUnsupported);
         assert_eq!(report.formatted_balance, "Rede Indisponível");
+    }
+
+    #[test]
+    fn test_network_matching_is_exact_and_rejects_unsupported_tokens() {
+        // Substrings não canônicas não devem casar com Ethereum/Arbitrum
+        assert!(EvmRpcClient::get_network_config("fake-eth-testnet").is_none());
+        assert!(EvmRpcClient::get_network_config("my-arbitrum-fork").is_none());
+
+        // Token não suportado deve retornar erro explícito, sem fallback para nativo
+        let valid_addr = "0x9858EfFD232B4033E47d90003D41EC34EcaEda94";
+        let report = tauri::async_runtime::block_on(async {
+            EvmRpcClient::fetch_balance(valid_addr, "Arbitrum One", Some("UNKNOWN_TOKEN")).await
+        });
+        assert_eq!(report.status, BalanceQueryStatus::Unavailable);
+        assert_eq!(report.formatted_balance, "Token Não Suportado");
     }
 }

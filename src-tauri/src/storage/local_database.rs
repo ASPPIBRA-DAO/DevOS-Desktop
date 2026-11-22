@@ -1,12 +1,15 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
+use std::fmt;
 use std::fs::{self, OpenOptions};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 #[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
 use crate::modules::vault::access_control::{
     AccessControlError, VaultHeader, VaultHeaderV2, VaultStatus,
@@ -53,9 +56,9 @@ pub enum StorageError {
 
 /// Metadados públicos da carteira persistida no SQLite.
 ///
-/// Não registrar objetos completos desta estrutura nos logs operacionais,
-/// pois client_doc pode conter dados sensíveis ou informações de identificação pessoal.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// A implementação manual de `Debug` redige `user` e `client_doc` para impedir
+/// vazamento acidental de PII em logs operacionais.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct StoredWallet {
     pub id: u64,
     pub target: String,       // "DAO" | "CLIENT"
@@ -71,6 +74,30 @@ pub struct StoredWallet {
     pub created_at: String,
     pub vault_id: Option<String>, // NULL se WATCH_ONLY
     pub client_doc: Option<String>,
+}
+
+impl fmt::Debug for StoredWallet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StoredWallet")
+            .field("id", &self.id)
+            .field("target", &self.target)
+            .field("custody_type", &self.custody_type)
+            .field("user", &"<REDACTED>")
+            .field("label", &self.label)
+            .field("derivation_path", &self.derivation_path)
+            .field("network", &self.network)
+            .field("address", &self.address)
+            .field("status", &self.status)
+            .field("kyc_status", &self.kyc_status)
+            .field("seed_words_count", &self.seed_words_count)
+            .field("created_at", &self.created_at)
+            .field("vault_id", &self.vault_id)
+            .field(
+                "client_doc",
+                &self.client_doc.as_ref().map(|_| "<REDACTED>"),
+            )
+            .finish()
+    }
 }
 
 /// Registro criptografado do cofre (envelope AEAD) persistido no SQLite.
@@ -146,6 +173,9 @@ pub fn compute_wallet_creation_intent_hash(
     hex::encode(hasher.finalize())
 }
 
+/// Sentinela armazenada na coluna `user_name` quando a PII da carteira está cifrada em `pii_envelope`.
+pub const ENCRYPTED_PII_SENTINEL: &str = "[ENCRYPTED]";
+
 /// Dados da nova carteira a ser persistida em wallets_v2.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewWalletData {
@@ -161,6 +191,8 @@ pub struct NewWalletData {
     pub seed_words_count: usize,
     pub vault_id: Option<String>,
     pub client_doc: Option<String>,
+    #[serde(default)]
+    pub pii_envelope: Option<String>,
 }
 
 // ----------------------------------------------------------------------
@@ -466,7 +498,13 @@ impl LocalDatabase {
 
         // Configura busy_timeout para 5s evitando bloqueios abruptos sob concorrência
         conn.busy_timeout(Duration::from_secs(5))?;
-        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             PRAGMA synchronous = FULL;
+             PRAGMA secure_delete = ON;
+             PRAGMA trusted_schema = OFF;
+             PRAGMA cell_size_check = ON;",
+        )?;
 
         let current_journal_mode: String =
             conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
@@ -484,8 +522,10 @@ impl LocalDatabase {
 
         Self::set_private_file_permissions(&self.db_path)?;
         for sidecar in self.sidecar_paths() {
-            if sidecar.exists() {
-                let _ = Self::set_private_file_permissions(&sidecar);
+            match Self::set_private_file_permissions(&sidecar) {
+                Ok(()) => {}
+                Err(StorageError::Io(err)) if err.kind() == io::ErrorKind::NotFound => {}
+                Err(err) => return Err(err),
             }
         }
 
@@ -661,18 +701,14 @@ impl LocalDatabase {
     pub fn list_wallets(&self) -> Result<Vec<StoredWallet>, StorageError> {
         let conn = self.get_connection()?;
 
-        let v2_count: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'wallets_v2'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap_or(0);
+        let v2_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'wallets_v2'",
+            [],
+            |row| row.get(0),
+        )?;
 
         let use_v2 = if v2_count > 0 {
-            let count: i64 = conn
-                .query_row("SELECT COUNT(*) FROM wallets_v2", [], |row| row.get(0))
-                .unwrap_or(0);
+            let count: i64 = conn.query_row("SELECT COUNT(*) FROM wallets_v2", [], |row| row.get(0))?;
             count > 0
         } else {
             false
@@ -711,6 +747,78 @@ impl LocalDatabase {
         Ok(wallets)
     }
 
+    /// Lista todas as carteiras em `wallets_v2` decifrando os envelopes PII (`user_name`, `client_doc`)
+    /// com a DEK ativa da sessão. Falha de forma fechada se algum `pii_envelope` estiver corrompido
+    /// ou adulterado (AAD incompatível).
+    pub fn list_wallets_decrypted(&self, dek: &[u8; 32]) -> Result<Vec<StoredWallet>, StorageError> {
+        let conn = self.get_connection()?;
+
+        let v2_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'wallets_v2'",
+            [],
+            |row| row.get(0),
+        )?;
+
+        let use_v2 = if v2_count > 0 {
+            let count: i64 =
+                conn.query_row("SELECT COUNT(*) FROM wallets_v2", [], |row| row.get(0))?;
+            count > 0
+        } else {
+            false
+        };
+
+        if !use_v2 {
+            return self.list_wallets();
+        }
+
+        let mut stmt = conn.prepare(
+            "SELECT id, creation_id, target, custody_type, user_name, label, derivation_path, network, address, status, kyc_status, seed_words_count, created_at, vault_id, client_doc, pii_envelope
+             FROM wallets_v2 ORDER BY id ASC",
+        )?;
+
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(15)?,
+                StoredWallet {
+                    id: row.get(0)?,
+                    target: row.get(2)?,
+                    custody_type: row.get(3)?,
+                    user: row.get(4)?,
+                    label: row.get(5)?,
+                    derivation_path: row.get(6)?,
+                    network: row.get(7)?,
+                    address: row.get(8)?,
+                    status: row.get(9)?,
+                    kyc_status: row.get(10)?,
+                    seed_words_count: row.get(11)?,
+                    created_at: row.get(12)?,
+                    vault_id: row.get(13)?,
+                    client_doc: row.get(14)?,
+                },
+            ))
+        })?;
+
+        let mut wallets = Vec::new();
+        for item in rows {
+            let (creation_id, pii_envelope, mut wallet) = item?;
+            if let Some(env_json) = pii_envelope {
+                let env: AeadEnvelope = serde_json::from_str(&env_json)?;
+                let (user_name, client_doc) = VaultCrypto::unseal_wallet_pii(
+                    dek,
+                    &creation_id,
+                    &wallet.derivation_path,
+                    &env,
+                )?;
+                wallet.user = user_name;
+                wallet.client_doc = client_doc;
+            }
+            wallets.push(wallet);
+        }
+
+        Ok(wallets)
+    }
+
     /// Salva atomicamente o segredo cifrado (envelope V2), a operação de lote e as carteiras em wallets_v2.
     pub fn save_wallets_and_secret_atomic(
         &self,
@@ -718,6 +826,19 @@ impl LocalDatabase {
         op: WalletCreationOp,
         wallets: &[NewWalletData],
     ) -> Result<Vec<StoredWallet>, StorageError> {
+        if wallets.is_empty() || wallets.len() != op.wallet_count {
+            return Err(StorageError::InvalidData(
+                "Quantidade de carteiras divergente da operação informada.".to_string(),
+            ));
+        }
+        if wallets.iter().any(|w| {
+            w.target != op.target || w.vault_id.as_deref() != Some(secret.vault_id.as_str())
+        }) {
+            return Err(StorageError::InvalidData(
+                "Carteira inconsistente com a operação ou segredo informado.".to_string(),
+            ));
+        }
+
         let mut conn = self.get_connection()?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
 
@@ -764,21 +885,28 @@ impl LocalDatabase {
 
         let envelope_json = serde_json::to_string(&secret.envelope)?;
 
-        // 2. Grava ou atualiza o envelope cifrado em vault_secrets
+        // 2. Grava o envelope cifrado em vault_secrets com INSERT estrito (colisão nunca sobrescreve segredo existente)
         tx.execute(
             "INSERT INTO vault_secrets (vault_id, target, envelope, created_at)
-             VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(vault_id) DO UPDATE SET
-                target = excluded.target,
-                envelope = excluded.envelope,
-                created_at = excluded.created_at",
+             VALUES (?1, ?2, ?3, ?4)",
             params![
                 secret.vault_id,
                 secret.target,
                 envelope_json,
                 secret.created_at
             ],
-        )?;
+        )
+        .map_err(|e| match e {
+            rusqlite::Error::SqliteFailure(f, _)
+                if f.code == rusqlite::ErrorCode::ConstraintViolation =>
+            {
+                StorageError::InvalidData(
+                    "vault_id já existe: operação abortada para não sobrescrever segredo."
+                        .to_string(),
+                )
+            }
+            other => other.into(),
+        })?;
 
         // 3. Grava a operação de criação do lote (idempotência)
         let wallet_count_i64 = i64::try_from(op.wallet_count).map_err(|_| {
@@ -802,8 +930,8 @@ impl LocalDatabase {
         // 4. Insere todas as carteiras em wallets_v2
         {
             let mut stmt = tx.prepare(
-                "INSERT INTO wallets_v2 (creation_id, target, custody_type, user_name, label, derivation_path, network, address, status, kyc_status, seed_words_count, created_at, vault_id, client_doc)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                "INSERT INTO wallets_v2 (creation_id, target, custody_type, user_name, label, derivation_path, network, address, status, kyc_status, seed_words_count, created_at, vault_id, client_doc, pii_envelope)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             )?;
 
             for w in wallets {
@@ -828,7 +956,8 @@ impl LocalDatabase {
                     seed_words_count,
                     op.created_at,
                     w.vault_id,
-                    w.client_doc
+                    w.client_doc,
+                    w.pii_envelope
                 ])?;
             }
         }
@@ -997,51 +1126,84 @@ impl LocalDatabase {
     pub fn get_status(&self, is_unlocked: bool) -> Result<VaultStatus, StorageError> {
         let conn = self.get_connection()?;
 
-        let is_initialized_v2: bool = conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'vault_header_v2') AND EXISTS(SELECT 1 FROM vault_header_v2 WHERE id = 1)",
+        let has_v2_header_table: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'vault_header_v2')",
+            [],
+            |row| row.get(0),
+        )?;
+        let is_initialized_v2: bool = if has_v2_header_table {
+            conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM vault_header_v2 WHERE id = 1)",
                 [],
                 |row| row.get(0),
-            )
-            .unwrap_or(false);
+            )?
+        } else {
+            false
+        };
 
-        let is_initialized_v1: bool = conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'vault_header') AND EXISTS(SELECT 1 FROM vault_header WHERE id = 1)",
+        let has_v1_header_table: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'vault_header')",
+            [],
+            |row| row.get(0),
+        )?;
+        let is_initialized_v1: bool = if has_v1_header_table {
+            conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM vault_header WHERE id = 1)",
                 [],
                 |row| row.get(0),
-            )
-            .unwrap_or(false);
+            )?
+        } else {
+            false
+        };
 
         let is_initialized = is_initialized_v2 || is_initialized_v1;
 
-        let has_wallets_v2: bool = conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'wallets_v2')",
+        let has_wallets_v2: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'wallets_v2')",
+            [],
+            |row| row.get(0),
+        )?;
+
+        let has_wallets_v1: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'wallets')",
+            [],
+            |row| row.get(0),
+        )?;
+
+        let (dao_count, client_count): (i64, i64) = if has_wallets_v2 && has_wallets_v1 {
+            conn.query_row(
+                "SELECT \
+                    COALESCE(SUM(CASE WHEN target = 'DAO' THEN 1 ELSE 0 END), 0), \
+                    COALESCE(SUM(CASE WHEN target = 'CLIENT' THEN 1 ELSE 0 END), 0) \
+                 FROM ( \
+                     SELECT target FROM wallets_v2 \
+                     UNION ALL \
+                     SELECT target FROM wallets WHERE NOT EXISTS (SELECT 1 FROM wallets_v2) \
+                 )",
                 [],
-                |row| row.get(0),
-            )
-            .unwrap_or(false);
-
-        let wallets_query = if has_wallets_v2 {
-            "SELECT \
-                COALESCE(SUM(CASE WHEN target = 'DAO' THEN 1 ELSE 0 END), 0), \
-                COALESCE(SUM(CASE WHEN target = 'CLIENT' THEN 1 ELSE 0 END), 0) \
-             FROM ( \
-                 SELECT target FROM wallets_v2 \
-                 UNION ALL \
-                 SELECT target FROM wallets WHERE NOT EXISTS (SELECT 1 FROM wallets_v2) \
-             )"
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?
+        } else if has_wallets_v2 {
+            conn.query_row(
+                "SELECT \
+                    COALESCE(SUM(CASE WHEN target = 'DAO' THEN 1 ELSE 0 END), 0), \
+                    COALESCE(SUM(CASE WHEN target = 'CLIENT' THEN 1 ELSE 0 END), 0) \
+                 FROM wallets_v2",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?
+        } else if has_wallets_v1 {
+            conn.query_row(
+                "SELECT \
+                    COALESCE(SUM(CASE WHEN target = 'DAO' THEN 1 ELSE 0 END), 0), \
+                    COALESCE(SUM(CASE WHEN target = 'CLIENT' THEN 1 ELSE 0 END), 0) \
+                 FROM wallets",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?
         } else {
-            "SELECT \
-                COALESCE(SUM(CASE WHEN target = 'DAO' THEN 1 ELSE 0 END), 0), \
-                COALESCE(SUM(CASE WHEN target = 'CLIENT' THEN 1 ELSE 0 END), 0) \
-             FROM wallets"
+            (0, 0)
         };
-
-        let (dao_count, client_count): (i64, i64) = conn
-            .query_row(wallets_query, [], |row| Ok((row.get(0)?, row.get(1)?)))
-            .unwrap_or((0, 0));
 
         let dao_wallets_count = usize::try_from(dao_count).map_err(|_| {
             StorageError::InvalidData("Quantidade de carteiras DAO inválida.".to_string())
@@ -1096,16 +1258,22 @@ impl LocalDatabase {
             )
             .optional()?;
 
-        let (_v1_version, v1_canary_json, _v1_created_at) = match v1_data {
+        let (v1_version, v1_canary_json, v1_created_at) = match v1_data {
             Some(data) => data,
             None => return Ok(false),
         };
 
+        if v1_version != 1 {
+            return Err(StorageError::InvalidData(format!(
+                "Versão de cabeçalho V1 incompatível durante a migração: {v1_version}"
+            )));
+        }
+
         let v1_canary: EncryptedEnvelope = serde_json::from_str(&v1_canary_json)?;
         let v1_header = VaultHeader {
-            version: 1,
+            version: v1_version,
             canary_envelope: v1_canary,
-            created_at: _v1_created_at,
+            created_at: v1_created_at,
         };
 
         if !v1_header.verify_password(master_password) {
@@ -1134,24 +1302,33 @@ impl LocalDatabase {
             let mut migrated_secrets = Vec::new();
             for s in secrets_iter {
                 let (vault_id, target, env_json) = s?;
-                if let Ok(v1_env) = serde_json::from_str::<EncryptedEnvelope>(&env_json) {
-                    if v1_env.version == 1 {
-                        let plaintext = VaultCrypto::decrypt(master_password, &v1_env)?;
-                        let target_tag = if target.eq_ignore_ascii_case("DAO") {
-                            WalletTargetTag::Dao
-                        } else {
-                            WalletTargetTag::Client
-                        };
-                        let aad = AadDomain::WalletMnemonic {
-                            vault_id: &vault_id,
-                            target: target_tag,
-                        }
-                        .to_canonical_bytes();
-                        let new_aead =
-                            VaultCrypto::encrypt_with_aead(&wallets_key, &plaintext, &aad)?;
-                        migrated_secrets.push((vault_id, serde_json::to_string(&new_aead)?));
-                    }
+                let v1_env: EncryptedEnvelope = serde_json::from_str(&env_json)?;
+                if v1_env.version != 1 {
+                    return Err(StorageError::InvalidData(format!(
+                        "Versão de envelope incompatível ({}) durante a migração do segredo '{}'.",
+                        v1_env.version, vault_id
+                    )));
                 }
+
+                let target_tag = match target.as_str() {
+                    "DAO" => WalletTargetTag::Dao,
+                    "CLIENT" => WalletTargetTag::Client,
+                    _ => {
+                        return Err(StorageError::InvalidData(format!(
+                            "Destino de custódia inválido ('{}') durante a migração do segredo '{}'.",
+                            target, vault_id
+                        )));
+                    }
+                };
+
+                let plaintext = VaultCrypto::decrypt(master_password, &v1_env)?;
+                let aad = AadDomain::WalletMnemonic {
+                    vault_id: &vault_id,
+                    target: target_tag,
+                }
+                .to_canonical_bytes();
+                let new_aead = VaultCrypto::encrypt_with_aead(&wallets_key, &plaintext, &aad)?;
+                migrated_secrets.push((vault_id, serde_json::to_string(&new_aead)?));
             }
             drop(select_stmt);
 
@@ -1162,7 +1339,7 @@ impl LocalDatabase {
             }
         }
 
-        // 3. Decifra e recifra user_profiles (se a tabela e registro existirem)
+        // 3. Decifra e recifra user_profiles (se a tabela e registro existirem) — fail-closed
         {
             let profile_exists: bool = tx
                 .query_row(
@@ -1182,23 +1359,26 @@ impl LocalDatabase {
                     .optional()?;
 
                 if let Some(json) = profile_env_json {
-                    if let Ok(v1_env) = serde_json::from_str::<EncryptedEnvelope>(&json) {
-                        if v1_env.version == 1 {
-                            let plaintext = VaultCrypto::decrypt(master_password, &v1_env)?;
-                            let aad = AadDomain::UserProfile {
-                                profile_id: 1,
-                                vault_instance_id: "default",
-                            }
-                            .to_canonical_bytes();
-                            let new_aead =
-                                VaultCrypto::encrypt_with_aead(&identity_key, &plaintext, &aad)?;
-                            let new_json = serde_json::to_string(&new_aead)?;
-                            tx.execute(
-                                "UPDATE user_profiles SET encrypted_envelope = ?1 WHERE id = 1",
-                                params![new_json],
-                            )?;
-                        }
+                    let v1_env: EncryptedEnvelope = serde_json::from_str(&json)?;
+                    if v1_env.version != 1 {
+                        return Err(StorageError::InvalidData(format!(
+                            "Versão de envelope de perfil incompatível ({}) durante a migração.",
+                            v1_env.version
+                        )));
                     }
+                    let plaintext = VaultCrypto::decrypt(master_password, &v1_env)?;
+                    let aad = AadDomain::UserProfile {
+                        profile_id: 1,
+                        vault_instance_id: "default",
+                    }
+                    .to_canonical_bytes();
+                    let new_aead =
+                        VaultCrypto::encrypt_with_aead(&identity_key, &plaintext, &aad)?;
+                    let new_json = serde_json::to_string(&new_aead)?;
+                    tx.execute(
+                        "UPDATE user_profiles SET encrypted_envelope = ?1 WHERE id = 1",
+                        params![new_json],
+                    )?;
                 }
             }
         }
@@ -1224,12 +1404,77 @@ impl LocalDatabase {
                     params![creation_id, v1_count],
                 )?;
 
-                tx.execute(
-                    "INSERT INTO wallets_v2 (creation_id, target, custody_type, user_name, label, derivation_path, network, address, status, kyc_status, seed_words_count, created_at, vault_id, client_doc)
-                     SELECT ?1, target, custody_type, user_name, label, derivation_path, network, address, status, kyc_status, seed_words_count, created_at, vault_id, client_doc
+                let mut select_v1 = tx.prepare(
+                    "SELECT target, custody_type, user_name, label, derivation_path, network, address, status, kyc_status, seed_words_count, created_at, vault_id, client_doc
                      FROM wallets ORDER BY id ASC",
-                    params![creation_id],
                 )?;
+                let legacy_rows: Vec<_> = select_v1
+                    .query_map([], |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, String>(2)?,
+                            row.get::<_, String>(3)?,
+                            row.get::<_, String>(4)?,
+                            row.get::<_, String>(5)?,
+                            row.get::<_, String>(6)?,
+                            row.get::<_, String>(7)?,
+                            row.get::<_, String>(8)?,
+                            row.get::<_, i64>(9)?,
+                            row.get::<_, String>(10)?,
+                            row.get::<_, Option<String>>(11)?,
+                            row.get::<_, Option<String>>(12)?,
+                        ))
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                drop(select_v1);
+
+                let mut insert_v2 = tx.prepare(
+                    "INSERT INTO wallets_v2 (creation_id, target, custody_type, user_name, label, derivation_path, network, address, status, kyc_status, seed_words_count, created_at, vault_id, client_doc, pii_envelope)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, NULL, ?14)",
+                )?;
+
+                for (
+                    target,
+                    custody_type,
+                    user_name,
+                    label,
+                    derivation_path,
+                    network,
+                    address,
+                    status,
+                    kyc_status,
+                    seed_words_count,
+                    created_at,
+                    vault_id,
+                    client_doc,
+                ) in legacy_rows
+                {
+                    let pii_env = VaultCrypto::seal_wallet_pii(
+                        &dek,
+                        creation_id,
+                        &derivation_path,
+                        &user_name,
+                        client_doc.as_deref(),
+                    )?;
+                    let pii_json = serde_json::to_string(&pii_env)?;
+                    insert_v2.execute(params![
+                        creation_id,
+                        target,
+                        custody_type,
+                        ENCRYPTED_PII_SENTINEL,
+                        label,
+                        derivation_path,
+                        network,
+                        address,
+                        status,
+                        kyc_status,
+                        seed_words_count,
+                        created_at,
+                        vault_id,
+                        pii_json
+                    ])?;
+                }
             }
         }
 
@@ -1314,49 +1559,182 @@ impl LocalDatabase {
         result
     }
 
-    // ------------------------------------------------------------------
-    // Restauração de backup
-    // ------------------------------------------------------------------
+    /// Gera um snapshot consistente do banco SQLite em um arquivo temporário privado (0600),
+    /// lê seus bytes para memória protegida (`Zeroizing<Vec<u8>>`) e remove imediatamente o
+    /// arquivo temporário antes de retornar.
+    pub fn export_snapshot_bytes(&self) -> Result<Zeroizing<Vec<u8>>, StorageError> {
+        let staged = Self::create_temporary_sibling(&self.db_path, "snapshot")?;
+        let _ = fs::remove_file(&staged);
 
-    /// Restaura o banco de dados a partir de um arquivo de backup verificado
-    pub fn restore_backup(&self, source_path: &Path) -> Result<(), StorageError> {
-        if !source_path.is_file() {
-            return Err(StorageError::InvalidData(
-                "O arquivo de backup informado não existe ou não é um arquivo regular.".to_string(),
-            ));
-        }
+        let result = (|| -> Result<Zeroizing<Vec<u8>>, StorageError> {
+            let conn = self.get_connection()?;
+            let staged_name = staged.to_string_lossy().into_owned();
+            conn.execute("VACUUM INTO ?1", params![staged_name])?;
+            drop(conn);
 
-        self.ensure_not_active_database_path(source_path, "origem do backup")?;
-
-        let staged = Self::create_temporary_sibling(&self.db_path, "restore")?;
-
-        let result = (|| {
-            // Prepara a restauração sem destruir o banco ativo
-            fs::copy(source_path, &staged)?;
             Self::set_private_file_permissions(&staged)?;
-
-            // Valida a integridade do snapshot antes de alterar o banco atual
-            Self::validate_backup_file(&staged)?;
-
-            // Executa checkpoint WAL do banco atual
-            self.checkpoint_wal()?;
-
-            // Remove sidecars WAL/SHM associados antes da substituição atômica
-            for sidecar in self.sidecar_paths() {
-                Self::remove_file_if_exists(&sidecar)?;
+            let bytes = Zeroizing::new(fs::read(&staged)?);
+            if bytes.is_empty() {
+                return Err(StorageError::InvalidData(
+                    "O snapshot gerado está vazio.".to_string(),
+                ));
             }
+            Ok(bytes)
+        })();
 
-            // Substitui o banco ativo preservando versão anterior caso ocorra falha de rename
-            Self::install_staged_file(&staged, &self.db_path)?;
-            Self::set_private_file_permissions(&self.db_path)?;
+        let _ = fs::remove_file(&staged);
+        result
+    }
 
-            Ok(())
+    /// Grava bytes em um arquivo de destino criando o arquivo temporário já com permissões
+    /// privadas (`0600`) antes de escrever qualquer conteúdo, instalando-o atomicamente.
+    pub fn write_private_file_atomic(
+        &self,
+        destination_path: &Path,
+        bytes: &[u8],
+    ) -> Result<u64, StorageError> {
+        self.ensure_not_active_database_path(destination_path, "destino do arquivo")?;
+
+        let parent = Self::parent_directory(destination_path);
+        fs::create_dir_all(parent)?;
+
+        let staged = Self::create_temporary_sibling(destination_path, "private")?;
+        let result = (|| -> Result<u64, StorageError> {
+            let mut opts = OpenOptions::new();
+            opts.write(true).truncate(true);
+            #[cfg(unix)]
+            opts.mode(0o600);
+            let mut file = opts.open(&staged)?;
+            io::Write::write_all(&mut file, bytes)?;
+            file.sync_all()?;
+            drop(file);
+
+            Self::set_private_file_permissions(&staged)?;
+            Self::install_staged_file(&staged, destination_path)?;
+            Ok(fs::metadata(destination_path)?.len())
         })();
 
         if result.is_err() {
             let _ = fs::remove_file(&staged);
         }
 
+        result
+    }
+
+    /// Grava os bytes decifrados de um backup SQLite em um arquivo temporário privado (`0600`)
+    /// no diretório do cofre, pronto para validação (`integrity_check`) e restauração atômica.
+    pub fn stage_decrypted_sqlite(&self, sqlite_bytes: &[u8]) -> Result<PathBuf, StorageError> {
+        let staged = Self::create_temporary_sibling(&self.db_path, "restore_dec")?;
+        let result = (|| -> Result<(), StorageError> {
+            let mut opts = OpenOptions::new();
+            opts.write(true).truncate(true);
+            #[cfg(unix)]
+            opts.mode(0o600);
+            let mut file = opts.open(&staged)?;
+            io::Write::write_all(&mut file, sqlite_bytes)?;
+            file.sync_all()?;
+            drop(file);
+            Self::set_private_file_permissions(&staged)?;
+            Ok(())
+        })();
+
+        if let Err(err) = result {
+            let _ = fs::remove_file(&staged);
+            return Err(err);
+        }
+
+        Ok(staged)
+    }
+
+    // ------------------------------------------------------------------
+    // Restauração de backup
+    // ------------------------------------------------------------------
+
+    /// Cria uma cópia privada temporária (0600) do arquivo de backup, rejeitando links simbólicos
+    /// na própria abertura (`O_NOFOLLOW` em Unix) e copiando diretamente do descritor validado
+    /// (anti-TOCTOU).
+    pub fn stage_copy(&self, source_path: &Path) -> Result<PathBuf, StorageError> {
+        let meta = fs::symlink_metadata(source_path)?;
+        if !meta.is_file() {
+            return Err(StorageError::InvalidData(
+                "O arquivo de backup deve ser um arquivo regular (links simbólicos não são aceitos)."
+                    .to_string(),
+            ));
+        }
+
+        self.ensure_not_active_database_path(source_path, "origem do backup")?;
+
+        let mut open_opts = OpenOptions::new();
+        open_opts.read(true);
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        open_opts.custom_flags(0o400000); // O_NOFOLLOW
+        #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+        open_opts.custom_flags(0o100000); // O_NOFOLLOW
+        #[cfg(target_os = "macos")]
+        open_opts.custom_flags(0x0100); // O_NOFOLLOW
+
+        let mut src_file = open_opts.open(source_path).map_err(|err| {
+            if err.raw_os_error() == Some(40) || err.raw_os_error() == Some(62) {
+                StorageError::InvalidData(
+                    "O arquivo de backup deve ser um arquivo regular (links simbólicos não são aceitos)."
+                        .to_string(),
+                )
+            } else {
+                StorageError::Io(err)
+            }
+        })?;
+
+        if !src_file.metadata()?.is_file() {
+            return Err(StorageError::InvalidData(
+                "O arquivo de backup deve ser um arquivo regular (links simbólicos não são aceitos)."
+                    .to_string(),
+            ));
+        }
+
+        let staged = Self::create_temporary_sibling(&self.db_path, "restore")?;
+        let copied = (|| -> Result<(), StorageError> {
+            let mut dst_opts = OpenOptions::new();
+            dst_opts.write(true).truncate(true);
+            #[cfg(unix)]
+            dst_opts.mode(0o600);
+            let mut dst_file = dst_opts.open(&staged)?;
+            io::copy(&mut src_file, &mut dst_file)?;
+            dst_file.sync_all()?;
+            Self::set_private_file_permissions(&staged)?;
+            Ok(())
+        })();
+
+        if let Err(err) = copied {
+            let _ = fs::remove_file(&staged);
+            return Err(err);
+        }
+
+        Ok(staged)
+    }
+
+    /// Valida a integridade SQLite (`integrity_check`) do arquivo staged e o instala atomicamente
+    /// como o banco ativo do cofre.
+    pub fn restore_from_staged(&self, staged: &Path) -> Result<(), StorageError> {
+        Self::validate_backup_file(staged)?;
+        self.checkpoint_wal()?;
+
+        for sidecar in self.sidecar_paths() {
+            Self::remove_file_if_exists(&sidecar)?;
+        }
+
+        Self::install_staged_file(staged, &self.db_path)?;
+        Self::set_private_file_permissions(&self.db_path)?;
+
+        Ok(())
+    }
+
+    /// Restaura o banco de dados a partir de um arquivo de backup verificado.
+    pub fn restore_backup(&self, source_path: &Path) -> Result<(), StorageError> {
+        let staged = self.stage_copy(source_path)?;
+        let result = self.restore_from_staged(&staged);
+        if result.is_err() {
+            let _ = fs::remove_file(&staged);
+        }
         result
     }
 }
@@ -1550,7 +1928,7 @@ mod tests {
         let header = VaultHeader::new(master_password).expect("Header deve ser gerado com sucesso");
         db.save_header(&header).expect("Header deve ser persistido");
 
-        let mnemonic = crate::modules::wallets::mnemonic::MnemonicService::generate(24)
+        let mnemonic = crate::modules::wallets::mnemonic::MnemonicService::generate_zeroizing(24)
             .expect("Mnemônica de 24 palavras");
         let seed = crate::modules::wallets::mnemonic::MnemonicService::to_seed(&mnemonic, "")
             .expect("Seed derivada");
@@ -1626,8 +2004,9 @@ mod tests {
             &retrieved_secret.envelope,
         )
         .expect("Decifragem autorizada");
-        let recovered_mnemonic = String::from_utf8(decrypted_bytes).expect("UTF-8 válido");
-        assert_eq!(recovered_mnemonic, mnemonic);
+        let recovered_mnemonic =
+            std::str::from_utf8(&decrypted_bytes).expect("UTF-8 válido").to_string();
+        assert_eq!(recovered_mnemonic, *mnemonic);
 
         let recovered_seed =
             crate::modules::wallets::mnemonic::MnemonicService::to_seed(&recovered_mnemonic, "")
@@ -1647,7 +2026,7 @@ mod tests {
         );
 
         assert!(!retrieved_secret.envelope.ciphertext_hex.is_empty());
-        assert!(!retrieved_secret.envelope.ciphertext_hex.contains(&mnemonic));
+        assert!(!retrieved_secret.envelope.ciphertext_hex.contains(mnemonic.as_str()));
 
         let fail_result = crate::modules::vault::encryption::VaultCrypto::decrypt(
             "SenhaIncorreta999!",
@@ -1930,6 +2309,7 @@ mod tests {
                 seed_words_count: 12,
                 vault_id: Some(vault_id.to_string()),
                 client_doc: None,
+                pii_envelope: None,
             },
             NewWalletData {
                 target: target.to_string(),
@@ -1944,6 +2324,7 @@ mod tests {
                 seed_words_count: 12,
                 vault_id: Some(vault_id.to_string()),
                 client_doc: None,
+                pii_envelope: None,
             },
         ];
 
@@ -2137,6 +2518,7 @@ mod tests {
             seed_words_count: 12,
             vault_id: Some("test_vault_id".to_string()),
             client_doc: None,
+            pii_envelope: None,
         }];
 
         // 1. Primeira execução: deve persistir normalmente
@@ -2253,5 +2635,95 @@ mod tests {
         assert!(res6.is_ok(), "WATCH_ONLY válido deve ser aceito");
 
         let _ = std::fs::remove_dir_all(test_dir);
+    }
+
+    #[test]
+    fn test_stored_wallet_debug_redacts_pii() {
+        let wallet = StoredWallet {
+            id: 1,
+            target: "CLIENT".to_string(),
+            custody_type: "CUSTODIAL_LOCAL".to_string(),
+            user: "Maria Silva".to_string(),
+            label: "Tesouraria".to_string(),
+            derivation_path: "m/44'/60'/0'/0/0".to_string(),
+            network: "Arbitrum One".to_string(),
+            address: "0x9858EfFD232B4033E47d90003D41EC34EcaEda94".to_string(),
+            status: "ACTIVE".to_string(),
+            kyc_status: "VERIFIED".to_string(),
+            seed_words_count: 12,
+            created_at: "2026-11-22T00:00:00Z".to_string(),
+            vault_id: Some("client_vault_1".to_string()),
+            client_doc: Some("123.456.789-00".to_string()),
+        };
+
+        let dbg = format!("{wallet:?}");
+        assert!(!dbg.contains("Maria Silva"), "Debug não deve expor user");
+        assert!(
+            !dbg.contains("123.456.789-00"),
+            "Debug não deve expor client_doc"
+        );
+        assert!(dbg.contains("<REDACTED>"));
+    }
+
+    #[test]
+    fn test_migrate_v1_to_v2_fails_closed_on_corrupted_secret_or_invalid_target() {
+        let dir = std::env::temp_dir().join(format!(
+            "devos_migrate_fail_closed_{}",
+            uuid::Uuid::new_v4()
+        ));
+        let db = LocalDatabase::new(dir.clone());
+        crate::storage::migrations::MigrationManager::run_migrations(&db)
+            .expect("migrations ok");
+
+        let pwd = "MasterPasswordMig#2026";
+        let v1_header = VaultHeader::new(pwd).expect("v1 header");
+        db.save_header(&v1_header).expect("save v1 header");
+
+        // 1. Insere segredo com envelope JSON malformado
+        {
+            let conn = db.get_connection().expect("conn");
+            conn.execute(
+                "INSERT INTO vault_secrets (vault_id, target, envelope, created_at)
+                 VALUES ('bad_vault', 'DAO', '{not-valid-json', '2026-11-22')",
+                [],
+            )
+            .expect("insert bad secret");
+        }
+
+        assert!(
+            db.migrate_v1_to_v2(pwd).is_err(),
+            "Migração deve falhar de forma fechada diante de envelope corrompido"
+        );
+        assert!(
+            db.get_header_v2().expect("query h2").is_none(),
+            "Header V2 NÃO pode ser gravado após falha de migração"
+        );
+
+        // 2. Substitui por envelope V1 válido, mas com target inválido
+        let valid_v1_env = VaultCrypto::encrypt(
+            pwd,
+            b"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+        )
+        .expect("encrypt v1");
+        let valid_v1_json = serde_json::to_string(&valid_v1_env).expect("json");
+        {
+            let conn = db.get_connection().expect("conn");
+            conn.execute(
+                "UPDATE vault_secrets SET target = 'UNKNOWN', envelope = ?1 WHERE vault_id = 'bad_vault'",
+                params![valid_v1_json],
+            )
+            .expect("update bad target");
+        }
+
+        assert!(
+            db.migrate_v1_to_v2(pwd).is_err(),
+            "Migração deve rejeitar target fora de DAO/CLIENT"
+        );
+        assert!(
+            db.get_header_v2().expect("query h2").is_none(),
+            "Header V2 NÃO pode ser gravado com target inválido"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

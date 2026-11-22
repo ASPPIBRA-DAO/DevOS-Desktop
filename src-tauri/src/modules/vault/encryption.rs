@@ -191,6 +191,10 @@ pub enum AadDomain<'a> {
     BackupPayload {
         timestamp: i64,
     },
+    WalletPii {
+        creation_id: &'a str,
+        derivation_path: &'a str,
+    },
 }
 
 impl<'a> AadDomain<'a> {
@@ -245,6 +249,14 @@ impl<'a> AadDomain<'a> {
             AadDomain::BackupPayload { timestamp } => {
                 buf.push(0x06);
                 buf.extend_from_slice(&timestamp.to_be_bytes());
+            }
+            AadDomain::WalletPii {
+                creation_id,
+                derivation_path,
+            } => {
+                buf.push(0x07);
+                Self::push_length_prefixed_str(&mut buf, creation_id)?;
+                Self::push_length_prefixed_str(&mut buf, derivation_path)?;
             }
         }
         Ok(buf)
@@ -659,6 +671,63 @@ impl VaultCrypto {
         Self::decrypt_with_aead(&subkey, envelope, &aad)
     }
 
+    /// Cifra metadados PII (`user_name`, `client_doc`) de uma carteira usando a subchave
+    /// `DEVOS/WALLETS/V2` e AAD vinculado à chave lógica `(creation_id, derivation_path)`.
+    pub fn seal_wallet_pii(
+        dek: &[u8; 32],
+        creation_id: &str,
+        derivation_path: &str,
+        user_name: &str,
+        client_doc: Option<&str>,
+    ) -> Result<AeadEnvelope, VaultCryptoError> {
+        #[derive(Serialize)]
+        struct WalletPiiPayload<'a> {
+            user_name: &'a str,
+            client_doc: Option<&'a str>,
+        }
+
+        let subkey = Subkeys::derive_wallets_key(dek);
+        let aad = AadDomain::WalletPii {
+            creation_id,
+            derivation_path,
+        }
+        .try_to_canonical_bytes()?;
+        let payload = Zeroizing::new(
+            serde_json::to_vec(&WalletPiiPayload {
+                user_name,
+                client_doc,
+            })
+            .map_err(|e| VaultCryptoError::EncryptionFailed(e.to_string()))?,
+        );
+        Self::encrypt_with_aead(&subkey, &payload, &aad)
+    }
+
+    /// Decifra metadados PII (`user_name`, `client_doc`) de uma carteira validando estritamente
+    /// o AAD vinculado a `(creation_id, derivation_path)`.
+    pub fn unseal_wallet_pii(
+        dek: &[u8; 32],
+        creation_id: &str,
+        derivation_path: &str,
+        envelope: &AeadEnvelope,
+    ) -> Result<(String, Option<String>), VaultCryptoError> {
+        #[derive(Deserialize)]
+        struct WalletPiiPayload {
+            user_name: String,
+            client_doc: Option<String>,
+        }
+
+        let subkey = Subkeys::derive_wallets_key(dek);
+        let aad = AadDomain::WalletPii {
+            creation_id,
+            derivation_path,
+        }
+        .try_to_canonical_bytes()?;
+        let plaintext = Self::decrypt_with_aead(&subkey, envelope, &aad)?;
+        let parsed: WalletPiiPayload =
+            serde_json::from_slice(&plaintext).map_err(|_| VaultCryptoError::DecryptionFailed)?;
+        Ok((parsed.user_name, parsed.client_doc))
+    }
+
     // --------------------------------------------------------------
     // Métodos Legados V1 (Mantidos para Migração e Compatibilidade)
     // --------------------------------------------------------------
@@ -708,7 +777,7 @@ impl VaultCrypto {
     pub fn decrypt(
         password: &str,
         envelope: &EncryptedEnvelope,
-    ) -> Result<Vec<u8>, VaultCryptoError> {
+    ) -> Result<Zeroizing<Vec<u8>>, VaultCryptoError> {
         Self::validate_envelope_metadata(envelope)?;
         Self::validate_password_size(password).map_err(|_| VaultCryptoError::DecryptionFailed)?;
 
@@ -747,7 +816,7 @@ impl VaultCrypto {
             .decrypt_in_place(nonce, b"", &mut *buffer)
             .map_err(|_| VaultCryptoError::DecryptionFailed)?;
 
-        Ok(std::mem::take(&mut *buffer))
+        Ok(buffer)
     }
 }
 
@@ -901,7 +970,7 @@ mod tests {
         let envelope = VaultCrypto::encrypt(password, secret).expect("Encryption V1");
         assert_eq!(envelope.version, ENVELOPE_VERSION_V1);
         let decrypted = VaultCrypto::decrypt(password, &envelope).expect("Decryption V1");
-        assert_eq!(decrypted, secret);
+        assert_eq!(decrypted.as_slice(), secret);
     }
 
     #[test]

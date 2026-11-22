@@ -712,10 +712,7 @@ impl VaultHeader {
         }
 
         match VaultCrypto::decrypt(password, &self.canary_envelope) {
-            Ok(decrypted_bytes) => {
-                let decrypted = Zeroizing::new(decrypted_bytes);
-                decrypted.as_slice() == Self::CANARY_PLAINTEXT
-            }
+            Ok(decrypted) => decrypted.as_slice() == Self::CANARY_PLAINTEXT,
             Err(_) => false,
         }
     }

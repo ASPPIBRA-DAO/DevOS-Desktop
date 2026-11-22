@@ -52,3 +52,13 @@ bs58 = "0.5"
 ring = "0.17"
 hmac = "0.12"
 
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+overflow-checks = true
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+debug = false
+

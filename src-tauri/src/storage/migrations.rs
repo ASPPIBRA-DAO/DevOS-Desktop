@@ -158,6 +158,16 @@ impl MigrationManager {
             )?;
         }
 
+        // Migração 5: Criptografia de PII (user_name, client_doc) em repouso em wallets_v2
+        if current_version < 5 {
+            tx.execute_batch(
+                "ALTER TABLE wallets_v2 ADD COLUMN pii_envelope TEXT;
+
+                INSERT INTO schema_migrations (version, applied_at)
+                VALUES (5, datetime('now'));",
+            )?;
+        }
+
         tx.commit()?;
 
         // Banco de dados inicializado limpo, pronto para carteiras reais

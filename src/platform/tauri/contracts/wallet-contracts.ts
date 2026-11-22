@@ -3,6 +3,11 @@
  * Sincronizados com `src-tauri/src/commands/wallet_commands.rs`.
  */
 
+export type WalletTarget = 'DAO' | 'CLIENT';
+export type CustodyType = 'WATCH_ONLY' | 'CUSTODIAL_LOCAL';
+export type WalletStatus = 'ACTIVE' | 'PENDING' | 'ROTATED';
+export type KycStatus = 'UNVERIFIED' | 'SIMULATED_TEST' | 'VERIFIED';
+
 export interface DerivedWalletPreview {
   index: number;
   derivation_path: string;
@@ -15,40 +20,35 @@ export interface GeneratePreviewResponse {
   session_id: string;
   words_count: number;
   previews: DerivedWalletPreview[];
-  mnemonic?: string | null;
 }
 
 export interface StoredWallet {
   id: number;
-  target: 'DAO' | 'CLIENT';
-  custody_type: 'WATCH_ONLY' | 'CUSTODIAL_LOCAL' | string;
+  target: WalletTarget;
+  custody_type: CustodyType;
   user: string;
   label: string;
   derivation_path: string;
   network: string;
   address: string;
-  status: 'ACTIVE' | 'PENDING' | 'ROTATED' | string;
-  kyc_status: 'UNVERIFIED' | 'SIMULATED_TEST' | 'VERIFIED' | string;
+  status: WalletStatus;
+  kyc_status: KycStatus;
   seed_words_count: number;
   created_at: string;
   vault_id?: string | null;
-  client_doc?: string;
+  client_doc?: string | null;
 }
 
 export interface SaveWalletsRequest {
-  master_password: string;
-  session_id?: string;
-  mnemonic?: string;
-  target: 'DAO' | 'CLIENT';
-  network: string;
-  previews: DerivedWalletPreview[];
+  session_id: string;
+  label: string;
   client_name?: string;
   client_doc?: string;
 }
 
 export interface GenerateSeedOptions {
   wordCount: number;
-  target: 'DAO' | 'CLIENT';
+  target: WalletTarget;
   accountBranch: number;
   count: number;
   baseLabel: string;

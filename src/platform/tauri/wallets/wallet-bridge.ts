@@ -56,19 +56,15 @@ export const WalletBridge = {
   },
 
   /**
-   * Cifra a semente no cofre local consumindo a sessão em Rust (sem tráfego de texto puro)
+   * Cifra a semente no cofre local consumindo a sessão em Rust (Zero-Trust: sem tráfego de segredos ou previews)
    */
   async confirmAndSaveWallets(request: SaveWalletsRequest): Promise<StoredWallet[]> {
     return invokeNative<StoredWallet[]>('confirm_and_save_wallets', {
       request: {
-        master_password: request.master_password,
-        session_id: request.session_id || null,
-        mnemonic: request.mnemonic || null,
-        target: request.target,
-        network: request.network,
-        previews: request.previews,
-        client_name: request.client_name,
-        client_doc: request.client_doc,
+        session_id: request.session_id,
+        label: request.label,
+        client_name: request.client_name ?? null,
+        client_doc: request.client_doc ?? null,
       },
     });
   },

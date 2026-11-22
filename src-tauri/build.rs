@@ -11,6 +11,7 @@ const TAURI_APP_COMMANDS: &[&str] = &[
     "init_master_password",
     "unlock_vault",
     "lock_vault",
+    "rotate_vault_password",
     // Identidade Civil e Perfil do Usuário
     "get_user_profile",
     "save_user_profile",
