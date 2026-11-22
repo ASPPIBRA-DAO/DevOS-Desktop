@@ -7,4 +7,6 @@ export * from './presentation/components/ipfs-upload-panel';
 export * from './presentation/components/storage-proof-card';
 export * from './presentation/components/ipfs-daemon-metric';
 export * from './presentation/components/ipfs-pinning-status';
+export * from './presentation/components/ipfs-bandwidth-chart';
+
 
