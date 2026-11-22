@@ -85,7 +85,18 @@ export function ProfileCover({
         position: 'relative',
         borderRadius: 2,
         overflow: 'hidden',
-        boxShadow: theme.shadows[2],
+        border: '1px solid #2B3139',
+        boxShadow:
+          '0 18px 40px -16px rgba(11, 14, 17, 0.38), 0 4px 12px -4px rgba(11, 14, 17, 0.18)',
+        '&::before': {
+          display: 'none',
+        },
+        '&:hover': {
+          transform: 'none',
+          borderColor: 'rgba(240, 185, 11, 0.35)',
+          boxShadow:
+            '0 18px 40px -16px rgba(11, 14, 17, 0.38), 0 4px 12px -4px rgba(11, 14, 17, 0.18)',
+        },
       }}
     >
       {/* Imagem de Capa Panorâmica com Fallback Padrão */}
@@ -119,19 +130,25 @@ export function ProfileCover({
           top: 14,
           right: 14,
           zIndex: 10,
-          bgcolor: 'rgba(0, 0, 0, 0.5)',
-          color: 'common.white',
-          backdropFilter: 'blur(8px)',
-          border: '1px solid rgba(255, 255, 255, 0.25)',
-          '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.8)' },
+          bgcolor: 'rgba(11, 14, 17, 0.68)',
+          color: '#EAECEF',
+          backdropFilter: 'blur(10px)',
+          border: '1px solid rgba(255, 255, 255, 0.2)',
+          transition: 'all 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+          '&:hover': {
+            bgcolor: 'rgba(11, 14, 17, 0.9)',
+            borderColor: 'rgba(240, 185, 11, 0.6)',
+            color: '#FCD535',
+            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.45)',
+          },
           px: 1.5,
-          py: 0.6,
-          borderRadius: 1.5,
+          py: 0.65,
+          borderRadius: '10px',
           gap: 0.8,
         }}
       >
-        <Iconify icon="solar:camera-add-bold-duotone" width={18} />
-        <Typography variant="caption" sx={{ fontWeight: 700, color: 'common.white' }}>
+        <Iconify icon="solar:camera-add-bold-duotone" width={17} />
+        <Typography variant="caption" sx={{ fontWeight: 700, color: 'inherit' }}>
           Trocar Capa
         </Typography>
         <input type="file" hidden accept="image/*" onChange={handleCoverChange} />
@@ -190,15 +207,17 @@ export function ProfileCover({
                   position: 'absolute',
                   bottom: 0,
                   right: 0,
-                  bgcolor: 'rgba(4, 25, 18, 0.85)',
-                  color: 'common.white',
+                  bgcolor: '#1E2329',
+                  color: '#FCD535',
                   backdropFilter: 'blur(8px)',
-                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
-                  border: '1.5px solid rgba(255, 255, 255, 0.3)',
-                  transition: 'all 0.2s ease-in-out',
+                  boxShadow: '0 4px 14px rgba(0, 0, 0, 0.55)',
+                  border: '1.5px solid rgba(240, 185, 11, 0.55)',
+                  transition: 'all 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
                   '&:hover': {
-                    bgcolor: '#059669',
-                    borderColor: 'rgba(255, 255, 255, 0.6)',
+                    bgcolor: '#FCD535',
+                    color: '#1E2329',
+                    borderColor: '#FCD535',
+                    transform: 'scale(1.06)',
                   },
                   width: 30,
                   height: 30,
@@ -241,9 +260,9 @@ export function ProfileCover({
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: isVerified ? '#34d399' : 'rgba(255, 255, 255, 0.38)',
+                    color: isVerified ? '#FCD535' : 'rgba(255, 255, 255, 0.38)',
                     filter: isVerified
-                      ? 'drop-shadow(0 2px 6px rgba(16, 185, 129, 0.45))'
+                      ? 'drop-shadow(0 2px 8px rgba(240, 185, 11, 0.55))'
                       : 'none',
                     transition: 'all 0.2s ease-in-out',
                   }}
@@ -255,15 +274,15 @@ export function ProfileCover({
           </Box>
         </Stack>
 
-        {/* Lado Direito: Barra de Ícones de Navegação (Dock Glass Escuro Compacto) */}
+        {/* Lado Direito: Barra de Ícones de Navegação (Dock Carbono & Ouro Binance) */}
         <Box
           sx={{
-            bgcolor: 'rgba(4, 25, 18, 0.58)',
+            bgcolor: 'rgba(11, 14, 17, 0.72)',
             backdropFilter: 'blur(14px)',
             borderRadius: 2.25,
             p: 0.6,
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.32)',
-            border: '1px solid rgba(255, 255, 255, 0.18)',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.38)',
+            border: '1px solid rgba(240, 185, 11, 0.24)',
             display: 'flex',
             alignItems: 'center',
           }}
@@ -288,16 +307,16 @@ export function ProfileCover({
                 borderRadius: 1.5,
                 border: '1px solid transparent',
                 transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                color: 'rgba(255, 255, 255, 0.72)',
+                color: 'rgba(234, 236, 239, 0.72)',
                 '&:hover': {
-                  color: 'common.white',
-                  bgcolor: 'rgba(255, 255, 255, 0.12)',
+                  color: '#FCD535',
+                  bgcolor: 'rgba(240, 185, 11, 0.12)',
                 },
                 '&.Mui-selected': {
-                  color: 'common.white',
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                  border: '1px solid rgba(255, 255, 255, 0.32)',
-                  boxShadow: '0 4px 12px rgba(16, 185, 129, 0.45)',
+                  color: '#1E2329',
+                  background: 'linear-gradient(135deg, #FCD535 0%, #F0B90B 100%)',
+                  border: '1px solid rgba(255, 255, 255, 0.38)',
+                  boxShadow: '0 4px 14px rgba(240, 185, 11, 0.45)',
                 },
               },
             }}

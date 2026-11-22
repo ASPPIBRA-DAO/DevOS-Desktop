@@ -57,10 +57,14 @@ export function UserProfileView() {
     }
   }, [currentTab, visitedTabs]);
 
+  const handleNavigateTab = (tab: string) => {
+    if (tab === currentTab) return;
+    setVisitedTabs((prev) => ({ ...prev, [tab]: true }));
+    setSearchParams({ tab }, { replace: true });
+  };
+
   const handleChangeTab = (_event: React.SyntheticEvent, newValue: string) => {
-    if (newValue === currentTab) return;
-    setVisitedTabs((prev) => ({ ...prev, [newValue]: true }));
-    setSearchParams({ tab: newValue }, { replace: true });
+    handleNavigateTab(newValue);
   };
 
   const handleUpdateAvatar = async (photoURL: string) => {
@@ -112,7 +116,7 @@ export function UserProfileView() {
 
       {/* Conteúdo Dinâmico por Ferramenta Selecionada (Mantido em Cache de Renderização) */}
       <Box sx={{ display: currentTab === 'profile' ? 'block' : 'none' }}>
-        {visitedTabs.profile && <ProfileHome />}
+        {visitedTabs.profile && <ProfileHome onNavigateTab={handleNavigateTab} />}
       </Box>
 
       <Box sx={{ display: currentTab === 'identity' ? 'block' : 'none' }}>

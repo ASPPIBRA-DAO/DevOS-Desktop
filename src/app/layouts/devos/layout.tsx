@@ -616,9 +616,12 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
         {
           minHeight: '100vh',
           bgcolor: 'background.default',
+          backgroundImage:
+            'radial-gradient(ellipse 68% 40% at 15% 0%, rgba(240, 185, 11, 0.055) 0%, transparent 65%), radial-gradient(ellipse 55% 36% at 88% 6%, rgba(30, 35, 41, 0.032) 0%, transparent 60%)',
           ...theme.applyStyles('dark', {
-            bgcolor: '#080c14',
-            backgroundImage: 'linear-gradient(180deg, #0b0f19 0%, #060911 100%)',
+            bgcolor: '#0B0E11',
+            backgroundImage:
+              'radial-gradient(ellipse 65% 40% at 18% 0%, rgba(240, 185, 11, 0.07) 0%, transparent 65%), linear-gradient(180deg, #12151C 0%, #0B0E11 100%)',
           }),
           [`& .${layoutClasses.sidebarContainer}`]: {
             minHeight: '100vh',

@@ -82,8 +82,8 @@ export const text = {
 };
 
 export const background = {
-  light: createPaletteChannel({ paper: '#FFFFFF', default: '#FFFFFF', neutral: grey[200] }),
-  dark: createPaletteChannel({ paper: grey[800], default: grey[900], neutral: '#28323D' }),
+  light: createPaletteChannel({ paper: '#FFFFFF', default: '#F5F5F5', neutral: '#EAECEF' }),
+  dark: createPaletteChannel({ paper: '#1E2329', default: '#0B0E11', neutral: '#2B3139' }),
 };
 
 export const action = (mode: 'light' | 'dark'): Partial<TypeAction> => ({

@@ -61,42 +61,80 @@ export function ProfilePostItem({
             src={post.author.avatarUrl || '/default-avatar.png'}
             alt={post.author.name}
             sx={{
-              bgcolor: 'grey.800',
-              color: 'common.white',
+              bgcolor: '#181A20',
+              color: '#FCD535',
               fontWeight: 700,
-              width: 40,
-              height: 40,
+              width: 42,
+              height: 42,
+              border: '2px solid rgba(240, 185, 11, 0.45)',
+              boxShadow: '0 4px 12px -4px rgba(11, 14, 17, 0.28)',
             }}
           />
 
           <Box>
-            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+            <Typography
+              variant="subtitle2"
+              sx={{
+                fontWeight: 800,
+                letterSpacing: '-0.01em',
+                color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
+              }}
+            >
               {post.author.name}
             </Typography>
-            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 500 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
+                fontWeight: 600,
+              }}
+            >
               {post.createdAt}
             </Typography>
           </Box>
         </Stack>
 
-        <IconButton size="small">
+        <IconButton
+          size="small"
+          sx={{
+            border: (theme) =>
+              theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+            borderRadius: '10px',
+          }}
+        >
           <Iconify icon="solar:menu-dots-bold-duotone" />
         </IconButton>
       </Stack>
 
       {/* Mensagem */}
-      <Typography variant="body2" sx={{ color: 'text.primary', mb: 2, lineHeight: 1.6 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
+          mb: 2,
+          lineHeight: 1.68,
+          fontSize: '0.92rem',
+        }}
+      >
         {post.message}
       </Typography>
 
       {/* Mídia da Postagem */}
       {post.media && (
-        <Box sx={{ borderRadius: 1.5, overflow: 'hidden', mb: 2 }}>
+        <Box
+          sx={{
+            borderRadius: '12px',
+            overflow: 'hidden',
+            mb: 2,
+            border: (theme) =>
+              theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+          }}
+        >
           <Image
             alt="Post media"
             src={post.media}
             ratio="16/9"
-            sx={{ width: 1, borderRadius: 1.5 }}
+            sx={{ width: 1, borderRadius: '12px' }}
           />
         </Box>
       )}
@@ -110,49 +148,109 @@ export function ProfilePostItem({
           justifyContent: 'space-between',
         }}
       >
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <IconButton size="small" onClick={handleLike} sx={{ color: hasLiked ? 'error.main' : 'error.light' }}>
-            <Iconify icon="solar:heart-bold-duotone" width={20} sx={{ color: 'error.main' }} />
-          </IconButton>
-          <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary', mr: 1 }}>
+        <Box
+          onClick={handleLike}
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 0.75,
+            px: 1.25,
+            py: 0.5,
+            borderRadius: '999px',
+            cursor: 'pointer',
+            bgcolor: hasLiked
+              ? (theme) =>
+                  theme.palette.mode === 'dark' ? 'rgba(246, 70, 93, 0.16)' : '#FEECEF'
+              : (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+            border: hasLiked
+              ? '1px solid rgba(246, 70, 93, 0.4)'
+              : (theme) =>
+                  theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+            transition: 'all 180ms ease',
+            '&:hover': {
+              borderColor: 'rgba(246, 70, 93, 0.45)',
+            },
+          }}
+        >
+          <Iconify icon="solar:heart-bold-duotone" width={18} sx={{ color: '#F6465D' }} />
+          <Typography
+            variant="caption"
+            sx={{
+              fontWeight: 800,
+              color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
+            }}
+          >
             {likes}
           </Typography>
-        </Stack>
+        </Box>
 
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <IconButton size="small">
-            <Iconify icon="solar:chat-round-dots-bold-duotone" width={18} sx={{ color: 'text.secondary' }} />
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+          <IconButton
+            size="small"
+            sx={{
+              borderRadius: '10px',
+              bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+              border: (theme) =>
+                theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+            }}
+          >
+            <Iconify icon="solar:chat-round-dots-bold-duotone" width={17} sx={{ color: '#707A8A' }} />
           </IconButton>
-          <IconButton size="small">
-            <Iconify icon="solar:share-bold-duotone" width={18} sx={{ color: 'text.secondary' }} />
+          <IconButton
+            size="small"
+            sx={{
+              borderRadius: '10px',
+              bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+              border: (theme) =>
+                theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+            }}
+          >
+            <Iconify icon="solar:share-bold-duotone" width={17} sx={{ color: '#707A8A' }} />
           </IconButton>
         </Stack>
       </Stack>
 
       {/* Lista de Comentários */}
       {comments.length > 0 && (
-        <Stack spacing={1.5} sx={{ mt: 1.5, pt: 1.5, borderTop: (theme) => `1px solid ${theme.palette.divider}` }}>
+        <Stack
+          spacing={1.5}
+          sx={{
+            mt: 1.5,
+            pt: 1.75,
+            borderTop: (theme) =>
+              theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
+          }}
+        >
           {comments.map((comment) => (
             <Stack key={comment.id} direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
               <Avatar
                 src={comment.author.avatarUrl || '/default-avatar.png'}
                 alt={comment.author.name}
-                sx={{ width: 32, height: 32, fontSize: '0.75rem', fontWeight: 700, bgcolor: 'grey.800', color: 'common.white' }}
+                sx={{
+                  width: 32,
+                  height: 32,
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  bgcolor: '#181A20',
+                  color: '#FCD535',
+                }}
               />
 
               <Box
                 sx={{
                   flexGrow: 1,
                   p: 1.5,
-                  borderRadius: 1.5,
-                  bgcolor: (theme) => theme.palette.action.hover,
+                  borderRadius: '11px',
+                  bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+                  border: (theme) =>
+                    theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
                 }}
               >
                 <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
                   <Typography variant="subtitle2" sx={{ fontWeight: 800, fontSize: '0.8rem' }}>
                     {comment.author.name}
                   </Typography>
-                  <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.7rem' }}>
+                  <Typography variant="caption" sx={{ color: '#848E9C', fontSize: '0.7rem' }}>
                     {comment.createdAt}
                   </Typography>
                 </Stack>
@@ -171,12 +269,12 @@ export function ProfilePostItem({
           src={currentUserAvatar || '/default-avatar.png'}
           alt={currentUserName}
           sx={{
-            width: 32,
-            height: 32,
+            width: 34,
+            height: 34,
             fontSize: '0.75rem',
             fontWeight: 700,
-            bgcolor: 'grey.800',
-            color: 'common.white',
+            bgcolor: '#181A20',
+            color: '#FCD535',
           }}
         />
 
@@ -185,10 +283,18 @@ export function ProfilePostItem({
             flexGrow: 1,
             display: 'flex',
             alignItems: 'center',
-            borderRadius: 1.5,
-            border: (theme) => `1px solid ${theme.palette.divider}`,
+            borderRadius: '11px',
+            bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#181A20' : '#FAFAFA'),
+            border: (theme) =>
+              theme.palette.mode === 'dark' ? '1px solid #2B3139' : '1px solid #EAECEF',
             px: 1.5,
             py: 0.5,
+            transition: 'all 180ms ease',
+            '&:focus-within': {
+              bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#0B0E11' : '#FFFFFF'),
+              borderColor: '#F0B90B',
+              boxShadow: '0 0 0 3px rgba(240, 185, 11, 0.16)',
+            },
           }}
         >
           <InputBase
@@ -200,10 +306,10 @@ export function ProfilePostItem({
             sx={{ fontSize: '0.85rem' }}
           />
 
-          <IconButton size="small" sx={{ color: 'text.secondary' }}>
+          <IconButton size="small" sx={{ color: '#707A8A' }}>
             <Iconify icon="solar:gallery-add-bold-duotone" width={18} />
           </IconButton>
-          <IconButton size="small" sx={{ color: 'text.secondary' }}>
+          <IconButton size="small" sx={{ color: '#707A8A' }}>
             <Iconify icon="solar:smile-circle-bold-duotone" width={18} />
           </IconButton>
         </Box>
