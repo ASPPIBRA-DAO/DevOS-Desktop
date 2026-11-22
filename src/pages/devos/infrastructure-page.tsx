@@ -13,6 +13,8 @@ import { colors } from 'src/theme';
 import { CONFIG } from 'src/global-config';
 import { Iconify } from 'src/components/iconify';
 
+import { useIpfsDaemon, IPFSBandwidthChart } from 'src/modules/ipfs';
+
 // ----------------------------------------------------------------------
 
 const metadata = { title: `DevOS Cockpit - Infrastructure - ${CONFIG.appName}` };
@@ -110,6 +112,8 @@ const CLUSTER_BUCKETS: ClusterBucket[] = [
 ];
 
 export function InfrastructurePage() {
+  const { isOnline, peersCount, repoSizeBytes } = useIpfsDaemon();
+
   return (
     <>
       <title>{metadata.title}</title>
@@ -222,6 +226,42 @@ export function InfrastructurePage() {
               }}
             />
           </Box>
+        </Box>
+
+        {/* Monitoramento de Tráfego da Rede IPFS */}
+        <Box sx={{ mb: 4 }}>
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 1.5,
+              mb: 2,
+            }}
+          >
+            <Chip
+              label="MONITORAMENTO DE TRÁFEGO P2P"
+              size="small"
+              sx={{
+                height: 22,
+                fontSize: '0.65rem',
+                fontWeight: 800,
+                letterSpacing: '0.06em',
+                bgcolor: 'rgba(0, 167, 111, 0.08)',
+                color: colors.primary.main,
+                borderRadius: 0.75,
+              }}
+            />
+          </Box>
+
+          <IPFSBandwidthChart
+            peerCount={peersCount}
+            repoSizeBytes={repoSizeBytes}
+            isNodeOnline={isOnline}
+            initialTimeframe="15m"
+            initialMode="simple"
+          />
         </Box>
 
         {/* Subheader da Seção: Rede de Pinning */}
