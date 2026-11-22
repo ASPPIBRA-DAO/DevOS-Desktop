@@ -26,6 +26,7 @@ import { Iconify } from 'src/components/iconify';
 import { NavSectionMini, NavSectionVertical } from 'src/components/nav-section';
 
 import { MenuButton } from '../components/menu-button';
+import { AccountDrawer } from '../components/account-drawer';
 import { NavToggleButton } from '../components/nav-toggle-button';
 import { MainSection, layoutClasses, HeaderSection, LayoutSection } from '../core';
 
@@ -119,10 +120,12 @@ const NavRoot = styled('div', {
   borderRadius: 14,
   overflow: 'visible',
 
-  // 💎 VIDROMORFISMO OBSIDIANA DE ALTA PERFORMANCE (ZERO CPU BLUR NO SCROLL)
-  background: 'rgba(255, 255, 255, 0.94)',
-  border: '1px solid rgba(145, 158, 171, 0.2)',
-  boxShadow: '0 8px 24px -4px rgba(15, 23, 42, 0.1)',
+  // 💎 CRISTAL LÍQUIDO LAPIDADO — PADRÃO OFICIAL CARBONO & OURO BINANCE
+  background:
+    'linear-gradient(160deg, rgba(255, 255, 255, 0.88) 0%, rgba(248, 250, 252, 0.84) 55%, rgba(241, 245, 249, 0.9) 100%)',
+  border: '1px solid rgba(240, 185, 11, 0.28)',
+  boxShadow:
+    '0 12px 30px -8px rgba(15, 23, 42, 0.12), 0 4px 14px -6px rgba(240, 185, 11, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.96)',
   contain: 'paint',
 
   // ✨ REFLEXO GLOSSY DIAGONAL 3D (WET GLASS SHEEN)
@@ -135,19 +138,19 @@ const NavRoot = styled('div', {
     height: '100%',
     borderRadius: 'inherit',
     background:
-      'linear-gradient(135deg, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0.08) 25%, transparent 55%)',
+      'linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(240, 185, 11, 0.04) 28%, transparent 58%)',
     pointerEvents: 'none',
     zIndex: 1,
   },
 
-  // 🌑 MODO DARK / CYBER (OBSIDIAN TRANSLÚCIDO FLUTUANTE 60 FPS)
+  // 🌑 MODO DARK (CARBONO BINANCE FLUTUANTE 60 FPS)
   ...theme.applyStyles('dark', {
-    background: 'rgba(15, 23, 42, 0.94)',
-    border: '1px solid rgba(255, 255, 255, 0.12)',
-    boxShadow: '0 12px 32px -4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.15)',
+    background: 'linear-gradient(160deg, rgba(24, 26, 32, 0.94) 0%, rgba(11, 14, 17, 0.96) 100%)',
+    border: '1px solid rgba(240, 185, 11, 0.24)',
+    boxShadow: '0 14px 36px -6px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(252, 213, 53, 0.12)',
     '&::before': {
       background:
-        'linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 30%, transparent 60%)',
+        'linear-gradient(135deg, rgba(252, 213, 53, 0.08) 0%, rgba(255, 255, 255, 0.02) 30%, transparent 60%)',
     },
   }),
 
@@ -217,24 +220,38 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
           </Stack>
         ),
         rightArea: (
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
             <IconButton
               size="small"
               onClick={() => void lock()}
               title="Trancar Cofre"
               sx={{
-                color: 'warning.main',
-                border: '1px solid rgba(255, 171, 0, 0.24)',
-                bgcolor: 'rgba(255, 171, 0, 0.08)',
+                color: theme.palette.mode === 'dark' ? '#FCD535' : '#C99400',
+                border: '1px solid rgba(240, 185, 11, 0.32)',
+                bgcolor: 'rgba(240, 185, 11, 0.1)',
                 '&:hover': {
-                  bgcolor: 'rgba(255, 171, 0, 0.16)',
-                  borderColor: 'warning.main',
+                  bgcolor: 'rgba(240, 185, 11, 0.18)',
+                  borderColor: '#F0B90B',
                 },
               }}
             >
               <Iconify icon="solar:lock-keyhole-bold-duotone" width={18} />
             </IconButton>
+
             <WindowModeToggle />
+
+            <Box
+              sx={{
+                width: '1px',
+                height: 22,
+                bgcolor:
+                  theme.palette.mode === 'dark'
+                    ? 'rgba(255, 255, 255, 0.1)'
+                    : 'rgba(30, 35, 41, 0.1)',
+              }}
+            />
+
+            <AccountDrawer />
           </Stack>
         ),
       }}
@@ -268,10 +285,12 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
           WebkitBackfaceVisibility: 'hidden',
           willChange: 'transform',
 
-          // 💎 VIDROMORFISMO CABEÇALHO DE ALTA PERFORMANCE (ZERO CPU BLUR NO SCROLL)
-          background: 'rgba(255, 255, 255, 0.94)',
-          border: '1px solid rgba(145, 158, 171, 0.2)',
-          boxShadow: '0 4px 20px -2px rgba(15, 23, 42, 0.08)',
+          // 💎 CABEÇALHO CRISTAL LÍQUIDO — CARBONO & OURO BINANCE
+          background:
+            'linear-gradient(160deg, rgba(255, 255, 255, 0.88) 0%, rgba(248, 250, 252, 0.84) 55%, rgba(241, 245, 249, 0.9) 100%)',
+          border: '1px solid rgba(240, 185, 11, 0.28)',
+          boxShadow:
+            '0 8px 24px -6px rgba(15, 23, 42, 0.1), 0 2px 10px -4px rgba(240, 185, 11, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.96)',
           zIndex: 'var(--layout-header-zIndex)',
           contain: 'paint',
 
@@ -284,7 +303,7 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
             height: '100%',
             borderRadius: 'inherit',
             background:
-              'linear-gradient(135deg, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0.08) 25%, transparent 55%)',
+              'linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(240, 185, 11, 0.04) 28%, transparent 58%)',
             pointerEvents: 'none',
             zIndex: 1,
           },
@@ -295,24 +314,26 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
             bottom: 0,
             left: 0,
             width: '100%',
-            height: '2px',
+            height: '1.5px',
             background:
-              'linear-gradient(90deg, rgba(0, 167, 111, 0.6) 0%, rgba(145, 158, 171, 0.25) 35%, rgba(0, 210, 255, 0.5) 100%)',
+              'linear-gradient(90deg, rgba(240, 185, 11, 0.72) 0%, rgba(148, 163, 184, 0.24) 45%, rgba(240, 185, 11, 0.48) 100%)',
             pointerEvents: 'none',
             zIndex: 2,
           },
 
           ...theme.applyStyles('dark', {
-            background: 'rgba(15, 23, 42, 0.94)',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            boxShadow: '0 8px 24px -2px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.15)',
+            background:
+              'linear-gradient(160deg, rgba(24, 26, 32, 0.94) 0%, rgba(11, 14, 17, 0.96) 100%)',
+            border: '1px solid rgba(240, 185, 11, 0.24)',
+            boxShadow:
+              '0 10px 28px -4px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(252, 213, 53, 0.12)',
             '&::before': {
               background:
-                'linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 30%, transparent 60%)',
+                'linear-gradient(135deg, rgba(252, 213, 53, 0.08) 0%, rgba(255, 255, 255, 0.02) 30%, transparent 60%)',
             },
             '&::after': {
               background:
-                'linear-gradient(90deg, rgba(0, 255, 127, 0.6) 0%, rgba(255, 255, 255, 0.12) 35%, rgba(0, 210, 255, 0.5) 100%)',
+                'linear-gradient(90deg, rgba(252, 213, 53, 0.65) 0%, rgba(255, 255, 255, 0.1) 45%, rgba(240, 185, 11, 0.45) 100%)',
             },
           }),
         },
@@ -399,9 +420,9 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
               borderRadius: 'inherit',
               pr: '3px',
 
-              // 🎚️ BARRA DE ROLAGEM NATIVA 3D VIDROMÓRFICA ULTRA-ELEGANTE E SEMPRE ATIVA
+              // 🎚️ BARRA DE ROLAGEM NATIVA 3D OURO BINANCE
               scrollbarWidth: 'thin',
-              scrollbarColor: 'rgba(0, 167, 111, 0.85) rgba(145, 158, 171, 0.1)',
+              scrollbarColor: 'rgba(240, 185, 11, 0.85) rgba(145, 158, 171, 0.1)',
 
               '&::-webkit-scrollbar': {
                 width: '8px',
@@ -421,26 +442,25 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
               },
               '&::-webkit-scrollbar-thumb': {
                 background:
-                  'linear-gradient(180deg, rgba(0, 167, 111, 0.95) 0%, rgba(0, 120, 103, 0.85) 100%)',
+                  'linear-gradient(180deg, rgba(252, 213, 53, 0.92) 0%, rgba(201, 148, 0, 0.88) 100%)',
                 borderRadius: '8px',
                 border: '1px solid rgba(255, 255, 255, 0.5)',
                 boxShadow:
-                  '0 2px 6px rgba(0, 167, 111, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.6)',
+                  '0 2px 6px rgba(240, 185, 11, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.6)',
                 minHeight: '40px',
                 cursor: 'pointer',
                 transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
                 ...theme.applyStyles('dark', {
                   background:
-                    'linear-gradient(180deg, rgba(0, 255, 127, 0.9) 0%, rgba(0, 167, 111, 0.8) 100%)',
-                  border: '1px solid rgba(255, 255, 255, 0.25)',
+                    'linear-gradient(180deg, rgba(252, 213, 53, 0.9) 0%, rgba(240, 185, 11, 0.8) 100%)',
+                  border: '1px solid rgba(255, 255, 255, 0.22)',
                   boxShadow:
-                    '0 2px 8px rgba(0, 255, 127, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35)',
+                    '0 2px 8px rgba(240, 185, 11, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35)',
                 }),
                 '&:hover': {
-                  background:
-                    'linear-gradient(180deg, #00ff7f 0%, #00d2ff 100%)',
+                  background: 'linear-gradient(180deg, #FFE066 0%, #F0B90B 100%)',
                   boxShadow:
-                    '0 0 14px rgba(0, 255, 127, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.8)',
+                    '0 0 12px rgba(240, 185, 11, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.8)',
                 },
               },
             }}
@@ -500,7 +520,7 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
           overscrollBehavior: 'contain',
           my: 1,
           scrollbarWidth: 'thin',
-          scrollbarColor: 'rgba(0, 167, 111, 0.85) rgba(145, 158, 171, 0.1)',
+          scrollbarColor: 'rgba(240, 185, 11, 0.85) rgba(145, 158, 171, 0.1)',
           '&::-webkit-scrollbar': {
             width: '8px',
             display: 'block !important',
@@ -514,11 +534,11 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
           },
           '&::-webkit-scrollbar-thumb': {
             background:
-              'linear-gradient(180deg, rgba(0, 167, 111, 0.95) 0%, rgba(0, 120, 103, 0.85) 100%)',
+              'linear-gradient(180deg, rgba(252, 213, 53, 0.92) 0%, rgba(201, 148, 0, 0.88) 100%)',
             borderRadius: '4px',
             ...theme.applyStyles('dark', {
               background:
-                'linear-gradient(180deg, rgba(0, 255, 127, 0.9) 0%, rgba(0, 167, 111, 0.8) 100%)',
+                'linear-gradient(180deg, rgba(252, 213, 53, 0.9) 0%, rgba(240, 185, 11, 0.8) 100%)',
             }),
           },
         }}
@@ -617,11 +637,11 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
           minHeight: '100vh',
           bgcolor: 'background.default',
           backgroundImage:
-            'radial-gradient(ellipse 68% 40% at 15% 0%, rgba(240, 185, 11, 0.055) 0%, transparent 65%), radial-gradient(ellipse 55% 36% at 88% 6%, rgba(30, 35, 41, 0.032) 0%, transparent 60%)',
+            'radial-gradient(ellipse 58% 42% at 10% 6%, rgba(240, 185, 11, 0.11) 0%, transparent 60%), radial-gradient(ellipse 62% 46% at 88% 16%, rgba(100, 116, 139, 0.15) 0%, transparent 62%), radial-gradient(ellipse 52% 40% at 50% 94%, rgba(148, 163, 184, 0.12) 0%, transparent 64%)',
           ...theme.applyStyles('dark', {
             bgcolor: '#0B0E11',
             backgroundImage:
-              'radial-gradient(ellipse 65% 40% at 18% 0%, rgba(240, 185, 11, 0.07) 0%, transparent 65%), linear-gradient(180deg, #12151C 0%, #0B0E11 100%)',
+              'radial-gradient(ellipse 65% 42% at 14% 6%, rgba(240, 185, 11, 0.11) 0%, transparent 64%), radial-gradient(ellipse 54% 38% at 88% 22%, rgba(56, 189, 248, 0.065) 0%, transparent 62%), linear-gradient(180deg, #12151C 0%, #0B0E11 100%)',
           }),
           [`& .${layoutClasses.sidebarContainer}`]: {
             minHeight: '100vh',
