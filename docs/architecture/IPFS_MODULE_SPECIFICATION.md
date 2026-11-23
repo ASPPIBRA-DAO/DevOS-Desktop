@@ -19,8 +19,8 @@ Na interface do aplicativo, o domínio é dividido em **duas rotas complementare
 
 | Rota | Página | Responsabilidade Principal |
 |---|---|---|
-| `/devos/infrastructure` | `src/pages/devos/infrastructure-page.tsx` | Visão da infraestrutura da rede: controle mestre de energia do nó (`PowerButton`), monitoramento de largura de banda P2P (`IPFSBandwidthChart`), rede de pinning e cluster de armazenamento. |
-| `/devos/ipfs` | `src/modules/ipfs/presentation/views/ipfs-view.tsx` | Operação direta do nó Kubo local: ciclo de vida do daemon, upload/download em streaming, gestão de pins (`managed-pins.json`), auditoria de custódia (3 indicadores) e prova de armazenamento DePIN (ADR-012). |
+| `/devos/infrastructure` | `src/pages/devos/infrastructure-page.tsx` | **Centro de Controle e Observabilidade da Rede IPFS:** controle mestre de energia do nó (`PowerButton`), diagnóstico e largura de banda P2P (`IPFSBandwidthChart`), catálogo de serviços de pinning disponíveis (Nó Local + provedores remotos PSA/Pinata) e mapa global + tabela de pares P2P conectados. |
+| `/devos/ipfs` | `src/modules/ipfs/presentation/views/ipfs-view.tsx` | **Operação de Armazenamento & Custódia Local:** gerenciamento do daemon Kubo, upload/download em streaming, gestão de pins (`managed-pins.json`), auditoria de custódia (3 indicadores) e prova de armazenamento DePIN (ADR-012). |
 
 ---
 
@@ -100,10 +100,21 @@ A comunicação entre React e Rust passa exclusivamente por:
 
 > **Guia de Orientação para Agentes de IA:** esta seção define o propósito, a composição visual e o contrato comportamental de cada bloco da página `/devos/infrastructure`. Qualquer implementação de frontend ou integração com backend Rust nesta rota deve respeitar a separação abaixo.
 
-#### Objetivo Geral da Página (`/devos/infrastructure`)
-- Atuar como o **painel dedicado à infraestrutura da rede P2P/DePIN** do usuário (`DevOS Node` e `DevOS Admin`).
-- Centralizar o **controle mestre de ativação do nó** no topo da página e apresentar, de forma limpa e progressiva, o tráfego de rede, o estado dos nós de pinning e a distribuição de armazenamento do cluster.
-- Manter a página como **camada de composição**: componentes visuais reutilizáveis ficam em `src/shared/components/` (ex.: `power-button/`, `ipfs-cube/`) e componentes de domínio IPFS ficam em `src/modules/ipfs/presentation/components/`.
+#### Objetivo Geral e Funções da Página (`/devos/infrastructure`)
+- **Missão:** atuar como o **Centro de Controle e Observabilidade da Rede IPFS** para o usuário (`DevOS Node` e `DevOS Admin`), traduzindo a operação P2P em uma experiência visual limpa, transparente e acionável — sem misturar gestão de arquivos/uploads (que pertence a `/devos/ipfs`).
+- **Jornada de leitura de cima para baixo:**
+  1. **Operação & Tráfego (Seção 1):** ligar/desligar o nó via `PowerButton` mestre, confirmar conexão/identidade/contribuição e monitorar a largura de banda em tempo real e histórica (`IPFSBandwidthChart`).
+  2. **Persistência & Redundância (Seção 2):** visualizar e conectar serviços de pinning disponíveis (Nó Local + provedores externos PSA como Pinata) que garantem disponibilidade 24/7, gateways dedicados com CDN e alívio de carga local.
+  3. **Alcance Global & Conexões (Seção 3):** enxergar geograficamente os pares conectados no mundo (Mapa Global + escala de densidade) e inspecionar cada conexão P2P ativa na tabela detalhada (`LOCATION`, `LATENCY`, `PEER ID`, `CONNECTION`, `OPEN STREAMS`).
+- **Matriz Resumida de Funções da Página:**
+
+| Seção | Pergunta que Responde | Função Principal | Reage ao `PowerButton`? |
+|---|---|---|---|
+| **1. Status & Tráfego P2P** | *"Meu nó está online e como está o tráfego?"* | Ligar/desligar o nó e monitorar banda (`Simples` / `Técnico`) | Sim (ativa/pausa telemetria e daemon) |
+| **2. Serviços de Pinning** | *"Onde meus arquivos ficam garantidos 24/7?"* | Apresentar nó local e provedores remotos PSA/Pinata (CDN/backup) | Parcial (nó local acompanha; nuvem segue ativa) |
+| **3. Mapa & Tabela de Peers** | *"Com quem estou conectado na rede?"* | Exibir mapa global, escala de peers e tabela técnica de conexões | Sim (exibe peers ativos ou estado de espera) |
+
+- **Regra Arquitetural de Fronteiras:** a página é exclusivamente uma **camada de composição**. Componentes visuais reutilizáveis ficam em `src/shared/components/` (`power-button/`, `ipfs-cube/`), componentes de domínio IPFS ficam em `src/modules/ipfs/presentation/components/`, e chamadas nativas passam somente por `useIpfsDaemon` / `IpfsBridge`.
 
 #### Seção 1 — Painel de Status, Controle Mestre & Monitoramento de Tráfego P2P
 - **Propósito Central:** atuar como o **painel central de diagnóstico, monitoramento e transparência do nó IPFS em tempo real** (equivalente ao painel *STATUS* do IPFS, adaptado à arquitetura limpa do DevOS Desktop), respondendo rapidamente a **4 perguntas essenciais** do operador:
@@ -197,7 +208,9 @@ Conforme diretriz de `docs/devos-workspace-audit/IPFS_LOCAL_NODE_AUDIT.md`, os c
 
 ### Frontend — `/devos/infrastructure`
 - [ ] Conectar o `PowerButton` do topo aos métodos reais `startDaemon()` / `stopDaemon()` de `useIpfsDaemon` após conclusão da estilização da página.
-- [ ] Distribuir telemetria real (pares ativos, armazenamento local, status dos nós e buckets) nas seções **Rede de Pinning** e **Armazenamento em Nuvem (Cluster)**.
+- [ ] Refatorar a **Seção 2** para apresentar os **Serviços de Pinning Disponíveis** (Nó Local + provedores remotos compatíveis com PSA, como Pinata, com status, cota/disponibilidade e ação de configuração).
+- [ ] Substituir o bloco provisório da **Seção 3** pelo componente de **Mapa Global de Peers + Legenda de Escala (`1-10 | 10-100 | 100+`) + Tabela Estruturada de Pares Conectados**.
+- [ ] Distribuir os metadados reais de diagnóstico da Seção 1 (`PeerID`, versão Kubo, volume hospedado e total de peers) sem poluir o card do `IPFSBandwidthChart`.
 
 ### Frontend — `/devos/ipfs`
 - [ ] Substituir campo de texto manual de caminho em `IpfsUploadPanel` por seletor nativo de arquivos.
