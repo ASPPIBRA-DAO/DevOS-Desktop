@@ -19,12 +19,12 @@ export const currentEdition: EditionConfig = {
   navigation: [
     {
       id: 'overview',
-      subheader: 'VISÃO GERAL',
+      subheader: 'INÍCIO',
       items: [
         {
-          title: 'Painel do Nó',
+          title: 'Visão Geral',
           path: '/',
-          icon: 'solar:server-square-bold-duotone',
+          icon: 'solar:home-angle-bold-duotone',
         },
       ],
     },
@@ -59,8 +59,8 @@ export const currentEdition: EditionConfig = {
   routes: [
     {
       path: '/',
-      label: 'Painel do Nó',
-      icon: 'solar:server-square-bold-duotone',
+      label: 'Visão Geral',
+      icon: 'solar:home-angle-bold-duotone',
       component: NodeDashboardPage,
     },
     {
