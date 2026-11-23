@@ -1,13 +1,13 @@
 import type { EditionConfig } from './types';
 
 import { paths } from '../router/paths';
-import { IpfsView } from '../../modules/ipfs';
 import { LedgerView } from '../../modules/ledger';
 import { WalletsLandingView } from '../../modules/wallets';
 import { RealEstateView } from '../../modules/real-estate';
 import { UserProfilePage } from '../../pages/user/profile';
 import { AccountTwoFAPage } from '../../pages/user/account/2fa';
 import { CessaoPosseView } from '../../sections/cessao-de-posse';
+import { IpfsView, IpfsFileManagerView } from '../../modules/ipfs';
 import { AccountGeneralPage } from '../../pages/user/account/general';
 import { AccountSocialsPage } from '../../pages/user/account/socials';
 import { DocumentTemplatesGalleryView } from '../../modules/documents';
@@ -123,6 +123,12 @@ export const currentEdition: EditionConfig = {
       label: 'Armazenamento IPFS',
       icon: 'solar:server-path-bold-duotone',
       component: IpfsView,
+    },
+    {
+      path: `${paths.devos.ipfs}/:providerId`,
+      label: 'Gerenciador de Arquivos',
+      icon: 'solar:folder-with-files-bold-duotone',
+      component: IpfsFileManagerView,
     },
     {
       path: paths.devos.cadastre,
