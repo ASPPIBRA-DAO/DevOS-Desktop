@@ -133,11 +133,22 @@ A comunicação entre React e Rust passa exclusivamente por:
 - **Comportamento esperado com o Controle Mestre:** refletir visualmente quando o nó estiver ligado ou desligado.
 - **Estado de Integração:** dados atualmente estáticos (`PINNING_NODES`).
 
-#### Seção 3 — Armazenamento em Nuvem (Cluster)
-- **Componentes atuais:** card principal com cabeçalho (`Armazenamento em Nuvem (Cluster)` + chip de volume total) + lista de buckets (`CLUSTER_BUCKETS`) usando `IpfsCube`.
-- **Objetivo:** *(pronto para receber definição detalhada de negócio/UX e mapeamento de dados reais)*
-- **Comportamento esperado com o Controle Mestre:** refletir o estado de disponibilidade e consumo real do repositório/cluster.
-- **Estado de Integração:** dados atualmente estáticos (`CLUSTER_BUCKETS`).
+#### Seção 3 — Pares Conectados (Mapa Global & Tabela de Peers P2P)
+- **Propósito Central:** apresentar a distribuição geográfica e os detalhes técnicos dos nós *peer-to-peer* conectados ao nó IPFS local, substituindo o bloco estático provisório `Armazenamento em Nuvem (Cluster)`.
+- **Estrutura Visual Prevista (3 blocos):**
+  1. **Mapa Global de Peers + Contador Central:** mapa-múndi pontilhado/clean com marcadores proporcionais de concentração de nós e contador centralizado do total de pares ativos (ex.: `1204 PEERS`), acompanhado de **legenda de escala alinhada à direita** logo abaixo do mapa (`Peers: 1-10 | 10-100 | 100+`) para interpretar a densidade sem poluir o topo.
+  2. **Tabela Estruturada de Pares Conectados** (com rolagem vertical e ordenação por latência):
+     - **LOCATION:** bandeira do país + país/cidade (quando resolvível por GeoIP).
+     - **LATENCY (`ms`):** tempo de resposta entre o nó local e o par remoto (ex.: `17ms`, `24ms`).
+     - **PEER ID:** identificador criptográfico único do nó remoto (ex.: `12D3...1pPo`, com ícone/avatar visual e cópia rápida).
+     - **CONNECTION:** transporte/protocolo ativo (ex.: `ip4 • udp • quic-v1`) e/ou duração da conexão.
+     - **OPEN STREAMS:** fluxos libp2p abertos com aquele par (ex.: `/ipfs/bitswap/1.2.0`, `/ipfs/kad/1.0.0`, `Identify`).
+     - **AGENT VERSION** *(opcional/modo técnico)*: implementação e versão do software do par remoto (`kubo/...`, `go-ipfs/...`).
+  3. **Feedback de Operações (Toast):** notificações discretas via sistema oficial `sonner` (`src/shared/components/snackbar`) confirmando ações de rede/pinning no nó local (ex.: confirmação de pin bem-sucedido).
+- **Comportamento esperado com o Controle Mestre (`PowerButton`):** quando o nó estiver desligado, limpar/pausar a lista ativa e exibir estado de espera; quando ligado, atualizar o mapa, contador e tabela com os pares reais.
+- **Estado de Integração:**
+  - *UI atual:* ainda exibe o bloco provisório estático `CLUSTER_BUCKETS` (aguardando substituição pelo componente de Mapa + Tabela de Peers).
+  - *Backend Rust previsto:* novo comando IPC `ipfs_list_swarm_peers` consumindo `/api/v0/swarm/peers?verbose=true&streams=true&latency=true` do Kubo.
 
 ### 4.3. Componentes Visuais Compartilhados Utilizados (`src/shared/components/`)
 
@@ -174,6 +185,7 @@ Conforme diretriz de `docs/devos-workspace-audit/IPFS_LOCAL_NODE_AUDIT.md`, os c
 
 ### Backend Rust
 - [ ] Expor comando IPC `ipfs_get_bandwidth_stats` consumindo `/api/v0/stats/bw` do Kubo para alimentar a curva de `Kb/s` (In/Out) do `IPFSBandwidthChart` com tráfego real.
+- [ ] Expor comando IPC `ipfs_list_swarm_peers` consumindo `/api/v0/swarm/peers?verbose=true&streams=true&latency=true` do Kubo para alimentar o Mapa Global e a Tabela de Peers da Seção 3.
 - [ ] Formalizar documento próprio do **ADR-012** (Protocolo Pull de Prova de Armazenamento DePIN).
 
 ### Frontend — `/devos/infrastructure`
