@@ -15,6 +15,8 @@ import { IpfsUploadPanel } from '../components/ipfs-upload-panel';
 import { StorageProofCard } from '../components/storage-proof-card';
 import { IpfsPinningStatus } from '../components/ipfs-pinning-status';
 import { IpfsStorageProviders } from '../components/ipfs-storage-providers';
+import { IpfsDataActivityCard } from '../components/ipfs-data-activity-card';
+import { IpfsStorageOverviewCard } from '../components/ipfs-storage-overview-card';
 
 /**
  * Visão Operacional Centralizada do Módulo IPFS & Infraestrutura DePIN.
@@ -123,6 +125,24 @@ export function IpfsView() {
           localRepoBytes={status?.repo_size_bytes ?? 0}
           onRefreshLocal={refreshDaemon}
         />
+      </Box>
+
+      {/* Atividade de Dados + Visão Geral de Armazenamento */}
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: '1fr',
+            lg: 'minmax(0, 2fr) minmax(0, 1fr)',
+          },
+          gap: { xs: 2, sm: 2.5, md: 3 },
+          mb: 3,
+          width: '100%',
+          minWidth: 0,
+        }}
+      >
+        <IpfsDataActivityCard />
+        <IpfsStorageOverviewCard files={files} />
       </Box>
 
       {/* Grid Superior: Telemetria do Nó e Prova de Armazenamento */}
