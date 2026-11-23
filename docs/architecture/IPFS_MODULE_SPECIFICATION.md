@@ -105,16 +105,27 @@ A comunicação entre React e Rust passa exclusivamente por:
 - Centralizar o **controle mestre de ativação do nó** no topo da página e apresentar, de forma limpa e progressiva, o tráfego de rede, o estado dos nós de pinning e a distribuição de armazenamento do cluster.
 - Manter a página como **camada de composição**: componentes visuais reutilizáveis ficam em `src/shared/components/` (ex.: `power-button/`, `ipfs-cube/`) e componentes de domínio IPFS ficam em `src/modules/ipfs/presentation/components/`.
 
-#### Seção 1 — Controle Mestre do Nó & Monitoramento de Tráfego P2P
-- **Componentes:**
+#### Seção 1 — Painel de Status, Controle Mestre & Monitoramento de Tráfego P2P
+- **Propósito Central:** atuar como o **painel central de diagnóstico, monitoramento e transparência do nó IPFS em tempo real** (equivalente ao painel *STATUS* do IPFS, adaptado à arquitetura limpa do DevOS Desktop), respondendo rapidamente a **4 perguntas essenciais** do operador:
+  1. **O meu nó está funcionando e conectado?**
+     - Confirmação imediata de conexão/atividade na rede distribuída, com controle mestre para ligar/desligar o nó (`PowerButton` + badge `Ao Vivo` / `Pausado` / `Offline`).
+     - *Fonte de dados:* `useIpfsDaemon().isOnline` + `startDaemon()` / `stopDaemon()`.
+  2. **Qual é a identidade e configuração técnica deste nó?**
+     - Identificação única na rede (`PeerID`), versão do motor em execução (`Kubo / Agent`), origem do processo (`DevOsSpawned` vs `External`) e diagnóstico técnico/avançado.
+     - *Fonte de dados:* `useIpfsDaemon().peerId`, `version`, `origin`.
+  3. **Quanto estou contribuindo e com quem estou conectado?**
+     - Resumo da contribuição local na rede: volume de dados hospedados localmente e alcance de descoberta de outros participantes (pares ativos).
+     - *Fonte de dados:* `useIpfsDaemon().repoSizeBytes`, `peersCount`.
+  4. **Como está o consumo de rede agora e ao longo do dia?**
+     - Leitura instantânea do tráfego atual (`Incoming` / `Outgoing` ou `Sinalização` / `Conteúdo`) combinada com o histórico visual da largura de banda ao longo do tempo (`5m | 15m | 1h | 6h`), permitindo identificar picos de transferência ou verificar se o nó está ocioso.
+     - *Fonte de dados:* `IPFSBandwidthChart` (curva real prevista via endpoint Rust `/api/v0/stats/bw`).
+- **Componentes atuais da Seção 1:**
   - `PowerButton` (`src/shared/components/power-button/`) — botão mestre circular (*Dual Harmonic Halo*, `size="sm"`, `variant="emerald"`) acompanhado do rótulo `Nó Ativo` / `Nó Desligado`.
   - `IPFSBandwidthChart` (`src/modules/ipfs/presentation/components/ipfs-bandwidth-chart.tsx`) — card único em SVG puro (spline monotônica, gradientes DevOS, escala Y exata, linha de média, crosshair em gradiente, tooltip flutuante em vidro, modos `Simples` / `Técnico` e janelas `5m | 15m | 1h | 6h`).
-- **Objetivo:**
-  - Permitir ligar/desligar o nó a partir de um único ponto no topo da página, refletindo o estado ativo em todas as seções abaixo.
-  - Exibir exclusivamente a telemetria de largura de banda de forma limpa, sem duplicar métricas que pertencem às seções inferiores.
+- **Diretriz de Layout:** manter o gráfico de largura de banda limpo (sem excesso de cards internos ou textos longos); os metadados de identidade (`PeerID`, `Agent`), volume hospedado e pares descobertos devem ser distribuídos de forma limpa e equilibrada nos componentes da página sem poluir a área da curva.
 - **Estado de Integração:**
-  - `PowerButton`: atualmente controla o estado local `isNodeActive` na página; na fase de integração, será conectado a `startDaemon()` / `stopDaemon()` de `useIpfsDaemon`.
-  - `IPFSBandwidthChart`: recebe `isLive={isNodeActive}` e `isNodeOnline={effectiveOnline}`; curva de `Kb/s` aguardando endpoint Rust `/api/v0/stats/bw`.
+  - `PowerButton`: atualmente controla o estado local `isNodeActive`; na fase de integração, será conectado a `startDaemon()` / `stopDaemon()` de `useIpfsDaemon`.
+  - `IPFSBandwidthChart`: recebe `isLive={isNodeActive}` e `isNodeOnline={effectiveOnline}`; curva de `Kb/s` aguardando comando Rust `/api/v0/stats/bw`.
 
 #### Seção 2 — Rede de Pinning
 - **Componentes atuais:** cabeçalho com chip `REDE DE PINNING` + indicador de estado (`Todos os Nós Aptos a Recompensa` / `Nó em Espera (Desligado)`) + grid responsivo de 4 cards (`PINNING_NODES`).
