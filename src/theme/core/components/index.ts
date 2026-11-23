@@ -2,11 +2,11 @@ import type { Theme, Components } from '@mui/material/styles';
 
 /**
  * Agregador de overrides de componentes do MUI.
- * Sistema Visual Oficial: Cristal Líquido Lapidado + Carbono & Ouro Binance.
+ * Sistema Visual Oficial: Vidro Refrativo Neutro / Cristal (Liquid Glass Estático).
  *
  * Blindagens aplicadas:
- * - `variant="elevation"` (padrão): Cristal Líquido Lapidado + bisel metálico gradiente (blur 14px otimizado para GPU).
- * - `variant="outlined"` (grades densas / planilhas / subcards): Cristal Leve sem blur pesado e sem `::before` (zero borda dupla).
+ * - `variant="elevation"` (padrão): Vidro Refrativo Neutro (`conic-gradient -75deg`, bisel `inset`, `blur(2px)` leve).
+ * - `variant="outlined"` (grades densas / planilhas / subcards): Cristal Leve sem blur e sem `::after` (zero borda dupla).
  * - `@media print`: Reset integral para impressão A4/PDF limpa sem rasterização de vidro.
  */
 export const components: Components<Theme> = {
@@ -14,71 +14,87 @@ export const components: Components<Theme> = {
     styleOverrides: {
       root: ({ theme }) => ({
         position: 'relative',
-        borderRadius: 16,
+        borderRadius: 20,
         overflow: 'hidden',
         border: 'none',
         backgroundColor: 'transparent',
-        backgroundImage: [
-          // 1. Lâmina especular diagonal (vidro líquido lapidado)
-          'linear-gradient(135deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.18) 28%, transparent 56%)',
-          // 2. Refração cáustica champanhe-ouro concentrada na quina superior esquerda
-          'radial-gradient(ellipse 56% 42% at 0% 0%, rgba(240, 185, 11, 0.14) 0%, rgba(240, 185, 11, 0.03) 48%, transparent 72%)',
-          // 3. Núcleo cristal perolado frio (zero bege/amarelado no centro)
-          'linear-gradient(160deg, rgba(255, 255, 255, 0.56) 0%, rgba(241, 245, 249, 0.44) 55%, rgba(226, 232, 240, 0.46) 100%)',
+        backgroundImage:
+          'linear-gradient(-75deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16))',
+        backdropFilter: 'blur(2px)',
+        WebkitBackdropFilter: 'blur(2px)',
+        boxShadow: [
+          'inset 0 2px 2px rgba(0, 0, 0, 0.05)',
+          'inset 0 -2px 2px rgba(255, 255, 255, 0.65)',
+          '0 6px 14px -4px rgba(0, 0, 0, 0.14)',
+          '0 0 2px 3px inset rgba(255, 255, 255, 0.28)',
         ].join(', '),
-        backdropFilter: 'blur(14px) saturate(165%)',
-        WebkitBackdropFilter: 'blur(14px) saturate(165%)',
-        // Duplo chanfro óptico de cristal espesso + sombra difusa profunda
-        boxShadow:
-          '0 14px 34px -10px rgba(15, 23, 42, 0.12), 0 4px 16px -6px rgba(240, 185, 11, 0.14), inset 0 1.5px 1px rgba(255, 255, 255, 0.96), inset 1px 0 0 rgba(255, 255, 255, 0.62), inset 0 -1px 1px rgba(180, 134, 11, 0.12)',
-        // Bisel metálico direcional de 1px (Champanhe → Ouro 24k → Platina)
-        '&::before': {
+        // Aro refrativo estático (conic-gradient a -75deg vazado via mask-composite)
+        '&::after': {
           content: '""',
           position: 'absolute',
           inset: 0,
           borderRadius: 'inherit',
-          padding: '1px',
-          background:
-            'linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(240, 185, 11, 0.6) 38%, rgba(212, 160, 18, 0.34) 68%, rgba(148, 163, 184, 0.32) 100%)',
-          WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-          WebkitMaskComposite: 'xor',
-          maskComposite: 'exclude',
+          padding: '1.5px',
+          boxSizing: 'border-box',
           pointerEvents: 'none',
           zIndex: 3,
+          background: `conic-gradient(
+            from -75deg at 50% 50%,
+            rgba(0, 0, 0, 0.42),
+            rgba(0, 0, 0, 0) 5% 40%,
+            rgba(0, 0, 0, 0.42) 50%,
+            rgba(0, 0, 0, 0) 60% 95%,
+            rgba(0, 0, 0, 0.42)
+          ),
+          linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.55))`,
+          WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+          WebkitMaskComposite: 'xor',
+          mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+          maskComposite: 'exclude',
+          boxShadow: 'inset 0 0 0 0.75px rgba(255, 255, 255, 0.55)',
         },
         ...theme.applyStyles('dark', {
           backgroundColor: 'transparent',
-          backgroundImage: [
-            'linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 28%, transparent 56%)',
-            'radial-gradient(ellipse 56% 42% at 0% 0%, rgba(240, 185, 11, 0.16) 0%, rgba(240, 185, 11, 0.03) 48%, transparent 72%)',
-            'linear-gradient(160deg, rgba(28, 32, 40, 0.84) 0%, rgba(20, 23, 29, 0.86) 55%, rgba(13, 16, 22, 0.92) 100%)',
+          backgroundImage:
+            'linear-gradient(-75deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04))',
+          backdropFilter: 'blur(2px)',
+          WebkitBackdropFilter: 'blur(2px)',
+          boxShadow: [
+            'inset 0 2px 2px rgba(0, 0, 0, 0.35)',
+            'inset 0 -2px 2px rgba(255, 255, 255, 0.18)',
+            '0 8px 20px -6px rgba(0, 0, 0, 0.55)',
+            '0 0 2px 3px inset rgba(255, 255, 255, 0.08)',
           ].join(', '),
-          backdropFilter: 'blur(14px) saturate(155%)',
-          WebkitBackdropFilter: 'blur(14px) saturate(155%)',
-          boxShadow:
-            '0 18px 38px -10px rgba(0, 0, 0, 0.68), 0 4px 18px -6px rgba(240, 185, 11, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.15), inset 1px 0 0 rgba(255, 255, 255, 0.06), inset 0 -1px 0 rgba(0, 0, 0, 0.35)',
-          '&::before': {
-            background:
-              'linear-gradient(135deg, rgba(252, 213, 53, 0.62) 0%, rgba(240, 185, 11, 0.32) 38%, rgba(255, 255, 255, 0.14) 72%, rgba(255, 255, 255, 0.06) 100%)',
+          '&::after': {
+            background: `conic-gradient(
+              from -75deg at 50% 50%,
+              rgba(255, 255, 255, 0.38),
+              rgba(255, 255, 255, 0.04) 5% 40%,
+              rgba(255, 255, 255, 0.38) 50%,
+              rgba(255, 255, 255, 0.04) 60% 95%,
+              rgba(255, 255, 255, 0.38)
+            ),
+            linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.12))`,
+            boxShadow: 'inset 0 0 0 0.75px rgba(255, 255, 255, 0.22)',
           },
         }),
         '&.MuiPaper-outlined': {
-          backgroundColor: 'rgba(255, 255, 255, 0.78)',
+          backgroundColor: 'rgba(255, 255, 255, 0.72)',
           backgroundImage: 'none',
           backdropFilter: 'none',
           WebkitBackdropFilter: 'none',
-          border: '1px solid rgba(240, 185, 11, 0.28)',
+          border: '1px solid rgba(148, 163, 184, 0.28)',
           boxShadow:
-            '0 4px 16px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
-          '&::before': {
+            '0 4px 14px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
+          '&::after': {
             display: 'none',
           },
           ...theme.applyStyles('dark', {
             backgroundColor: 'rgba(24, 26, 32, 0.86)',
             backgroundImage: 'none',
-            border: '1px solid rgba(240, 185, 11, 0.22)',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
             boxShadow:
-              '0 6px 20px -8px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
+              '0 6px 18px -8px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
           }),
         },
         '@media print': {
@@ -88,7 +104,7 @@ export const components: Components<Theme> = {
           WebkitBackdropFilter: 'none !important',
           boxShadow: 'none !important',
           border: '1px solid #CBD5E1 !important',
-          '&::before': {
+          '&::after': {
             display: 'none !important',
           },
         },
