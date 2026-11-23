@@ -3,10 +3,10 @@ import React, { useState } from 'react';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
-import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 
 import { IpfsCube } from 'src/shared/components/ipfs-cube';
+import { PowerButton } from 'src/shared/components/power-button';
 
 import { colors } from 'src/theme';
 import { CONFIG } from 'src/global-config';
@@ -154,41 +154,26 @@ export function InfrastructurePage() {
               }}
             />
 
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={() => setIsNodeActive((prev) => !prev)}
-              startIcon={
-                <Iconify
-                  icon={isNodeActive ? 'solar:power-bold-duotone' : 'solar:play-circle-bold-duotone'}
-                  width={16}
-                />
-              }
-              sx={{
-                borderRadius: 1.5,
-                textTransform: 'none',
-                fontWeight: 700,
-                fontSize: '0.78rem',
-                px: 1.75,
-                py: 0.65,
-                borderColor: isNodeActive
-                  ? 'rgba(0, 167, 111, 0.35)'
-                  : 'rgba(145, 158, 171, 0.35)',
-                bgcolor: isNodeActive
-                  ? 'rgba(0, 167, 111, 0.1)'
-                  : 'rgba(145, 158, 171, 0.08)',
-                color: isNodeActive ? colors.primary.main : 'text.secondary',
-                '&:hover': {
-                  borderColor: isNodeActive ? '#FF5630' : colors.primary.main,
-                  bgcolor: isNodeActive
-                    ? 'rgba(255, 86, 48, 0.1)'
-                    : 'rgba(0, 167, 111, 0.16)',
-                  color: isNodeActive ? '#FF5630' : colors.primary.main,
-                },
-              }}
-            >
-              {isNodeActive ? 'Desligar Nó' : 'Ligar Nó'}
-            </Button>
+            <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  fontWeight: 700,
+                  fontSize: '0.75rem',
+                  color: isNodeActive ? colors.primary.main : 'text.disabled',
+                }}
+              >
+                {isNodeActive ? 'Nó Ativo' : 'Nó Desligado'}
+              </Typography>
+              <PowerButton
+                checked={isNodeActive}
+                onChange={setIsNodeActive}
+                size="sm"
+                variant="emerald"
+                ariaLabel={isNodeActive ? 'Desligar nó local' : 'Ligar nó local'}
+                tooltip={isNodeActive ? 'Desligar nó local' : 'Ligar nó local'}
+              />
+            </Stack>
           </Box>
 
           <IPFSBandwidthChart
