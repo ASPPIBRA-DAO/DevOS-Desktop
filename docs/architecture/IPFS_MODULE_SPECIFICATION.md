@@ -98,10 +98,35 @@ A comunicação entre React e Rust passa exclusivamente por:
 
 ### 4.2. Página de Infraestrutura (`src/pages/devos/infrastructure-page.tsx`)
 
-Ordem atual das seções em `/devos/infrastructure`:
-1. **Monitoramento de Tráfego P2P:** chip da seção + controle mestre `PowerButton` (`Nó Ativo` / `Nó Desligado`) + `IPFSBandwidthChart`.
-2. **Rede de Pinning:** indicador de status da rede + grid responsivo de 4 nós (`PINNING_NODES`, atualmente estático).
-3. **Armazenamento em Nuvem (Cluster):** card de buckets (`CLUSTER_BUCKETS`, atualmente estático) com `IpfsCube`, CID raiz e volume alocado.
+> **Guia de Orientação para Agentes de IA:** esta seção define o propósito, a composição visual e o contrato comportamental de cada bloco da página `/devos/infrastructure`. Qualquer implementação de frontend ou integração com backend Rust nesta rota deve respeitar a separação abaixo.
+
+#### Objetivo Geral da Página (`/devos/infrastructure`)
+- Atuar como o **painel dedicado à infraestrutura da rede P2P/DePIN** do usuário (`DevOS Node` e `DevOS Admin`).
+- Centralizar o **controle mestre de ativação do nó** no topo da página e apresentar, de forma limpa e progressiva, o tráfego de rede, o estado dos nós de pinning e a distribuição de armazenamento do cluster.
+- Manter a página como **camada de composição**: componentes visuais reutilizáveis ficam em `src/shared/components/` (ex.: `power-button/`, `ipfs-cube/`) e componentes de domínio IPFS ficam em `src/modules/ipfs/presentation/components/`.
+
+#### Seção 1 — Controle Mestre do Nó & Monitoramento de Tráfego P2P
+- **Componentes:**
+  - `PowerButton` (`src/shared/components/power-button/`) — botão mestre circular (*Dual Harmonic Halo*, `size="sm"`, `variant="emerald"`) acompanhado do rótulo `Nó Ativo` / `Nó Desligado`.
+  - `IPFSBandwidthChart` (`src/modules/ipfs/presentation/components/ipfs-bandwidth-chart.tsx`) — card único em SVG puro (spline monotônica, gradientes DevOS, escala Y exata, linha de média, crosshair em gradiente, tooltip flutuante em vidro, modos `Simples` / `Técnico` e janelas `5m | 15m | 1h | 6h`).
+- **Objetivo:**
+  - Permitir ligar/desligar o nó a partir de um único ponto no topo da página, refletindo o estado ativo em todas as seções abaixo.
+  - Exibir exclusivamente a telemetria de largura de banda de forma limpa, sem duplicar métricas que pertencem às seções inferiores.
+- **Estado de Integração:**
+  - `PowerButton`: atualmente controla o estado local `isNodeActive` na página; na fase de integração, será conectado a `startDaemon()` / `stopDaemon()` de `useIpfsDaemon`.
+  - `IPFSBandwidthChart`: recebe `isLive={isNodeActive}` e `isNodeOnline={effectiveOnline}`; curva de `Kb/s` aguardando endpoint Rust `/api/v0/stats/bw`.
+
+#### Seção 2 — Rede de Pinning
+- **Componentes atuais:** cabeçalho com chip `REDE DE PINNING` + indicador de estado (`Todos os Nós Aptos a Recompensa` / `Nó em Espera (Desligado)`) + grid responsivo de 4 cards (`PINNING_NODES`).
+- **Objetivo:** *(pronto para receber definição detalhada de negócio/UX e mapeamento de dados reais)*
+- **Comportamento esperado com o Controle Mestre:** refletir visualmente quando o nó estiver ligado ou desligado.
+- **Estado de Integração:** dados atualmente estáticos (`PINNING_NODES`).
+
+#### Seção 3 — Armazenamento em Nuvem (Cluster)
+- **Componentes atuais:** card principal com cabeçalho (`Armazenamento em Nuvem (Cluster)` + chip de volume total) + lista de buckets (`CLUSTER_BUCKETS`) usando `IpfsCube`.
+- **Objetivo:** *(pronto para receber definição detalhada de negócio/UX e mapeamento de dados reais)*
+- **Comportamento esperado com o Controle Mestre:** refletir o estado de disponibilidade e consumo real do repositório/cluster.
+- **Estado de Integração:** dados atualmente estáticos (`CLUSTER_BUCKETS`).
 
 ### 4.3. Componentes Visuais Compartilhados Utilizados (`src/shared/components/`)
 
