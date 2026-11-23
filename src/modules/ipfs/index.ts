@@ -4,6 +4,7 @@ export * from './presentation/views/ipfs-view';
 export * from './presentation/components/ipfs-file-list';
 export * from './presentation/components/ipfs-node-status';
 export * from './presentation/components/ipfs-upload-panel';
+export * from './presentation/views/ipfs-file-manager-view';
 export * from './presentation/components/storage-proof-card';
 export * from './presentation/components/ipfs-daemon-metric';
 export * from './presentation/components/ipfs-pinning-status';
