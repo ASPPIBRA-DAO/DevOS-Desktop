@@ -58,20 +58,20 @@ interface ManagedFileItem {
 }
 
 const PROVIDER_META: Record<string, { label: string; color: string; icon: string }> = {
-  'local-kubo': {
-    label: 'Nó Local (Kubo)',
+  local: {
+    label: 'Armazenamento Local',
     color: '#00A76F',
-    icon: 'solar:server-path-bold-duotone',
+    icon: 'solar:ssd-square-bold-duotone',
   },
-  'pinata-psa': {
-    label: 'Pinata (PSA)',
-    color: '#0284C7',
+  drive: {
+    label: 'Google Drive',
+    color: '#2684FC',
     icon: 'solar:cloud-storage-bold-duotone',
   },
-  'depin-cluster': {
-    label: 'Cluster DePIN',
-    color: '#6366F1',
-    icon: 'solar:database-bold-duotone',
+  ipfs: {
+    label: 'IPFS',
+    color: '#469EA2',
+    icon: 'solar:server-path-bold-duotone',
   },
 };
 
@@ -151,11 +151,11 @@ export function IpfsFileManagerView() {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
   const navigate = useNavigate();
-  const { providerId = 'local-kubo' } = useParams<{ providerId: string }>();
+  const { providerId = 'ipfs' } = useParams<{ providerId: string }>();
 
   const { files: realPins, uploading, uploadFile } = useIpfsStorage();
 
-  const provider = PROVIDER_META[providerId] ?? PROVIDER_META['local-kubo'];
+  const provider = PROVIDER_META[providerId] ?? PROVIDER_META.ipfs;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<FileCategory>('all');
@@ -180,10 +180,10 @@ export function IpfsFileManagerView() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadPath, setUploadPath] = useState('');
 
-  // Combina arquivos reais do Kubo (no provedor local) com o catálogo organizado
+  // Combina arquivos reais do Kubo (no provedor IPFS) com o catálogo organizado
   const allFiles = useMemo<ManagedFileItem[]>(() => {
     const pinnedMapped: ManagedFileItem[] =
-      providerId === 'local-kubo'
+      providerId === 'ipfs'
         ? realPins.map((pin) => {
             const cat = classifyFileCategory(pin.name);
             const folderMap: Record<Exclude<FileCategory, 'all'>, string> = {
