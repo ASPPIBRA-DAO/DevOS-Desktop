@@ -33,6 +33,8 @@ export interface IpfsStorageProvidersProps {
   /** Lista customizada de provedores (opcional) */
   providers?: StorageProviderItem[];
   onRefreshLocal?: () => void;
+  /** Callback acionado ao clicar em um card para abrir o gerenciador de arquivos do provedor */
+  onSelectProvider?: (providerId: string) => void;
 }
 
 // ----------------------------------------------------------------------
@@ -62,6 +64,7 @@ export function IpfsStorageProviders({
   localQuotaBytes = 10 * GB,
   providers,
   onRefreshLocal,
+  onSelectProvider,
 }: IpfsStorageProvidersProps) {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
@@ -137,10 +140,20 @@ export function IpfsStorageProviders({
           return (
             <Box
               key={item.id}
+              onClick={() => onSelectProvider?.(item.id)}
+              role={onSelectProvider ? 'button' : undefined}
+              tabIndex={onSelectProvider ? 0 : undefined}
+              onKeyDown={(e) => {
+                if (onSelectProvider && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  onSelectProvider(item.id);
+                }
+              }}
               sx={{
                 position: 'relative',
                 p: 3,
                 borderRadius: 2.5,
+                cursor: onSelectProvider ? 'pointer' : 'default',
                 bgcolor: isDark ? 'rgba(22, 28, 36, 0.9)' : '#FFFFFF',
                 border: isDark
                   ? '1px solid rgba(255, 255, 255, 0.08)'
@@ -148,9 +161,10 @@ export function IpfsStorageProviders({
                 boxShadow: isDark
                   ? '0 12px 28px -8px rgba(0, 0, 0, 0.45)'
                   : '0 8px 24px -6px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.03)',
-                transition: 'transform 180ms ease, box-shadow 180ms ease',
+                transition: 'transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease',
                 '&:hover': {
                   transform: 'translateY(-2px)',
+                  borderColor: onSelectProvider ? alpha(item.iconColor, 0.45) : undefined,
                   boxShadow: isDark
                     ? '0 16px 36px -8px rgba(0, 0, 0, 0.6)'
                     : '0 14px 32px -8px rgba(15, 23, 42, 0.1)',
@@ -180,7 +194,10 @@ export function IpfsStorageProviders({
                 <IconButton
                   size="small"
                   aria-label={`Opções de ${item.name}`}
-                  onClick={(e) => handleOpenMenu(e, item.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenMenu(e, item.id);
+                  }}
                   sx={{ color: 'text.secondary', mr: -0.75, mt: -0.5 }}
                 >
                   <Iconify icon="eva:more-vertical-fill" width={20} />
