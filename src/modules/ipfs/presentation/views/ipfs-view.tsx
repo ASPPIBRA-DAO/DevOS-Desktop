@@ -14,6 +14,7 @@ import { IpfsNodeStatus } from '../components/ipfs-node-status';
 import { IpfsUploadPanel } from '../components/ipfs-upload-panel';
 import { StorageProofCard } from '../components/storage-proof-card';
 import { IpfsPinningStatus } from '../components/ipfs-pinning-status';
+import { IpfsStorageProviders } from '../components/ipfs-storage-providers';
 
 /**
  * Visão Operacional Centralizada do Módulo IPFS & Infraestrutura DePIN.
@@ -115,6 +116,14 @@ export function IpfsView() {
           </Typography>
         </Card>
       )}
+
+      {/* Cards de Provedores e Cotas de Armazenamento no Topo */}
+      <Box sx={{ mb: 3 }}>
+        <IpfsStorageProviders
+          localRepoBytes={status?.repo_size_bytes ?? 0}
+          onRefreshLocal={refreshDaemon}
+        />
+      </Box>
 
       {/* Grid Superior: Telemetria do Nó e Prova de Armazenamento */}
       <Box
