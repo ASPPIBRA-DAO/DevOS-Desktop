@@ -50,7 +50,7 @@ export interface IPFSBandwidthChartProps {
 }
 
 // ----------------------------------------------------------------------
-// Constantes e utilitários
+// Constantes e utilitários matemáticos
 // ----------------------------------------------------------------------
 
 const TIMEFRAME_POINT_COUNTS: Record<TimeframeOption, number> = {
@@ -143,8 +143,61 @@ function generateTelemetrySeries(count = 48): BandwidthDataPoint[] {
   });
 }
 
+type Point2D = { x: number; y: number };
+
+/**
+ * Interpolação Monotônica Cúbica (Fritsch–Carlson):
+ * produz curvas suaves e orgânicas sem overshoot ou ondulações artificiais.
+ */
+function buildMonotoneSplinePath(pts: Point2D[]): string {
+  const n = pts.length;
+  if (n === 0) return '';
+  if (n === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  if (n === 2) {
+    return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
+  }
+
+  const dx: number[] = [];
+  const dy: number[] = [];
+  const m: number[] = [];
+
+  for (let i = 0; i < n - 1; i++) {
+    dx[i] = pts[i + 1].x - pts[i].x;
+    dy[i] = pts[i + 1].y - pts[i].y;
+    m[i] = dx[i] !== 0 ? dy[i] / dx[i] : 0;
+  }
+
+  const tangents: number[] = new Array(n).fill(0);
+  tangents[0] = m[0];
+  tangents[n - 1] = m[n - 2];
+
+  for (let i = 1; i < n - 1; i++) {
+    if (m[i - 1] * m[i] <= 0) {
+      tangents[i] = 0;
+    } else {
+      const w1 = 2 * dx[i] + dx[i - 1];
+      const w2 = dx[i] + 2 * dx[i - 1];
+      tangents[i] = (w1 + w2) / (w1 / m[i - 1] + w2 / m[i]);
+    }
+  }
+
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    const cp1x = pts[i].x + h;
+    const cp1y = pts[i].y + tangents[i] * h;
+    const cp2x = pts[i + 1].x - h;
+    const cp2y = pts[i + 1].y - tangents[i + 1] * h;
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(
+      1
+    )}, ${pts[i + 1].x.toFixed(1)} ${pts[i + 1].y.toFixed(1)}`;
+  }
+
+  return d;
+}
+
 // ----------------------------------------------------------------------
-// Componente Principal (Card único clean focado na telemetria)
+// Componente Principal (Card único refinado focado na telemetria)
 // ----------------------------------------------------------------------
 
 export function IPFSBandwidthChart({
@@ -199,6 +252,8 @@ export function IPFSBandwidthChart({
     return () => clearInterval(timer);
   }, [isLive, isNodeOnline]);
 
+  const isInspecting = scrubIndex !== null || pinnedIndex !== null;
+
   const activeIdx = useMemo(() => {
     if (scrubIndex !== null && scrubIndex < visibleData.length) return scrubIndex;
     if (pinnedIndex !== null && pinnedIndex < visibleData.length) return pinnedIndex;
@@ -208,67 +263,79 @@ export function IPFSBandwidthChart({
   const activePoint = visibleData[activeIdx] || visibleData[visibleData.length - 1];
 
   // Geometria SVG
-  const width = 920;
-  const height = 236;
-  const padL = 62;
-  const padR = 16;
-  const padT = 18;
-  const padB = 30;
+  const width = 940;
+  const height = 248;
+  const padL = 64;
+  const padR = 18;
+  const padT = 20;
+  const padB = 32;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
-  const maxSpeed = useMemo(() => {
-    const peakVal = Math.max(
-      ...visibleData.map((d) =>
-        viewMode === 'simple'
-          ? Math.max(d.signalingInKbps, d.filesInKbps, 220)
-          : Math.max(d.inKbps, d.outKbps, 220)
-      )
-    );
-    return Math.ceil(peakVal / 250) * 250;
-  }, [visibleData, viewMode]);
+  const seriesA = useMemo(
+    () =>
+      viewMode === 'simple'
+        ? visibleData.map((d) => d.signalingInKbps)
+        : visibleData.map((d) => d.inKbps),
+    [visibleData, viewMode]
+  );
 
-  const yTicks = [0, maxSpeed * 0.33, maxSpeed * 0.66, maxSpeed];
+  const seriesB = useMemo(
+    () =>
+      viewMode === 'simple'
+        ? visibleData.map((d) => d.filesInKbps)
+        : visibleData.map((d) => d.outKbps),
+    [visibleData, viewMode]
+  );
 
-  const seriesA =
-    viewMode === 'simple'
-      ? visibleData.map((d) => d.signalingInKbps)
-      : visibleData.map((d) => d.inKbps);
+  // Escala Y limpa em múltiplos exatos (3 intervalos exatos: 0, 1/3, 2/3, max)
+  const { maxSpeed, yTicks } = useMemo(() => {
+    const peakVal = Math.max(...seriesA, ...seriesB, 180);
+    const step = peakVal <= 300 ? 100 : peakVal <= 750 ? 250 : 500;
+    const top = Math.max(step * 3, Math.ceil(peakVal / step) * step);
+    const tickCount = 3;
+    const ticks = Array.from({ length: tickCount + 1 }, (_, i) => Math.round((top / tickCount) * i));
+    return { maxSpeed: top, yTicks: ticks };
+  }, [seriesA, seriesB]);
 
-  const seriesB =
-    viewMode === 'simple'
-      ? visibleData.map((d) => d.filesInKbps)
-      : visibleData.map((d) => d.outKbps);
+  // Média da série principal na janela visível
+  const avgPrimary = useMemo(() => {
+    if (seriesA.length === 0) return 0;
+    return Math.round(seriesA.reduce((acc, v) => acc + v, 0) / seriesA.length);
+  }, [seriesA]);
 
-  const getCoords = (values: number[]) =>
-    values.map((val, idx) => {
-      const x = padL + (values.length <= 1 ? plotW / 2 : (idx / (values.length - 1)) * plotW);
-      const y = padT + plotH - (Math.min(val, maxSpeed) / maxSpeed) * plotH;
-      return { x, y };
-    });
+  const coordsA = useMemo<Point2D[]>(
+    () =>
+      seriesA.map((val, idx) => ({
+        x: padL + (seriesA.length <= 1 ? plotW / 2 : (idx / (seriesA.length - 1)) * plotW),
+        y: padT + plotH - (Math.min(val, maxSpeed) / maxSpeed) * plotH,
+      })),
+    [seriesA, maxSpeed, padL, padT, plotW, plotH]
+  );
 
-  const buildCurvePath = (values: number[]) => {
-    const pts = getCoords(values);
-    if (pts.length === 0) return '';
-    if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[i];
-      const p1 = pts[i + 1];
-      const cx = (p0.x + p1.x) / 2;
-      d += ` C ${cx.toFixed(1)} ${p0.y.toFixed(1)}, ${cx.toFixed(1)} ${p1.y.toFixed(
-        1
-      )}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
-    }
-    return d;
-  };
+  const coordsB = useMemo<Point2D[]>(
+    () =>
+      seriesB.map((val, idx) => ({
+        x: padL + (seriesB.length <= 1 ? plotW / 2 : (idx / (seriesB.length - 1)) * plotW),
+        y: padT + plotH - (Math.min(val, maxSpeed) / maxSpeed) * plotH,
+      })),
+    [seriesB, maxSpeed, padL, padT, plotW, plotH]
+  );
 
-  const buildAreaFill = (values: number[]) => {
-    const curve = buildCurvePath(values);
-    if (!curve) return '';
+  const pathA = useMemo(() => buildMonotoneSplinePath(coordsA), [coordsA]);
+  const pathB = useMemo(() => buildMonotoneSplinePath(coordsB), [coordsB]);
+
+  const areaA = useMemo(() => {
+    if (!pathA) return '';
     const bottomY = padT + plotH;
-    return `${curve} L ${(padL + plotW).toFixed(1)} ${bottomY} L ${padL.toFixed(1)} ${bottomY} Z`;
-  };
+    return `${pathA} L ${(padL + plotW).toFixed(1)} ${bottomY} L ${padL.toFixed(1)} ${bottomY} Z`;
+  }, [pathA, padL, padT, plotW, plotH]);
+
+  const areaB = useMemo(() => {
+    if (!pathB) return '';
+    const bottomY = padT + plotH;
+    return `${pathB} L ${(padL + plotW).toFixed(1)} ${bottomY} L ${padL.toFixed(1)} ${bottomY} Z`;
+  }, [pathB, padL, padT, plotW, plotH]);
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!svgRef.current || visibleData.length === 0) return;
@@ -282,26 +349,36 @@ export function IPFSBandwidthChart({
     setScrubIndex(Math.max(0, Math.min(visibleData.length - 1, idx)));
   };
 
-  const coordsA = getCoords(seriesA);
-  const coordsB = getCoords(seriesB);
   const activeCoordA = coordsA[activeIdx];
   const activeCoordB = coordsB[activeIdx];
+  const lastCoordA = coordsA[coordsA.length - 1];
+  const avgY = padT + plotH - (Math.min(avgPrimary, maxSpeed) / maxSpeed) * plotH;
 
-  const primaryColor = isDark ? '#22d3ee' : '#0284c7';
-  const secondaryColor = viewMode === 'simple' ? '#f59e0b' : isDark ? '#a78bfa' : '#7c3aed';
-  const gridStroke = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)';
+  // Paleta sofisticada alinhada ao design system do DevOS (Emerald + Cyan / Gold / Violet)
+  const primaryStart = '#00A76F';
+  const primaryEnd = isDark ? '#22D3EE' : '#00B8D9';
+  const primaryAccent = isDark ? '#22D3EE' : '#00A76F';
+  const secondaryStart = viewMode === 'simple' ? '#F0B90B' : '#8B5CF6';
+  const secondaryEnd = viewMode === 'simple' ? '#F59E0B' : isDark ? '#C084FC' : '#6366F1';
+  const secondaryAccent = viewMode === 'simple' ? '#F59E0B' : '#8B5CF6';
+
+  const gridStroke = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)';
+  const baseLineStroke = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.11)';
   const axisTextColor = isDark ? '#94a3b8' : '#64748b';
   const dotFill = isDark ? '#0D111A' : '#FFFFFF';
   const surfaceBg = isDark
     ? 'linear-gradient(165deg, rgba(13, 17, 26, 0.94) 0%, rgba(8, 11, 18, 0.98) 100%)'
-    : 'linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(248, 250, 252, 0.85) 55%, rgba(241, 245, 249, 0.92) 100%)';
-  const borderColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.9)';
+    : 'linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(248, 250, 252, 0.88) 55%, rgba(241, 245, 249, 0.94) 100%)';
+  const borderColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.92)';
   const subtleBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
   const pillBg = isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(15, 23, 42, 0.04)';
 
-  const primaryGradId = `ipfs-bw-primary-${uid}`;
-  const secondaryGradId = `ipfs-bw-secondary-${uid}`;
-  const glowFilterId = `ipfs-bw-glow-${uid}`;
+  const primaryStrokeGradId = `ipfs-bw-stroke-a-${uid}`;
+  const secondaryStrokeGradId = `ipfs-bw-stroke-b-${uid}`;
+  const primaryAreaGradId = `ipfs-bw-area-a-${uid}`;
+  const secondaryAreaGradId = `ipfs-bw-area-b-${uid}`;
+  const crosshairGradId = `ipfs-bw-crosshair-${uid}`;
+  const lineShadowId = `ipfs-bw-shadow-${uid}`;
 
   const primaryLabel = viewMode === 'simple' ? 'Sinalização & Rotas' : 'Entrada (In)';
   const secondaryLabel = viewMode === 'simple' ? 'Conteúdo / Blocos' : 'Saída (Out)';
@@ -309,6 +386,10 @@ export function IPFSBandwidthChart({
     viewMode === 'simple' ? (activePoint?.signalingInKbps ?? 0) : (activePoint?.inKbps ?? 0);
   const activeSecondaryValue =
     viewMode === 'simple' ? (activePoint?.filesInKbps ?? 0) : (activePoint?.outKbps ?? 0);
+
+  // Posição percentual do tooltip flutuante (evita corte nas laterais)
+  const tooltipLeftPct = activeCoordA ? (activeCoordA.x / width) * 100 : 80;
+  const flipTooltipLeft = tooltipLeftPct > 68;
 
   return (
     <Box
@@ -338,7 +419,7 @@ export function IPFSBandwidthChart({
         <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
           <Typography
             variant="h6"
-            sx={{ fontWeight: 800, letterSpacing: '-0.015em', color: 'text.primary' }}
+            sx={{ fontWeight: 800, letterSpacing: '-0.02em', color: 'text.primary' }}
           >
             Largura de Banda da Rede
           </Typography>
@@ -349,18 +430,21 @@ export function IPFSBandwidthChart({
             spacing={0.75}
             sx={{
               alignItems: 'center',
-              px: 1.1,
+              px: 1.15,
               py: 0.3,
               borderRadius: '999px',
               fontSize: '0.7rem',
               fontWeight: 700,
+              border: `1px solid ${
+                isNodeOnline ? 'rgba(0, 167, 111, 0.25)' : 'rgba(245, 158, 11, 0.3)'
+              }`,
               bgcolor: isNodeOnline
-                ? 'rgba(16, 185, 129, 0.12)'
+                ? 'rgba(0, 167, 111, 0.1)'
                 : 'rgba(245, 158, 11, 0.12)',
               color: isNodeOnline
                 ? isDark
-                  ? '#6ee7b7'
-                  : '#047857'
+                  ? '#5BE49B'
+                  : '#007867'
                 : isDark
                   ? '#fcd34d'
                   : '#b45309',
@@ -373,7 +457,7 @@ export function IPFSBandwidthChart({
                     position: 'absolute',
                     inset: 0,
                     borderRadius: '50%',
-                    bgcolor: '#10b981',
+                    bgcolor: '#00A76F',
                     animation: `${pingKeyframes} 1.6s cubic-bezier(0, 0, 0.2, 1) infinite`,
                   }}
                 />
@@ -384,7 +468,7 @@ export function IPFSBandwidthChart({
                   width: 7,
                   height: 7,
                   borderRadius: '50%',
-                  bgcolor: isNodeOnline ? '#10b981' : '#f59e0b',
+                  bgcolor: isNodeOnline ? '#00A76F' : '#f59e0b',
                 }}
               />
             </Box>
@@ -411,13 +495,18 @@ export function IPFSBandwidthChart({
                 minWidth: 'auto',
                 textTransform: 'none',
                 borderRadius: 1,
-                px: 1.25,
+                px: 1.35,
                 py: 0.35,
                 fontSize: '0.72rem',
                 fontWeight: 700,
-                color: viewMode === 'simple' ? (isDark ? '#a5f3fc' : '#0369a1') : 'text.secondary',
+                color: viewMode === 'simple' ? (isDark ? '#5BE49B' : '#007867') : 'text.secondary',
                 bgcolor:
-                  viewMode === 'simple' ? alpha(primaryColor, isDark ? 0.18 : 0.12) : 'transparent',
+                  viewMode === 'simple'
+                    ? isDark
+                      ? alpha('#00A76F', 0.2)
+                      : '#FFFFFF'
+                    : 'transparent',
+                boxShadow: viewMode === 'simple' && !isDark ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
               }}
             >
               Simples
@@ -429,7 +518,7 @@ export function IPFSBandwidthChart({
                 minWidth: 'auto',
                 textTransform: 'none',
                 borderRadius: 1,
-                px: 1.25,
+                px: 1.35,
                 py: 0.35,
                 fontSize: '0.72rem',
                 fontWeight: 700,
@@ -437,8 +526,12 @@ export function IPFSBandwidthChart({
                   viewMode === 'technical' ? (isDark ? '#ddd6fe' : '#6d28d9') : 'text.secondary',
                 bgcolor:
                   viewMode === 'technical'
-                    ? alpha('#8b5cf6', isDark ? 0.2 : 0.12)
+                    ? isDark
+                      ? alpha('#8b5cf6', 0.22)
+                      : '#FFFFFF'
                     : 'transparent',
+                boxShadow:
+                  viewMode === 'technical' && !isDark ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
               }}
             >
               Técnico
@@ -498,13 +591,10 @@ export function IPFSBandwidthChart({
                 border: `1px solid ${subtleBorder}`,
                 bgcolor: pillBg,
                 borderRadius: 1.25,
-                color: isLive ? primaryColor : '#10b981',
+                color: isLive ? primaryAccent : '#00A76F',
               }}
             >
-              <Iconify
-                icon={isLive ? 'solar:pause-bold' : 'solar:play-bold'}
-                width={15}
-              />
+              <Iconify icon={isLive ? 'solar:pause-bold' : 'solar:play-bold'} width={15} />
             </IconButton>
           </Tooltip>
         </Stack>
@@ -526,11 +616,10 @@ export function IPFSBandwidthChart({
           <Stack direction="row" spacing={0.85} sx={{ alignItems: 'center' }}>
             <Box
               sx={{
-                width: 9,
-                height: 9,
-                borderRadius: '50%',
-                bgcolor: primaryColor,
-                boxShadow: `0 0 8px ${alpha(primaryColor, 0.7)}`,
+                width: 14,
+                height: 3.5,
+                borderRadius: 2,
+                background: `linear-gradient(90deg, ${primaryStart}, ${primaryEnd})`,
               }}
             />
             <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.primary' }}>
@@ -538,7 +627,7 @@ export function IPFSBandwidthChart({
             </Typography>
             <Typography
               variant="caption"
-              sx={{ fontWeight: 800, color: primaryColor, fontVariantNumeric: 'tabular-nums' }}
+              sx={{ fontWeight: 800, color: primaryAccent, fontVariantNumeric: 'tabular-nums' }}
             >
               {formatSpeed(activePrimaryValue)}
             </Typography>
@@ -547,11 +636,10 @@ export function IPFSBandwidthChart({
           <Stack direction="row" spacing={0.85} sx={{ alignItems: 'center' }}>
             <Box
               sx={{
-                width: 9,
-                height: 9,
-                borderRadius: '50%',
-                bgcolor: secondaryColor,
-                boxShadow: `0 0 8px ${alpha(secondaryColor, 0.7)}`,
+                width: 14,
+                height: 3.5,
+                borderRadius: 2,
+                background: `linear-gradient(90deg, ${secondaryStart}, ${secondaryEnd})`,
               }}
             />
             <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.primary' }}>
@@ -559,219 +647,382 @@ export function IPFSBandwidthChart({
             </Typography>
             <Typography
               variant="caption"
-              sx={{ fontWeight: 800, color: secondaryColor, fontVariantNumeric: 'tabular-nums' }}
+              sx={{ fontWeight: 800, color: secondaryAccent, fontVariantNumeric: 'tabular-nums' }}
             >
               {formatSpeed(activeSecondaryValue)}
             </Typography>
           </Stack>
         </Stack>
 
-        {activePoint && (
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <Typography
+            variant="caption"
+            sx={{ color: 'text.disabled', fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
+          >
+            Média: <strong>{formatSpeed(avgPrimary)}</strong>
+          </Typography>
+          {pinnedIndex !== null && (
+            <Button
+              size="small"
+              variant="text"
+              onClick={() => setPinnedIndex(null)}
+              sx={{
+                minWidth: 'auto',
+                p: 0,
+                ml: 0.5,
+                fontSize: '0.7rem',
+                textTransform: 'none',
+                textDecoration: 'underline',
+                color: 'text.secondary',
+              }}
+            >
+              Desafixar ponto
+            </Button>
+          )}
+        </Stack>
+      </Stack>
+
+      {/* Container relativo para o gráfico SVG + Tooltip flutuante em vidro */}
+      <Box sx={{ position: 'relative', width: '100%' }}>
+        <Box
+          component="svg"
+          ref={svgRef}
+          viewBox={`0 0 ${width} ${height}`}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={() => setScrubIndex(null)}
+          onClick={() => {
+            if (scrubIndex !== null) {
+              setPinnedIndex((prev) => (prev === scrubIndex ? null : scrubIndex));
+            }
+          }}
+          role="img"
+          aria-label="Gráfico interativo de largura de banda do IPFS"
+          sx={{
+            width: '100%',
+            height: 'auto',
+            display: 'block',
+            overflow: 'visible',
+            touchAction: 'none',
+            cursor: 'crosshair',
+            userSelect: 'none',
+          }}
+        >
+          <defs>
+            {/* Gradientes horizontais das linhas */}
+            <linearGradient id={primaryStrokeGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor={primaryStart} />
+              <stop offset="100%" stopColor={primaryEnd} />
+            </linearGradient>
+
+            <linearGradient id={secondaryStrokeGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor={secondaryStart} />
+              <stop offset="100%" stopColor={secondaryEnd} />
+            </linearGradient>
+
+            {/* Gradientes verticais de área (multi-stop suave) */}
+            <linearGradient id={primaryAreaGradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={primaryStart} stopOpacity={isDark ? '0.32' : '0.22'} />
+              <stop offset="55%" stopColor={primaryEnd} stopOpacity={isDark ? '0.1' : '0.07'} />
+              <stop offset="100%" stopColor={primaryEnd} stopOpacity="0" />
+            </linearGradient>
+
+            <linearGradient id={secondaryAreaGradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={secondaryStart} stopOpacity={isDark ? '0.24' : '0.16'} />
+              <stop offset="100%" stopColor={secondaryEnd} stopOpacity="0" />
+            </linearGradient>
+
+            {/* Crosshair com fade nas extremidades */}
+            <linearGradient id={crosshairGradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={primaryAccent} stopOpacity="0" />
+              <stop offset="18%" stopColor={primaryAccent} stopOpacity="0.65" />
+              <stop offset="85%" stopColor={primaryAccent} stopOpacity="0.65" />
+              <stop offset="100%" stopColor={primaryAccent} stopOpacity="0" />
+            </linearGradient>
+
+            {/* Sombra sutil sob a linha principal */}
+            <filter id={lineShadowId} x="-5%" y="-15%" width="110%" height="145%">
+              <feDropShadow
+                dx="0"
+                dy="4"
+                stdDeviation="3.5"
+                floodColor={primaryStart}
+                floodOpacity={isDark ? '0.45' : '0.22'}
+              />
+            </filter>
+          </defs>
+
+          {/* Grade horizontal refinada e eixo Y */}
+          {yTicks.map((val, idx) => {
+            const y = padT + plotH - (val / maxSpeed) * plotH;
+            const isBase = idx === 0;
+            return (
+              <g key={idx}>
+                <line
+                  x1={padL}
+                  y1={y}
+                  x2={padL + plotW}
+                  y2={y}
+                  stroke={isBase ? baseLineStroke : gridStroke}
+                  strokeDasharray={isBase ? undefined : '2 5'}
+                  strokeWidth="1"
+                />
+                <text
+                  x={padL - 12}
+                  y={y + 4}
+                  textAnchor="end"
+                  fill={axisTextColor}
+                  fontSize="10.5"
+                  fontWeight="600"
+                  style={{ fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {formatSpeed(val)}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Linha de referência da média */}
+          {avgPrimary > 0 && (
+            <line
+              x1={padL}
+              y1={avgY}
+              x2={padL + plotW}
+              y2={avgY}
+              stroke={alpha(primaryStart, isDark ? 0.3 : 0.25)}
+              strokeDasharray="6 6"
+              strokeWidth="1"
+            />
+          )}
+
+          {/* Área e curva secundária */}
+          <path d={areaB} fill={`url(#${secondaryAreaGradId})`} />
+          <path
+            d={pathB}
+            fill="none"
+            stroke={`url(#${secondaryStrokeGradId})`}
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Área e curva principal com gradiente e sombra suave */}
+          <path d={areaA} fill={`url(#${primaryAreaGradId})`} />
+          <path
+            d={pathA}
+            fill="none"
+            stroke={`url(#${primaryStrokeGradId})`}
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            filter={`url(#${lineShadowId})`}
+          />
+
+          {/* Marcadores sutis de pico */}
+          {visibleData.map((pt, idx) => {
+            if (!pt.isPeak || !coordsA[idx]) return null;
+            const { x, y } = coordsA[idx];
+            return (
+              <g key={`peak-${pt.id}`}>
+                <circle cx={x} cy={y} r="7" fill="#F0B90B" fillOpacity="0.16" />
+                <circle
+                  cx={x}
+                  cy={y}
+                  r="3.5"
+                  fill={dotFill}
+                  stroke="#F0B90B"
+                  strokeWidth="2"
+                />
+              </g>
+            );
+          })}
+
+          {/* Rótulos do eixo X */}
+          {visibleData.map((pt, idx) => {
+            const step = Math.max(1, Math.floor(visibleData.length / 6));
+            const showLabel = idx % step === 0 || idx === visibleData.length - 1;
+            if (!showLabel || !coordsA[idx]) return null;
+            return (
+              <text
+                key={`lbl-${pt.id}`}
+                x={coordsA[idx].x}
+                y={padT + plotH + 22}
+                textAnchor="middle"
+                fill={axisTextColor}
+                fontSize="10.5"
+                fontWeight="500"
+                style={{ fontVariantNumeric: 'tabular-nums' }}
+              >
+                {pt.timestamp}
+              </text>
+            );
+          })}
+
+          {/* Ponta ao vivo com halo suave */}
+          {lastCoordA && isLive && isNodeOnline && !isInspecting && (
+            <g>
+              <circle
+                cx={lastCoordA.x}
+                cy={lastCoordA.y}
+                r="9"
+                fill={primaryEnd}
+                fillOpacity="0.18"
+              />
+              <circle
+                cx={lastCoordA.x}
+                cy={lastCoordA.y}
+                r="4.2"
+                fill={dotFill}
+                stroke={primaryStart}
+                strokeWidth="2.5"
+              />
+            </g>
+          )}
+
+          {/* Crosshair vertical suave e halos nos pontos inspecionados */}
+          {activeCoordA && isInspecting && (
+            <g>
+              <line
+                x1={activeCoordA.x}
+                y1={padT - 6}
+                x2={activeCoordA.x}
+                y2={padT + plotH}
+                stroke={`url(#${crosshairGradId})`}
+                strokeWidth="1.5"
+              />
+              <circle
+                cx={activeCoordA.x}
+                cy={activeCoordA.y}
+                r="9"
+                fill={primaryStart}
+                fillOpacity="0.18"
+              />
+              <circle
+                cx={activeCoordA.x}
+                cy={activeCoordA.y}
+                r="4.5"
+                fill={dotFill}
+                stroke={primaryStart}
+                strokeWidth="2.5"
+              />
+              {activeCoordB && (
+                <>
+                  <circle
+                    cx={activeCoordB.x}
+                    cy={activeCoordB.y}
+                    r="7.5"
+                    fill={secondaryStart}
+                    fillOpacity="0.16"
+                  />
+                  <circle
+                    cx={activeCoordB.x}
+                    cy={activeCoordB.y}
+                    r="3.8"
+                    fill={dotFill}
+                    stroke={secondaryStart}
+                    strokeWidth="2.2"
+                  />
+                </>
+              )}
+            </g>
+          )}
+        </Box>
+
+        {/* Tooltip flutuante em vidro ao passar o mouse ou fixar ponto */}
+        {isInspecting && activePoint && activeCoordA && (
+          <Box
+            sx={{
+              pointerEvents: 'none',
+              position: 'absolute',
+              top: 8,
+              left: `${tooltipLeftPct}%`,
+              transform: flipTooltipLeft ? 'translateX(calc(-100% - 14px))' : 'translateX(14px)',
+              minWidth: 186,
+              px: 1.5,
+              py: 1.15,
+              borderRadius: 1.75,
+              border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.1)'}`,
+              bgcolor: isDark ? 'rgba(11, 14, 22, 0.88)' : 'rgba(255, 255, 255, 0.92)',
+              backdropFilter: 'blur(14px)',
+              WebkitBackdropFilter: 'blur(14px)',
+              boxShadow: isDark
+                ? '0 14px 32px -8px rgba(0, 0, 0, 0.65)'
+                : '0 12px 28px -8px rgba(15, 23, 42, 0.16)',
+              transition: 'left 70ms linear',
+              zIndex: 2,
+            }}
+          >
+            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.6 }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  fontFamily: 'monospace',
+                  fontWeight: 800,
+                  fontSize: '0.7rem',
+                  color: primaryAccent,
+                }}
+              >
+                {activePoint.timestamp}
+              </Typography>
+              {activePoint.isPeak && (
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontSize: '0.64rem',
+                    fontWeight: 800,
+                    color: '#F59E0B',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  Pico
+                </Typography>
+              )}
+            </Stack>
+
             <Typography
               variant="caption"
               sx={{
-                fontFamily: 'monospace',
+                display: 'block',
                 fontWeight: 700,
-                color: 'text.secondary',
-                fontVariantNumeric: 'tabular-nums',
+                color: 'text.primary',
+                fontSize: '0.73rem',
+                mb: 0.75,
               }}
             >
-              {activePoint.timestamp}
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'text.disabled' }}>
-              •
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
               {activePoint.eventLabel}
             </Typography>
-            {pinnedIndex !== null && (
-              <Button
-                size="small"
-                variant="text"
-                onClick={() => setPinnedIndex(null)}
-                sx={{
-                  minWidth: 'auto',
-                  p: 0,
-                  ml: 0.5,
-                  fontSize: '0.7rem',
-                  textTransform: 'none',
-                  textDecoration: 'underline',
-                  color: 'text.secondary',
-                }}
-              >
-                Desafixar
-              </Button>
-            )}
-          </Stack>
-        )}
-      </Stack>
 
-      {/* Gráfico SVG direto no card principal */}
-      <Box
-        component="svg"
-        ref={svgRef}
-        viewBox={`0 0 ${width} ${height}`}
-        onPointerMove={handlePointerMove}
-        onPointerLeave={() => setScrubIndex(null)}
-        onClick={() => {
-          if (scrubIndex !== null) {
-            setPinnedIndex((prev) => (prev === scrubIndex ? null : scrubIndex));
-          }
-        }}
-        role="img"
-        aria-label="Gráfico interativo de largura de banda do IPFS"
-        sx={{
-          width: '100%',
-          height: 'auto',
-          display: 'block',
-          overflow: 'visible',
-          touchAction: 'none',
-          cursor: 'crosshair',
-          userSelect: 'none',
-        }}
-      >
-        <defs>
-          <linearGradient id={primaryGradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={primaryColor} stopOpacity={isDark ? '0.34' : '0.24'} />
-            <stop offset="75%" stopColor={primaryColor} stopOpacity="0.05" />
-            <stop offset="100%" stopColor={primaryColor} stopOpacity="0" />
-          </linearGradient>
+            <Stack spacing={0.4}>
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}>
+                <Stack direction="row" spacing={0.65} sx={{ alignItems: 'center' }}>
+                  <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: primaryStart }} />
+                  <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
+                    {primaryLabel}
+                  </Typography>
+                </Stack>
+                <Typography
+                  variant="caption"
+                  sx={{ fontWeight: 800, color: 'text.primary', fontVariantNumeric: 'tabular-nums', fontSize: '0.72rem' }}
+                >
+                  {formatSpeed(activePrimaryValue)}
+                </Typography>
+              </Stack>
 
-          <linearGradient id={secondaryGradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={secondaryColor} stopOpacity={isDark ? '0.26' : '0.18'} />
-            <stop offset="100%" stopColor={secondaryColor} stopOpacity="0" />
-          </linearGradient>
-
-          <filter id={glowFilterId} x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="2.5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
-        {/* Grade horizontal e eixo Y */}
-        {yTicks.map((val, idx) => {
-          const y = padT + plotH - (val / maxSpeed) * plotH;
-          return (
-            <g key={idx}>
-              <line
-                x1={padL}
-                y1={y}
-                x2={padL + plotW}
-                y2={y}
-                stroke={gridStroke}
-                strokeDasharray={idx === 0 ? undefined : '4 4'}
-                strokeWidth="1"
-              />
-              <text
-                x={padL - 10}
-                y={y + 4}
-                textAnchor="end"
-                fill={axisTextColor}
-                fontSize="11"
-                fontWeight="600"
-                style={{ fontVariantNumeric: 'tabular-nums' }}
-              >
-                {formatSpeed(val)}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Área e curva secundária */}
-        <path d={buildAreaFill(seriesB)} fill={`url(#${secondaryGradId})`} />
-        <path
-          d={buildCurvePath(seriesB)}
-          fill="none"
-          stroke={secondaryColor}
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-
-        {/* Área e curva principal */}
-        <path d={buildAreaFill(seriesA)} fill={`url(#${primaryGradId})`} />
-        <path
-          d={buildCurvePath(seriesA)}
-          fill="none"
-          stroke={primaryColor}
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          filter={isDark ? `url(#${glowFilterId})` : undefined}
-        />
-
-        {/* Marcadores discretos de pico */}
-        {visibleData.map((pt, idx) => {
-          if (!pt.isPeak || !coordsA[idx]) return null;
-          const { x, y } = coordsA[idx];
-          return (
-            <circle
-              key={`peak-${pt.id}`}
-              cx={x}
-              cy={y}
-              r="4.5"
-              fill="#f59e0b"
-              fillOpacity="0.25"
-              stroke="#f59e0b"
-              strokeWidth="1.5"
-            />
-          );
-        })}
-
-        {/* Rótulos do eixo X */}
-        {visibleData.map((pt, idx) => {
-          const step = Math.max(1, Math.floor(visibleData.length / 6));
-          const showLabel = idx % step === 0 || idx === visibleData.length - 1;
-          if (!showLabel || !coordsA[idx]) return null;
-          return (
-            <text
-              key={`lbl-${pt.id}`}
-              x={coordsA[idx].x}
-              y={padT + plotH + 20}
-              textAnchor="middle"
-              fill={axisTextColor}
-              fontSize="11"
-              style={{ fontVariantNumeric: 'tabular-nums' }}
-            >
-              {pt.timestamp}
-            </text>
-          );
-        })}
-
-        {/* Crosshair vertical interativo */}
-        {activeCoordA && (
-          <g>
-            <line
-              x1={activeCoordA.x}
-              y1={padT - 4}
-              x2={activeCoordA.x}
-              y2={padT + plotH}
-              stroke={primaryColor}
-              strokeWidth="1.25"
-              strokeDasharray="3 3"
-              opacity="0.85"
-            />
-            <circle
-              cx={activeCoordA.x}
-              cy={activeCoordA.y}
-              r="5"
-              fill={dotFill}
-              stroke={primaryColor}
-              strokeWidth="2.5"
-            />
-            {activeCoordB && (
-              <circle
-                cx={activeCoordB.x}
-                cy={activeCoordB.y}
-                r="4"
-                fill={dotFill}
-                stroke={secondaryColor}
-                strokeWidth="2"
-              />
-            )}
-          </g>
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}>
+                <Stack direction="row" spacing={0.65} sx={{ alignItems: 'center' }}>
+                  <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: secondaryStart }} />
+                  <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
+                    {secondaryLabel}
+                  </Typography>
+                </Stack>
+                <Typography
+                  variant="caption"
+                  sx={{ fontWeight: 800, color: 'text.primary', fontVariantNumeric: 'tabular-nums', fontSize: '0.72rem' }}
+                >
+                  {formatSpeed(activeSecondaryValue)}
+                </Typography>
+              </Stack>
+            </Stack>
+          </Box>
         )}
       </Box>
     </Box>
