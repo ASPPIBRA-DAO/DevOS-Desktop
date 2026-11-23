@@ -24,7 +24,7 @@ export const currentEdition: EditionConfig = {
         {
           title: 'Visão Geral',
           path: '/',
-          icon: 'solar:home-angle-bold-duotone',
+          icon: 'solar:widget-5-bold-duotone',
         },
       ],
     },
@@ -60,7 +60,7 @@ export const currentEdition: EditionConfig = {
     {
       path: '/',
       label: 'Visão Geral',
-      icon: 'solar:home-angle-bold-duotone',
+      icon: 'solar:widget-5-bold-duotone',
       component: NodeDashboardPage,
     },
     {
