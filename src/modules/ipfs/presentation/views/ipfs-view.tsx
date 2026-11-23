@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -23,6 +24,7 @@ import { IpfsStorageOverviewCard } from '../components/ipfs-storage-overview-car
  * Compartilhada retrocompativelmente entre DevOS Node e DevOS Cockpit.
  */
 export function IpfsView() {
+  const navigate = useNavigate();
   const {
     status,
     loading: daemonLoading,
@@ -124,6 +126,7 @@ export function IpfsView() {
         <IpfsStorageProviders
           localRepoBytes={status?.repo_size_bytes ?? 0}
           onRefreshLocal={refreshDaemon}
+          onSelectProvider={(providerId) => navigate(`/devos/ipfs/${providerId}`)}
         />
       </Box>
 
