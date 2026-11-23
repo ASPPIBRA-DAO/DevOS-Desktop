@@ -127,11 +127,18 @@ A comunicação entre React e Rust passa exclusivamente por:
   - `PowerButton`: atualmente controla o estado local `isNodeActive`; na fase de integração, será conectado a `startDaemon()` / `stopDaemon()` de `useIpfsDaemon`.
   - `IPFSBandwidthChart`: recebe `isLive={isNodeActive}` e `isNodeOnline={effectiveOnline}`; curva de `Kb/s` aguardando comando Rust `/api/v0/stats/bw`.
 
-#### Seção 2 — Rede de Pinning
-- **Componentes atuais:** cabeçalho com chip `REDE DE PINNING` + indicador de estado (`Todos os Nós Aptos a Recompensa` / `Nó em Espera (Desligado)`) + grid responsivo de 4 cards (`PINNING_NODES`).
-- **Objetivo:** *(pronto para receber definição detalhada de negócio/UX e mapeamento de dados reais)*
-- **Comportamento esperado com o Controle Mestre:** refletir visualmente quando o nó estiver ligado ou desligado.
-- **Estado de Integração:** dados atualmente estáticos (`PINNING_NODES`).
+#### Seção 2 — Serviços de Pinning Disponíveis (Rede de Pinning & Provedores PSA)
+- **Propósito Central:** demonstrar e gerenciar os **serviços de pinning (fixação) disponíveis** para o usuário (combinando o nó local com provedores externos compatíveis com *IPFS Pinning Service API — PSA*, como o **Pinata**), explicando e habilitando redundância real para que arquivos/CIDs não sejam removidos pela coleta de lixo (*garbage collection*) da rede.
+- **Pilares Funcionais da Seção:**
+  1. **Disponibilidade Contínua (24/7):** garante que conteúdos fixados em provedores remotos (ex.: Pinata) permaneçam acessíveis na rede IPFS mesmo quando o computador ou o aplicativo local do usuário estiver desligado.
+  2. **Alívio de Carga Local:** reduz a dependência exclusiva de disco e banda de upload do nó local, distribuindo entrega e persistência.
+  3. **Gateways Dedicados / CDN & Integração PSA:** exibe provedores configuráveis com suporte a fixação de arquivos/pastas/CIDs, entrega rápida via gateways dedicados e status de conexão/cota.
+  4. **Transparência de Provedores:** cada card apresenta a identificação do serviço/nó de pinning, status de conexão/verificação, disponibilidade, volume/cota ou métricas operacionais e ação de configurar/conectar.
+- **Comportamento esperado com o Controle Mestre (`PowerButton`):**
+  - Diferenciar claramente o estado do **nó local** (que acompanha o `PowerButton`: `Ativo` ↔ `Nó em Espera (Desligado)`) dos **provedores remotos de pinning** (que continuam disponíveis na nuvem mesmo com o nó local desligado).
+- **Estado de Integração:**
+  - *UI atual:* exibe grid responsivo de 4 cards (`PINNING_NODES`, atualmente estático).
+  - *Backend Rust existente:* `src-tauri/src/modules/ipfs/pinning.rs` já prevê suporte à especificação **IPFS Pinning Service API (PSA)**; pendente expor comandos IPC de listagem/configuração de provedores remotos (ex.: Pinata) na UI.
 
 #### Seção 3 — Pares Conectados (Mapa Global & Tabela de Peers P2P)
 - **Propósito Central:** apresentar a distribuição geográfica e os detalhes técnicos dos nós *peer-to-peer* conectados ao nó IPFS local, substituindo o bloco estático provisório `Armazenamento em Nuvem (Cluster)`.
