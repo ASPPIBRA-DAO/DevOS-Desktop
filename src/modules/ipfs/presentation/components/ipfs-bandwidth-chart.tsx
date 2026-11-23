@@ -3,12 +3,8 @@ import React, { useId, useRef, useMemo, useState, useEffect } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
-import Tooltip from '@mui/material/Tooltip';
-import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme, keyframes } from '@mui/material/styles';
-
-import { Iconify } from 'src/shared/components/iconify';
 
 // ----------------------------------------------------------------------
 // Tipos públicos do monitor de largura de banda IPFS
@@ -45,6 +41,8 @@ export interface IPFSBandwidthChartProps {
   hostedStorageGb?: number;
   /** Indica se o daemon IPFS local está online */
   isNodeOnline?: boolean;
+  /** Controla externamente se a telemetria ao vivo está ativa */
+  isLive?: boolean;
   initialTimeframe?: TimeframeOption;
   initialMode?: ViewModeOption;
 }
@@ -202,6 +200,7 @@ function buildMonotoneSplinePath(pts: Point2D[]): string {
 
 export function IPFSBandwidthChart({
   isNodeOnline = true,
+  isLive = true,
   initialTimeframe = '15m',
   initialMode = 'simple',
 }: IPFSBandwidthChartProps) {
@@ -212,7 +211,6 @@ export function IPFSBandwidthChart({
   const [series, setSeries] = useState<BandwidthDataPoint[]>(() => generateTelemetrySeries(48));
   const [timeframe, setTimeframe] = useState<TimeframeOption>(initialTimeframe);
   const [viewMode, setViewMode] = useState<ViewModeOption>(initialMode);
-  const [isLive, setIsLive] = useState<boolean>(true);
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
   const [pinnedIndex, setPinnedIndex] = useState<number | null>(null);
 
@@ -581,22 +579,6 @@ export function IPFSBandwidthChart({
               );
             })}
           </Box>
-
-          {/* Pausar / Retomar */}
-          <Tooltip title={isLive ? 'Pausar atualização ao vivo' : 'Retomar atualização ao vivo'}>
-            <IconButton
-              size="small"
-              onClick={() => setIsLive((prev) => !prev)}
-              sx={{
-                border: `1px solid ${subtleBorder}`,
-                bgcolor: pillBg,
-                borderRadius: 1.25,
-                color: isLive ? primaryAccent : '#00A76F',
-              }}
-            >
-              <Iconify icon={isLive ? 'solar:pause-bold' : 'solar:play-bold'} width={15} />
-            </IconButton>
-          </Tooltip>
         </Stack>
       </Stack>
 
