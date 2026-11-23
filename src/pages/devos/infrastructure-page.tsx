@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
+import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 
 import { IpfsCube } from 'src/shared/components/ipfs-cube';
@@ -111,6 +112,9 @@ const CLUSTER_BUCKETS: ClusterBucket[] = [
 
 export function InfrastructurePage() {
   const { isOnline, peersCount, repoSizeBytes } = useIpfsDaemon();
+  const [isNodeActive, setIsNodeActive] = useState<boolean>(true);
+
+  const effectiveOnline = isNodeActive && isOnline;
 
   return (
     <>
@@ -149,12 +153,49 @@ export function InfrastructurePage() {
                 borderRadius: 0.75,
               }}
             />
+
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => setIsNodeActive((prev) => !prev)}
+              startIcon={
+                <Iconify
+                  icon={isNodeActive ? 'solar:power-bold-duotone' : 'solar:play-circle-bold-duotone'}
+                  width={16}
+                />
+              }
+              sx={{
+                borderRadius: 1.5,
+                textTransform: 'none',
+                fontWeight: 700,
+                fontSize: '0.78rem',
+                px: 1.75,
+                py: 0.65,
+                borderColor: isNodeActive
+                  ? 'rgba(0, 167, 111, 0.35)'
+                  : 'rgba(145, 158, 171, 0.35)',
+                bgcolor: isNodeActive
+                  ? 'rgba(0, 167, 111, 0.1)'
+                  : 'rgba(145, 158, 171, 0.08)',
+                color: isNodeActive ? colors.primary.main : 'text.secondary',
+                '&:hover': {
+                  borderColor: isNodeActive ? '#FF5630' : colors.primary.main,
+                  bgcolor: isNodeActive
+                    ? 'rgba(255, 86, 48, 0.1)'
+                    : 'rgba(0, 167, 111, 0.16)',
+                  color: isNodeActive ? '#FF5630' : colors.primary.main,
+                },
+              }}
+            >
+              {isNodeActive ? 'Desligar Nó' : 'Ligar Nó'}
+            </Button>
           </Box>
 
           <IPFSBandwidthChart
             peerCount={peersCount}
             repoSizeBytes={repoSizeBytes}
-            isNodeOnline={isOnline}
+            isNodeOnline={effectiveOnline}
+            isLive={isNodeActive}
             initialTimeframe="15m"
             initialMode="simple"
           />
@@ -191,19 +232,19 @@ export function InfrastructurePage() {
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                bgcolor: colors.primary.main,
-                boxShadow: '0 0 8px #00A76F',
+                bgcolor: isNodeActive ? colors.primary.main : colors.warning.main,
+                boxShadow: isNodeActive ? '0 0 8px #00A76F' : '0 0 8px #FFAB00',
               }}
             />
             <Typography
               variant="caption"
               sx={{
                 fontWeight: 700,
-                color: colors.primary.main,
+                color: isNodeActive ? colors.primary.main : colors.warning.main,
                 fontSize: '0.78rem',
               }}
             >
-              Todos os Nós Aptos a Recompensa
+              {isNodeActive ? 'Todos os Nós Aptos a Recompensa' : 'Nó em Espera (Desligado)'}
             </Typography>
           </Stack>
         </Box>
