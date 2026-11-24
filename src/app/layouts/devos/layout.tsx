@@ -79,7 +79,7 @@ function devosLayoutVars(theme: Theme) {
   return {
     '--layout-transition-easing': 'linear',
     '--layout-transition-duration': '120ms',
-    '--layout-nav-zIndex': theme.zIndex.drawer + 1,
+    '--layout-nav-zIndex': theme.zIndex.appBar + 2,
     '--layout-header-zIndex': theme.zIndex.appBar + 1,
     '--layout-nav-mini-width': '64px',
     '--layout-nav-vertical-width': '220px',
@@ -111,6 +111,7 @@ const NavRoot = styled('div', {
   shouldForwardProp: (prop: string) => !['isNavMini', 'layoutQuery', 'sx'].includes(prop),
 })<NavRootProps>(({ isNavMini, layoutQuery = 'md', theme }) => ({
   ...getLiquidGlassSx({ isDark: false, borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
+  backgroundColor: 'rgba(255, 255, 255, 0.56)',
   top: 10,
   left: 10,
   height: 'calc(100vh - 20px)',
@@ -124,6 +125,7 @@ const NavRoot = styled('div', {
 
   ...theme.applyStyles('dark', {
     ...getLiquidGlassSx({ isDark: true, borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
+    backgroundColor: 'rgba(15, 20, 28, 0.72)',
     position: 'fixed',
   }),
 
@@ -240,6 +242,7 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
       sx={[
         {
           ...getLiquidGlassSx({ isDark: false, borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
+          backgroundColor: 'rgba(255, 255, 255, 0.56)',
           '--layout-header-desktop-height': '50px',
           '--layout-header-mobile-height': '46px',
           position: 'sticky',
@@ -262,6 +265,7 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
 
           ...theme.applyStyles('dark', {
             ...getLiquidGlassSx({ isDark: true, borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
+            backgroundColor: 'rgba(15, 20, 28, 0.72)',
             position: 'sticky',
           }),
         },
