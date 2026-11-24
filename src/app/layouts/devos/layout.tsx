@@ -19,6 +19,7 @@ import { paths } from 'src/app/router/paths';
 import { useBootstrap } from 'src/app/bootstrap';
 import { usePathname } from 'src/app/router/hooks';
 
+import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 import { WindowModeToggle } from 'src/shared/components/window-mode-toggle';
 
 import { Logo } from 'src/components/logo';
@@ -109,6 +110,7 @@ type NavRootProps = {
 const NavRoot = styled('div', {
   shouldForwardProp: (prop: string) => !['isNavMini', 'layoutQuery', 'sx'].includes(prop),
 })<NavRootProps>(({ isNavMini, layoutQuery = 'md', theme }) => ({
+  ...getLiquidGlassSx({ isDark: false, borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
   top: 10,
   left: 10,
   height: 'calc(100vh - 20px)',
@@ -120,37 +122,9 @@ const NavRoot = styled('div', {
   borderRadius: 14,
   overflow: 'visible',
 
-  // 💎 CRISTAL LÍQUIDO LAPIDADO — PADRÃO OFICIAL CARBONO & OURO BINANCE
-  background:
-    'linear-gradient(160deg, rgba(255, 255, 255, 0.88) 0%, rgba(248, 250, 252, 0.84) 55%, rgba(241, 245, 249, 0.9) 100%)',
-  border: '1px solid rgba(240, 185, 11, 0.28)',
-  boxShadow:
-    '0 12px 30px -8px rgba(15, 23, 42, 0.12), 0 4px 14px -6px rgba(240, 185, 11, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.96)',
-
-  // ✨ REFLEXO GLOSSY DIAGONAL 3D (WET GLASS SHEEN)
-  '&::before': {
-    content: '""',
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '100%',
-    borderRadius: 'inherit',
-    background:
-      'linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(240, 185, 11, 0.04) 28%, transparent 58%)',
-    pointerEvents: 'none',
-    zIndex: 1,
-  },
-
-  // 🌑 MODO DARK (CARBONO BINANCE FLUTUANTE 60 FPS)
   ...theme.applyStyles('dark', {
-    background: 'linear-gradient(160deg, rgba(24, 26, 32, 0.94) 0%, rgba(11, 14, 17, 0.96) 100%)',
-    border: '1px solid rgba(240, 185, 11, 0.24)',
-    boxShadow: '0 14px 36px -6px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(252, 213, 53, 0.12)',
-    '&::before': {
-      background:
-        'linear-gradient(135deg, rgba(252, 213, 53, 0.08) 0%, rgba(255, 255, 255, 0.02) 30%, transparent 60%)',
-    },
+    ...getLiquidGlassSx({ isDark: true, borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
+    position: 'fixed',
   }),
 
   transition: theme.transitions.create(
@@ -265,6 +239,7 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
       }}
       sx={[
         {
+          ...getLiquidGlassSx({ isDark: false, borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
           '--layout-header-desktop-height': '50px',
           '--layout-header-mobile-height': '46px',
           position: 'sticky',
@@ -283,57 +258,11 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
           backfaceVisibility: 'hidden',
           WebkitBackfaceVisibility: 'hidden',
           willChange: 'transform',
-
-          // 💎 CABEÇALHO CRISTAL LÍQUIDO — CARBONO & OURO BINANCE
-          background:
-            'linear-gradient(160deg, rgba(255, 255, 255, 0.88) 0%, rgba(248, 250, 252, 0.84) 55%, rgba(241, 245, 249, 0.9) 100%)',
-          border: '1px solid rgba(240, 185, 11, 0.28)',
-          boxShadow:
-            '0 8px 24px -6px rgba(15, 23, 42, 0.1), 0 2px 10px -4px rgba(240, 185, 11, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.96)',
           zIndex: 'var(--layout-header-zIndex)',
-          contain: 'paint',
-
-          '&::before': {
-            content: '""',
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: '100%',
-            borderRadius: 'inherit',
-            background:
-              'linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(240, 185, 11, 0.04) 28%, transparent 58%)',
-            pointerEvents: 'none',
-            zIndex: 1,
-          },
-
-          '&::after': {
-            content: '""',
-            position: 'absolute',
-            bottom: 0,
-            left: 0,
-            width: '100%',
-            height: '1.5px',
-            background:
-              'linear-gradient(90deg, rgba(240, 185, 11, 0.72) 0%, rgba(148, 163, 184, 0.24) 45%, rgba(240, 185, 11, 0.48) 100%)',
-            pointerEvents: 'none',
-            zIndex: 2,
-          },
 
           ...theme.applyStyles('dark', {
-            background:
-              'linear-gradient(160deg, rgba(24, 26, 32, 0.94) 0%, rgba(11, 14, 17, 0.96) 100%)',
-            border: '1px solid rgba(240, 185, 11, 0.24)',
-            boxShadow:
-              '0 10px 28px -4px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(252, 213, 53, 0.12)',
-            '&::before': {
-              background:
-                'linear-gradient(135deg, rgba(252, 213, 53, 0.08) 0%, rgba(255, 255, 255, 0.02) 30%, transparent 60%)',
-            },
-            '&::after': {
-              background:
-                'linear-gradient(90deg, rgba(252, 213, 53, 0.65) 0%, rgba(255, 255, 255, 0.1) 45%, rgba(240, 185, 11, 0.45) 100%)',
-            },
+            ...getLiquidGlassSx({ isDark: true, borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
+            position: 'sticky',
           }),
         },
       ]}
