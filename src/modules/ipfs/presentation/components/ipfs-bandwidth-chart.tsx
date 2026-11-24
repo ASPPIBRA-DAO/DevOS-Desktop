@@ -6,6 +6,8 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme, keyframes } from '@mui/material/styles';
 
+import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
+
 // ----------------------------------------------------------------------
 // Tipos públicos do monitor de largura de banda IPFS
 // ----------------------------------------------------------------------
@@ -364,10 +366,6 @@ export function IPFSBandwidthChart({
   const baseLineStroke = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.11)';
   const axisTextColor = isDark ? '#94a3b8' : '#64748b';
   const dotFill = isDark ? '#0D111A' : '#FFFFFF';
-  const surfaceBg = isDark
-    ? 'linear-gradient(165deg, rgba(13, 17, 26, 0.94) 0%, rgba(8, 11, 18, 0.98) 100%)'
-    : 'linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(248, 250, 252, 0.88) 55%, rgba(241, 245, 249, 0.94) 100%)';
-  const borderColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.92)';
   const subtleBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
   const pillBg = isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(15, 23, 42, 0.04)';
 
@@ -391,18 +389,13 @@ export function IPFSBandwidthChart({
 
   return (
     <Box
-      sx={{
-        width: '100%',
-        p: { xs: 2, sm: 3 },
-        borderRadius: 2.5,
-        border: `1px solid ${borderColor}`,
-        background: surfaceBg,
-        backdropFilter: 'blur(20px) saturate(180%)',
-        WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-        boxShadow: isDark
-          ? '0 20px 48px -16px rgba(0, 0, 0, 0.6)'
-          : '0 12px 30px -8px rgba(15, 23, 42, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.04)',
-      }}
+      sx={[
+        getLiquidGlassSx({ isDark, borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
+        {
+          width: '100%',
+          p: { xs: 2, sm: 3 },
+        },
+      ]}
     >
       {/* Cabeçalho compacto em uma linha */}
       <Stack
