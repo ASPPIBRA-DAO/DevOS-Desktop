@@ -1,82 +1,27 @@
 import type { Theme, Components } from '@mui/material/styles';
 
+import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
+
 /**
  * Agregador de overrides de componentes do MUI.
  * Sistema Visual Oficial: Vidro Refrativo Neutro / Cristal (Liquid Glass Estático).
+ * Fonte única de verdade: `src/shared/components/liquid-glass/liquid-glass.ts`.
  *
  * Blindagens aplicadas:
- * - `variant="elevation"` (padrão): Vidro Refrativo Neutro (`conic-gradient -75deg`, bisel `inset`, `blur(2px)` leve).
- * - `variant="outlined"` (grades densas / planilhas / subcards): Cristal Leve sem blur e sem `::after` (zero borda dupla).
+ * - `variant="elevation"` (padrão): herda diretamente `getLiquidGlassSx()`.
+ * - `variant="outlined"` (grades densas / planilhas / subcards): Cristal Leve sem blur e sem `::after`.
  * - `@media print`: Reset integral para impressão A4/PDF limpa sem rasterização de vidro.
  */
 export const components: Components<Theme> = {
   MuiCard: {
     styleOverrides: {
       root: ({ theme }) => ({
-        position: 'relative',
-        borderRadius: 20,
+        ...getLiquidGlassSx({ isDark: false, borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
         overflow: 'hidden',
-        border: 'none',
         backgroundColor: 'transparent',
-        backgroundImage:
-          'linear-gradient(-75deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16))',
-        backdropFilter: 'blur(2px)',
-        WebkitBackdropFilter: 'blur(2px)',
-        boxShadow: [
-          'inset 0 2px 2px rgba(0, 0, 0, 0.05)',
-          'inset 0 -2px 2px rgba(255, 255, 255, 0.65)',
-          '0 6px 14px -4px rgba(0, 0, 0, 0.14)',
-          '0 0 2px 3px inset rgba(255, 255, 255, 0.28)',
-        ].join(', '),
-        // Aro refrativo estático (conic-gradient a -75deg vazado via mask-composite)
-        '&::after': {
-          content: '""',
-          position: 'absolute',
-          inset: 0,
-          borderRadius: 'inherit',
-          padding: '1.5px',
-          boxSizing: 'border-box',
-          pointerEvents: 'none',
-          zIndex: 3,
-          background: `conic-gradient(
-            from -75deg at 50% 50%,
-            rgba(0, 0, 0, 0.42),
-            rgba(0, 0, 0, 0) 5% 40%,
-            rgba(0, 0, 0, 0.42) 50%,
-            rgba(0, 0, 0, 0) 60% 95%,
-            rgba(0, 0, 0, 0.42)
-          ),
-          linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.55))`,
-          WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-          WebkitMaskComposite: 'xor',
-          mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-          maskComposite: 'exclude',
-          boxShadow: 'inset 0 0 0 0.75px rgba(255, 255, 255, 0.55)',
-        },
         ...theme.applyStyles('dark', {
+          ...getLiquidGlassSx({ isDark: true, borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
           backgroundColor: 'transparent',
-          backgroundImage:
-            'linear-gradient(-75deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04))',
-          backdropFilter: 'blur(2px)',
-          WebkitBackdropFilter: 'blur(2px)',
-          boxShadow: [
-            'inset 0 2px 2px rgba(0, 0, 0, 0.35)',
-            'inset 0 -2px 2px rgba(255, 255, 255, 0.18)',
-            '0 8px 20px -6px rgba(0, 0, 0, 0.55)',
-            '0 0 2px 3px inset rgba(255, 255, 255, 0.08)',
-          ].join(', '),
-          '&::after': {
-            background: `conic-gradient(
-              from -75deg at 50% 50%,
-              rgba(255, 255, 255, 0.38),
-              rgba(255, 255, 255, 0.04) 5% 40%,
-              rgba(255, 255, 255, 0.38) 50%,
-              rgba(255, 255, 255, 0.04) 60% 95%,
-              rgba(255, 255, 255, 0.38)
-            ),
-            linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.12))`,
-            boxShadow: 'inset 0 0 0 0.75px rgba(255, 255, 255, 0.22)',
-          },
         }),
         '&.MuiPaper-outlined': {
           backgroundColor: 'rgba(255, 255, 255, 0.72)',
@@ -98,6 +43,7 @@ export const components: Components<Theme> = {
           }),
         },
         '@media print': {
+          background: 'none !important',
           backgroundImage: 'none !important',
           backgroundColor: '#FFFFFF !important',
           backdropFilter: 'none !important',
