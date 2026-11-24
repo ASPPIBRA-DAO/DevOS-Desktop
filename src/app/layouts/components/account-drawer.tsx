@@ -209,17 +209,12 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
               const isDark = theme.palette.mode === 'dark';
               return {
                 ...getLiquidGlassSx({ isDark, borderRadius: 0, borderWidth: 1.5, enableBlur: true }),
+                position: 'fixed',
                 width: { xs: '100%', sm: 344 },
                 maxWidth: '100vw',
                 display: 'flex',
                 flexDirection: 'column',
                 overflow: 'hidden',
-                backgroundColor: isDark ? 'rgba(15, 20, 28, 0.88)' : 'rgba(248, 250, 252, 0.86)',
-                backdropFilter: 'blur(18px) saturate(150%)',
-                WebkitBackdropFilter: 'blur(18px) saturate(150%)',
-                boxShadow: isDark
-                  ? '-16px 0 42px -12px rgba(0, 0, 0, 0.72)'
-                  : '-16px 0 40px -14px rgba(15, 23, 42, 0.16)',
               };
             },
           },
