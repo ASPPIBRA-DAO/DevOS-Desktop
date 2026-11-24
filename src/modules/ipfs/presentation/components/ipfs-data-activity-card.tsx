@@ -9,6 +9,7 @@ import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { Iconify } from 'src/shared/components/iconify';
+import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
 // ----------------------------------------------------------------------
 // Tipos públicos do gráfico de Atividade de Dados
@@ -120,20 +121,15 @@ export function IpfsDataActivityCard({
 
   return (
     <Box
-      sx={{
-        p: 3,
-        height: '100%',
-        borderRadius: 2.5,
-        bgcolor: isDark ? 'rgba(22, 28, 36, 0.9)' : '#FFFFFF',
-        border: isDark
-          ? '1px solid rgba(255, 255, 255, 0.08)'
-          : '1px solid rgba(145, 158, 171, 0.14)',
-        boxShadow: isDark
-          ? '0 12px 28px -8px rgba(0, 0, 0, 0.45)'
-          : '0 8px 24px -6px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.03)',
-        display: 'flex',
-        flexDirection: 'column',
-      }}
+      sx={[
+        getLiquidGlassSx({ isDark, borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
+        {
+          p: 3,
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+        },
+      ]}
     >
       {/* Cabeçalho: Título + Seletor de Período */}
       <Stack
