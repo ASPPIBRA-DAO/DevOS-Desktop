@@ -70,11 +70,7 @@ export function AppCommunicationCarousel({ list, sx, ...other }: Props) {
   return (
     <Card
       sx={{
-        borderRadius: 2,
         overflow: 'hidden',
-        bgcolor: 'background.paper',
-        border: (theme) => `1px solid ${theme.palette.divider}`,
-        boxShadow: (theme) => theme.customShadows?.card || 1,
         ...sx,
       }}
       {...other}
