@@ -3,10 +3,12 @@ import React, { useState } from 'react';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
+import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { IpfsCube } from 'src/shared/components/ipfs-cube';
 import { PowerButton } from 'src/shared/components/power-button';
+import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
 import { colors } from 'src/theme';
 import { CONFIG } from 'src/global-config';
@@ -111,6 +113,8 @@ const CLUSTER_BUCKETS: ClusterBucket[] = [
 ];
 
 export function InfrastructurePage() {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
   const { isOnline, peersCount, repoSizeBytes } = useIpfsDaemon();
   const [isNodeActive, setIsNodeActive] = useState<boolean>(true);
 
@@ -254,24 +258,12 @@ export function InfrastructurePage() {
             return (
               <Box
                 key={node.id}
-                sx={{
-                  position: 'relative',
-                  p: 2.5,
-                  borderRadius: 2.5,
-                  background:
-                    'linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(248, 250, 252, 0.80) 50%, rgba(241, 245, 249, 0.90) 100%)',
-                  backdropFilter: 'blur(20px) saturate(180%)',
-                  WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-                  border: '1px solid rgba(255, 255, 255, 0.9)',
-                  boxShadow:
-                    '0 12px 30px -8px rgba(15, 23, 42, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.04)',
-                  transition: 'all 0.25s ease',
-                  '&:hover': {
-                    transform: 'translateY(-2px)',
-                    boxShadow: '0 16px 36px -8px rgba(0, 167, 111, 0.15)',
-                    borderColor: 'rgba(0, 167, 111, 0.35)',
+                sx={[
+                  getLiquidGlassSx({ isDark, borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
+                  {
+                    p: 2.5,
                   },
-                }}
+                ]}
               >
                 {/* Cabeçalho do Card: ID do Nó + APY */}
                 <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
@@ -434,17 +426,12 @@ export function InfrastructurePage() {
 
         {/* Seção Inferior: Armazenamento em Nuvem (Cluster) */}
         <Box
-          sx={{
-            p: { xs: 2.5, md: 3 },
-            borderRadius: 2.5,
-            background:
-              'linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(248, 250, 252, 0.80) 50%, rgba(241, 245, 249, 0.90) 100%)',
-            backdropFilter: 'blur(20px) saturate(180%)',
-            WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-            border: '1px solid rgba(255, 255, 255, 0.9)',
-            boxShadow:
-              '0 12px 30px -8px rgba(15, 23, 42, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.04)',
-          }}
+          sx={[
+            getLiquidGlassSx({ isDark, borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
+            {
+              p: { xs: 2.5, md: 3 },
+            },
+          ]}
         >
           {/* Topo do Cluster */}
           <Stack
