@@ -66,7 +66,7 @@ export function IpfsView() {
             />
           </Box>
           <Typography variant="body2" sx={{ color: colors.text.secondary }}>
-            Gerencie seus espaços de armazenamento local, Pinata e Cluster DePIN.
+            Gerencie seus espaços de Armazenamento Local, Google Drive e IPFS.
           </Typography>
         </Box>
       </Box>
