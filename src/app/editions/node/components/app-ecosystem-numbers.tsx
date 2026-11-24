@@ -53,9 +53,6 @@ export function AppEcosystemNumbers({ metrics }: Props) {
               flexDirection: 'column',
               alignItems: 'center',
               textAlign: 'center',
-              borderRadius: 2,
-              bgcolor: 'background.paper',
-              border: (theme) => `1px solid ${theme.palette.divider}`,
             }}
           >
             <Box
