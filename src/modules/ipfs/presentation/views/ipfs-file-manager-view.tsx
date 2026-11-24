@@ -26,6 +26,7 @@ import TableContainer from '@mui/material/TableContainer';
 
 import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
+import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
 import { useIpfsStorage } from '../../hooks/use-ipfs-storage';
 
@@ -513,20 +514,17 @@ export function IpfsFileManagerView() {
                 <Box
                   key={folder.id}
                   onClick={() => setSelectedFolderId(isSelected ? null : folder.id)}
-                  sx={{
-                    p: 2.5,
-                    borderRadius: 2,
-                    bgcolor: cardBg,
-                    border: isSelected ? '1.5px solid #00A76F' : cardBorder,
-                    cursor: 'pointer',
-                    transition: 'all 180ms ease',
-                    '&:hover': {
-                      transform: 'translateY(-2px)',
-                      boxShadow: isDark
-                        ? '0 12px 24px -8px rgba(0,0,0,0.5)'
-                        : '0 10px 24px -8px rgba(15,23,42,0.1)',
+                  sx={[
+                    getLiquidGlassSx({ isDark, borderRadius: 16, borderWidth: 1.5, enableBlur: false }),
+                    {
+                      p: 2.5,
+                      cursor: 'pointer',
+                      ...(isSelected && {
+                        outline: '2px solid #00A76F',
+                        outlineOffset: 1,
+                      }),
                     },
-                  }}
+                  ]}
                 >
                   <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
                     <Iconify icon="solar:folder-with-files-bold-duotone" width={34} sx={{ color: '#FFAB00' }} />
@@ -612,19 +610,12 @@ export function IpfsFileManagerView() {
                 return (
                   <Box
                     key={file.id}
-                    sx={{
-                      p: 2.5,
-                      borderRadius: 2,
-                      bgcolor: cardBg,
-                      border: cardBorder,
-                      transition: 'all 180ms ease',
-                      '&:hover': {
-                        transform: 'translateY(-2px)',
-                        boxShadow: isDark
-                          ? '0 12px 24px -8px rgba(0,0,0,0.5)'
-                          : '0 10px 24px -8px rgba(15,23,42,0.1)',
+                    sx={[
+                      getLiquidGlassSx({ isDark, borderRadius: 16, borderWidth: 1.5, enableBlur: false }),
+                      {
+                        p: 2.5,
                       },
-                    }}
+                    ]}
                   >
                     <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
                       <Box
