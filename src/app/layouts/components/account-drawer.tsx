@@ -24,6 +24,7 @@ import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
 import { Scrollbar } from 'src/shared/components/scrollbar';
 import { AnimateBorder } from 'src/shared/components/animate';
+import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
 import { useAccountFacade, deriveDefaultUserNumber } from 'src/sections/account/use-account';
 
@@ -204,36 +205,23 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
             },
           },
           paper: {
-            sx: (theme) => ({
-              width: { xs: '100%', sm: 344 },
-              maxWidth: '100vw',
-              display: 'flex',
-              flexDirection: 'column',
-              overflow: 'hidden',
-              backgroundColor: 'transparent',
-              backgroundImage:
-                theme.palette.mode === 'dark'
-                  ? [
-                      'linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, transparent 45%)',
-                      'radial-gradient(ellipse 70% 35% at 0% 0%, rgba(240, 185, 11, 0.14) 0%, transparent 70%)',
-                      'linear-gradient(165deg, rgba(22, 26, 34, 0.94) 0%, rgba(11, 14, 17, 0.97) 100%)',
-                    ].join(', ')
-                  : [
-                      'linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.18) 32%, transparent 60%)',
-                      'radial-gradient(ellipse 70% 34% at 0% 0%, rgba(240, 185, 11, 0.14) 0%, transparent 70%)',
-                      'linear-gradient(165deg, rgba(255, 255, 255, 0.86) 0%, rgba(241, 245, 249, 0.82) 55%, rgba(226, 232, 240, 0.86) 100%)',
-                    ].join(', '),
-              backdropFilter: 'blur(22px) saturate(170%)',
-              WebkitBackdropFilter: 'blur(22px) saturate(170%)',
-              borderLeft:
-                theme.palette.mode === 'dark'
-                  ? '1px solid rgba(240, 185, 11, 0.28)'
-                  : '1px solid rgba(240, 185, 11, 0.36)',
-              boxShadow:
-                theme.palette.mode === 'dark'
+            sx: (theme) => {
+              const isDark = theme.palette.mode === 'dark';
+              return {
+                ...getLiquidGlassSx({ isDark, borderRadius: 0, borderWidth: 1.5, enableBlur: true }),
+                width: { xs: '100%', sm: 344 },
+                maxWidth: '100vw',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+                backgroundColor: isDark ? 'rgba(15, 20, 28, 0.88)' : 'rgba(248, 250, 252, 0.86)',
+                backdropFilter: 'blur(18px) saturate(150%)',
+                WebkitBackdropFilter: 'blur(18px) saturate(150%)',
+                boxShadow: isDark
                   ? '-16px 0 42px -12px rgba(0, 0, 0, 0.72)'
-                  : '-16px 0 40px -14px rgba(15, 23, 42, 0.18)',
-            }),
+                  : '-16px 0 40px -14px rgba(15, 23, 42, 0.16)',
+              };
+            },
           },
         }}
       >
