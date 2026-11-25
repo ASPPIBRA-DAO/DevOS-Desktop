@@ -1,6 +1,7 @@
 import type { ManagedPinRecord } from '../../../../platform/tauri';
 
 import React, { useState } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Table from '@mui/material/Table';
@@ -12,6 +13,7 @@ import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
 import Typography from '@mui/material/Typography';
 import DialogTitle from '@mui/material/DialogTitle';
+import { alpha, useTheme } from '@mui/material/styles';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import TableContainer from '@mui/material/TableContainer';
@@ -19,8 +21,6 @@ import CircularProgress from '@mui/material/CircularProgress';
 import DialogContentText from '@mui/material/DialogContentText';
 
 import { Card, StatusBadge } from 'src/shared/components/data-display';
-
-import { colors } from 'src/theme';
 
 export interface IpfsFileListProps {
   files: ManagedPinRecord[];
@@ -49,6 +49,8 @@ export function IpfsFileList({
   selectedCid,
   onSelectCid,
 }: IpfsFileListProps) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
   const [unpinTarget, setUnpinTarget] = useState<ManagedPinRecord | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
@@ -63,6 +65,8 @@ export function IpfsFileList({
     }
   };
 
+  const subtleBorder = theme.vars?.borders.subtle ?? theme.palette.divider;
+
   return (
     <Card variant="glass" sx={{ minWidth: 0, width: '100%' }}>
       <Box sx={{ display: 'flex', alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5, mb: 2 }}>
@@ -70,7 +74,7 @@ export function IpfsFileList({
           <Typography variant="h5" sx={{ fontWeight: 700 }}>
             Catálogo de Conteúdos Gerenciados
           </Typography>
-          <Typography variant="body2" sx={{ color: colors.text.secondary }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Registros autênticos persistidos em <code>managed-pins.json</code> com rastreabilidade de contexto.
           </Typography>
         </Box>
@@ -87,10 +91,10 @@ export function IpfsFileList({
             p: 4,
             textAlign: 'center',
             borderRadius: 1.5,
-            border: `1px dashed ${colors.background.border}`,
+            border: `1px dashed ${subtleBorder}`,
           }}
         >
-          <Typography variant="body2" sx={{ color: colors.text.disabled }}>
+          <Typography variant="body2" sx={{ color: 'text.disabled' }}>
             Nenhum arquivo gerenciado pelo DevOS registrado no repositório local.
           </Typography>
         </Box>
@@ -98,7 +102,7 @@ export function IpfsFileList({
         <TableContainer sx={{ overflowX: 'auto', width: '100%' }}>
           <Table size="small" sx={{ minWidth: 600 }}>
             <TableHead>
-              <TableRow sx={{ '& th': { color: colors.text.secondary, fontWeight: 700, borderColor: colors.background.border } }}>
+              <TableRow sx={{ '& th': { color: 'text.secondary', fontWeight: 700, borderColor: subtleBorder } }}>
                 <TableCell>Arquivo</TableCell>
                 <TableCell>CID (IPFS)</TableCell>
                 <TableCell>Tamanho</TableCell>
@@ -120,9 +124,13 @@ export function IpfsFileList({
                     onClick={() => onSelectCid?.(file.cid)}
                     sx={{
                       cursor: 'pointer',
-                      '& td': { borderColor: colors.background.border },
+                      '& td': { borderColor: subtleBorder },
                       '&.Mui-selected': {
-                        backgroundColor: 'rgba(0, 240, 255, 0.06) !important',
+                        backgroundColor: `${
+                          theme.vars
+                            ? varAlpha(theme.vars.palette.primary.mainChannel, 0.08)
+                            : alpha(theme.palette.primary.main, 0.08)
+                        } !important`,
                       },
                     }}
                   >
@@ -131,7 +139,7 @@ export function IpfsFileList({
                       {file.cid.slice(0, 10)}...{file.cid.slice(-8)}
                     </TableCell>
                     <TableCell>{formatBytes(file.size_bytes)}</TableCell>
-                    <TableCell sx={{ color: colors.text.secondary, fontSize: '0.8125rem' }}>
+                    <TableCell sx={{ color: 'text.secondary', fontSize: '0.8125rem' }}>
                       {new Date(file.pinned_at_utc).toLocaleDateString()}
                     </TableCell>
                     <TableCell>
@@ -150,8 +158,8 @@ export function IpfsFileList({
                           sx={{
                             textTransform: 'none',
                             fontSize: '0.75rem',
-                            borderColor: colors.primary.main,
-                            color: colors.primary.main,
+                            borderColor: 'primary.main',
+                            color: isDark ? 'primary.light' : 'primary.dark',
                           }}
                         >
                           Verificar
@@ -168,8 +176,8 @@ export function IpfsFileList({
                           sx={{
                             textTransform: 'none',
                             fontSize: '0.75rem',
-                            borderColor: colors.success.main,
-                            color: colors.success.main,
+                            borderColor: 'success.main',
+                            color: isDark ? 'success.light' : 'success.dark',
                           }}
                         >
                           Baixar
@@ -186,8 +194,8 @@ export function IpfsFileList({
                           sx={{
                             textTransform: 'none',
                             fontSize: '0.75rem',
-                            borderColor: colors.error.main,
-                            color: colors.error.main,
+                            borderColor: 'error.main',
+                            color: isDark ? 'error.light' : 'error.dark',
                           }}
                         >
                           Desfixar
@@ -209,24 +217,24 @@ export function IpfsFileList({
         slotProps={{
           paper: {
             sx: {
-              backgroundColor: colors.background.paper,
-              border: `1px solid ${colors.background.border}`,
+              backgroundColor: theme.vars?.surfaces.primary ?? 'background.paper',
+              border: `1px solid ${theme.vars?.borders.institutional ?? theme.palette.divider}`,
             },
           },
         }}
       >
-        <DialogTitle sx={{ fontWeight: 700, color: colors.error.light }}>
+        <DialogTitle sx={{ fontWeight: 700, color: isDark ? 'error.light' : 'error.dark' }}>
           Confirmar Desfixação (Unpin)
         </DialogTitle>
         <DialogContent>
-          <DialogContentText sx={{ color: colors.text.secondary }}>
+          <DialogContentText sx={{ color: 'text.secondary' }}>
             Tem certeza de que deseja remover a fixação do arquivo <strong>{unpinTarget?.name}</strong> (CID: <code>{unpinTarget?.cid}</code>)?
             <br /><br />
             Ao desfixar, os blocos ficarão sujeitos à coleta de lixo (GC) do nó Kubo local.
           </DialogContentText>
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setUnpinTarget(null)} sx={{ color: colors.text.secondary }}>
+          <Button onClick={() => setUnpinTarget(null)} sx={{ color: 'text.secondary' }}>
             Cancelar
           </Button>
           <Button
