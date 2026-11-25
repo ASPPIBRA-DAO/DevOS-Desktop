@@ -11,6 +11,7 @@ import { useEffect } from 'react';
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
+import { alpha, useTheme } from '@mui/material/styles';
 
 import { paths } from 'src/app/router/paths';
 import { RouterLink } from 'src/app/router/components';
@@ -64,6 +65,8 @@ export function AuthCenteredLayout({
   disableBackgroundGlobe = false,
   globeProps,
 }: AuthCenteredLayoutProps) {
+  const theme = useTheme();
+
   // ------------------------------------------------------------
   // Janela nativa
   // ------------------------------------------------------------
@@ -139,7 +142,7 @@ export function AuthCenteredLayout({
             <Typography
               variant="overline"
               sx={{
-                color: 'info.main',
+                color: 'primary.main',
                 fontFamily: 'var(--font-orbitron), sans-serif',
                 letterSpacing: 2,
                 fontWeight: 700,
@@ -186,8 +189,8 @@ export function AuthCenteredLayout({
               px: 1.2,
               py: 0.4,
               borderRadius: 1,
-              bgcolor: 'rgba(34, 197, 94, 0.08)',
-              border: '1px solid rgba(34, 197, 94, 0.25)',
+              bgcolor: alpha(theme.palette.success.main, 0.1),
+              border: `1px solid ${alpha(theme.palette.success.main, 0.28)}`,
             }}
           >
             <Box
@@ -196,7 +199,7 @@ export function AuthCenteredLayout({
                 height: 6,
                 borderRadius: '50%',
                 bgcolor: 'success.main',
-                boxShadow: '0 0 8px #22c55e',
+                boxShadow: `0 0 8px ${theme.palette.success.main}`,
               }}
             />
 
@@ -220,12 +223,12 @@ export function AuthCenteredLayout({
             component={RouterLink}
             sx={{
               typography: 'subtitle2',
-              color: 'info.main',
+              color: 'primary.main',
               fontFamily: 'var(--font-orbitron), sans-serif',
               textDecoration: 'none',
               fontSize: '0.8rem',
               '&:hover': {
-                textShadow: '0 0 8px rgba(0, 184, 217, 0.8)',
+                textShadow: `0 0 8px ${alpha(theme.palette.primary.main, 0.8)}`,
               },
             }}
           >
@@ -301,7 +304,7 @@ export function AuthCenteredLayout({
       <Typography
         variant="caption"
         sx={{
-          color: 'info.main',
+          color: 'primary.main',
           fontFamily: 'var(--font-orbitron), sans-serif',
           fontSize: '0.68rem',
           letterSpacing: 1,
@@ -324,7 +327,7 @@ export function AuthCenteredLayout({
       <MainSection
         {...slotProps?.main}
         sx={[
-          (theme) => ({
+          {
             alignItems: 'center',
             justifyContent: 'center',
             flex: '1 1 auto',
@@ -339,7 +342,7 @@ export function AuthCenteredLayout({
               md: 3,
             },
             px: 2,
-          }),
+          },
           ...(Array.isArray(mainSx)
             ? mainSx
             : mainSx == null
@@ -371,7 +374,7 @@ export function AuthCenteredLayout({
           position: 'relative',
           overflowX: 'hidden',
           overflowY: 'auto',
-          bgcolor: '#030712',
+          bgcolor: 'grey.900',
           minHeight: '100vh',
           display: 'flex',
           flexDirection: 'column',
@@ -381,11 +384,11 @@ export function AuthCenteredLayout({
           },
 
           '&::-webkit-scrollbar-thumb': {
-            bgcolor: 'rgba(0, 184, 217, 0.25)',
+            bgcolor: alpha(theme.palette.primary.main, 0.25),
             borderRadius: 3,
 
             '&:hover': {
-              bgcolor: 'rgba(0, 184, 217, 0.5)',
+              bgcolor: alpha(theme.palette.primary.main, 0.5),
             },
           },
         },
