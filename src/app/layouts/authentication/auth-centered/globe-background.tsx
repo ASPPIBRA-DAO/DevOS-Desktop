@@ -3,6 +3,7 @@ import type { BoxProps } from '@mui/material/Box';
 import React, { useState, useEffect } from 'react';
 
 import Box from '@mui/material/Box';
+import { alpha } from '@mui/material/styles';
 
 import {
   Web3GlobeScene,
@@ -50,16 +51,15 @@ export function AuthGlobeBackground({
           /**
            * Vinheta radial de iluminação Web3:
            * Mantém o globo visível e brilhante ao redor do card central,
-           * e funde suavemente as bordas com o fundo escuro #030712 do DevOS.
+           * e funde suavemente as bordas com o fundo escuro Carbon (grey.900) do DevOS.
            */
-          '&::after': {
+          '&::after': (theme) => ({
             content: '""',
             position: 'absolute',
             inset: 0,
-            background:
-              'radial-gradient(circle at 50% 50%, rgba(3, 7, 18, 0.25) 0%, rgba(3, 7, 18, 0.7) 65%, #030712 100%)',
+            background: `radial-gradient(circle at 50% 50%, ${alpha(theme.palette.grey[900], 0.25)} 0%, ${alpha(theme.palette.grey[900], 0.72)} 65%, ${theme.palette.grey[900]} 100%)`,
             pointerEvents: 'none',
-          },
+          }),
         },
         ...(Array.isArray(sx) ? sx : [sx]),
       ]}
