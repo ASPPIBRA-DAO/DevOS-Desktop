@@ -1,21 +1,64 @@
-import type { Theme, Direction, CommonColors, ThemeProviderProps } from '@mui/material/styles';
-import type { PaletteColorKey, ThemeCssVariables, PaletteColorNoChannels } from './types';
+import type { CommonColors } from '@mui/material/styles';
+import type {
+  ThemeDirection,
+  ThemeTextTokens,
+  ThemeColorScheme,
+  ThemeCssVariables,
+  ThemeFontFamilies,
+  ThemeGradientsTokens,
+  ThemeTypographyTokens,
+  ThemeBackgroundTokens,
+  PaletteColorNoChannels,
+  ThemeLiquidGlassTokens,
+  ThemeBorderSchemeTokens,
+  ThemeSurfaceSchemeTokens,
+  ThemeBorderOpacityTokens,
+} from './types';
 
 // ----------------------------------------------------------------------
 
+export type {
+  ThemeTextTokens,
+  ThemeFontWeights,
+  ThemeFontFamilies,
+  ThemeGradientsTokens,
+  ThemeTypographyTokens,
+  ThemeBackgroundTokens,
+  ThemeLiquidGlassTokens,
+  ThemeBorderSchemeTokens,
+  ThemeSurfaceSchemeTokens,
+  ThemeBorderOpacityTokens,
+  ThemeResponsiveFontScale,
+  ThemeGradientSchemeTokens,
+  ThemeLiquidGlassSchemeTokens,
+} from './types';
+
 export type ThemeConfig = {
-  direction: Direction;
+  direction: ThemeDirection;
   classesPrefix: string;
+  modeStorageKey: string;
+  defaultMode: ThemeColorScheme;
   cssVariables: ThemeCssVariables;
-  defaultMode: ThemeProviderProps<Theme>['defaultMode'];
-  modeStorageKey: ThemeProviderProps<Theme>['modeStorageKey'];
-  fontFamily: Record<'primary' | 'secondary', string>;
-  palette: Record<PaletteColorKey, PaletteColorNoChannels> & {
+  fontFamily: ThemeFontFamilies;
+  typography: ThemeTypographyTokens;
+  palette: Record<
+    'primary' | 'secondary' | 'info' | 'success' | 'warning' | 'error',
+    PaletteColorNoChannels
+  > & {
     common: Pick<CommonColors, 'black' | 'white'>;
-    grey: {
-      [K in 50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900 as `${K}`]: string;
-    };
+    grey: Record<
+      '50' | '100' | '200' | '300' | '400' | '500' | '600' | '700' | '800' | '900',
+      string
+    >;
+    text: Record<'light' | 'dark', ThemeTextTokens>;
+    background: Record<'light' | 'dark', ThemeBackgroundTokens>;
   };
+  surfaces: Record<'light' | 'dark', ThemeSurfaceSchemeTokens>;
+  borders: Record<'light' | 'dark', ThemeBorderSchemeTokens> & {
+    opacity: ThemeBorderOpacityTokens;
+  };
+  gradients: ThemeGradientsTokens;
+  liquidGlass: ThemeLiquidGlassTokens;
 };
 
 export const themeConfig: ThemeConfig = {
@@ -25,32 +68,88 @@ export const themeConfig: ThemeConfig = {
   defaultMode: 'light',
   modeStorageKey: 'theme-mode',
   direction: 'ltr',
-  classesPrefix: 'minimal',
+  classesPrefix: 'devos',
   /** **************************************
-   * Css variables
+   * CSS Variables
    *************************************** */
   cssVariables: {
     cssVarPrefix: '',
     colorSchemeSelector: 'data-color-scheme',
   },
   /** **************************************
-   * Typography
+   * Typography (Centralized Families, Weights, LineHeights, LetterSpacing & Responsive Scales)
    *************************************** */
   fontFamily: {
     primary: 'Public Sans Variable',
     secondary: 'Barlow',
+    display: 'Orbitron',
+    monospace:
+      'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+  },
+  typography: {
+    fontFamilies: {
+      primary: 'Public Sans Variable',
+      secondary: 'Barlow',
+      display: 'Orbitron',
+      monospace:
+        'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+    },
+    fontWeights: {
+      light: 300,
+      regular: 400,
+      medium: 500,
+      semiBold: 600,
+      bold: 700,
+      extraBold: 800,
+    },
+    lineHeights: {
+      h1: 80 / 64,
+      h2: 64 / 48,
+      h3: 1.5,
+      h4: 1.5,
+      h5: 1.5,
+      h6: 28 / 18,
+      subtitle1: 1.5,
+      subtitle2: 22 / 14,
+      body1: 1.5,
+      body2: 22 / 14,
+      caption: 1.5,
+      overline: 1.5,
+      button: 24 / 14,
+    },
+    letterSpacing: {
+      tight: '-0.02em',
+      normal: '0em',
+      wide: '0.04em',
+      institutional: '0.08em',
+    },
+    responsiveScales: {
+      h1: { basePx: 40, sm: 52, md: 58, lg: 64 },
+      h2: { basePx: 32, sm: 40, md: 44, lg: 48 },
+      h3: { basePx: 24, sm: 26, md: 30, lg: 32 },
+      h4: { basePx: 20, md: 24 },
+      h5: { basePx: 18, sm: 19 },
+      h6: { basePx: 17, sm: 18 },
+      subtitle1: { basePx: 16 },
+      subtitle2: { basePx: 14 },
+      body1: { basePx: 16 },
+      body2: { basePx: 14 },
+      caption: { basePx: 12 },
+      overline: { basePx: 12 },
+      button: { basePx: 14 },
+    },
   },
   /** **************************************
-   * Palette
+   * Palette (Exclusively 6-digit #RRGGBB hex values for createPaletteChannel)
    *************************************** */
   palette: {
     primary: {
-      lighter: '#FEF6D8',
+      lighter: '#FFF8D6',
       light: '#FCD535',
       main: '#F0B90B',
       dark: '#C99400',
-      darker: '#8C6400',
-      contrastText: '#1E2329',
+      darker: '#7A5900',
+      contrastText: '#1E2329', // WCAG AAA (8.77:1 sobre #F0B90B)
     },
     secondary: {
       lighter: '#EFD6FF',
@@ -58,7 +157,7 @@ export const themeConfig: ThemeConfig = {
       main: '#8E33FF',
       dark: '#5119B7',
       darker: '#27097A',
-      contrastText: '#FFFFFF',
+      contrastText: '#FFFFFF', // WCAG AA (5.16:1 sobre #8E33FF)
     },
     info: {
       lighter: '#CAFDF5',
@@ -66,47 +165,209 @@ export const themeConfig: ThemeConfig = {
       main: '#00B8D9',
       dark: '#006C9C',
       darker: '#003768',
-      contrastText: '#FFFFFF',
+      contrastText: '#0B0E11', // WCAG AAA (8.16:1 sobre #00B8D9)
     },
     success: {
-      lighter: '#E6FBF3',
-      light: '#47E0A4',
+      lighter: '#D3FCD2',
+      light: '#58E5A4',
       main: '#0ECB81',
-      dark: '#0A9E64',
-      darker: '#066640',
-      contrastText: '#FFFFFF',
+      dark: '#089961',
+      darker: '#035E3D',
+      contrastText: '#0B0E11', // WCAG AAA (9.10:1 sobre #0ECB81)
     },
     warning: {
       lighter: '#FFF5CC',
-      light: '#FFD666',
+      light: '#FCD535',
       main: '#F0B90B',
-      dark: '#B76E00',
-      darker: '#7A4100',
-      contrastText: '#1E2329',
+      dark: '#B78103',
+      darker: '#7A4F01',
+      contrastText: '#1E2329', // WCAG AAA (8.77:1 sobre #F0B90B)
     },
     error: {
-      lighter: '#FEECEF',
-      light: '#F97A8B',
+      lighter: '#FFE9D5',
+      light: '#FF8F9C',
       main: '#F6465D',
-      dark: '#C92B40',
-      darker: '#8A1525',
-      contrastText: '#FFFFFF',
-    },
-    grey: {
-      50: '#FCFDFD',
-      100: '#F9FAFB',
-      200: '#F4F6F8',
-      300: '#DFE3E8',
-      400: '#C4CDD5',
-      500: '#919EAB',
-      600: '#637381',
-      700: '#454F5B',
-      800: '#1C252E',
-      900: '#141A21',
+      dark: '#C42542',
+      darker: '#7A0D28',
+      contrastText: '#0B0E11', // WCAG AA (5.49:1 sobre #F6465D)
     },
     common: {
       black: '#000000',
       white: '#FFFFFF',
+    },
+    grey: {
+      '50': '#FAFAFA',
+      '100': '#F5F5F5',
+      '200': '#EAECEF',
+      '300': '#B7BDC6',
+      '400': '#848E9C',
+      '500': '#707A8A',
+      '600': '#474D57',
+      '700': '#2B3139',
+      '800': '#1E2329',
+      '900': '#0B0E11',
+    },
+    text: {
+      light: {
+        primary: '#1E2329', // WCAG AAA (15.78:1 sobre #FFFFFF, 13.41:1 sobre #E9EDF3)
+        secondary: '#5E6673', // WCAG AA (5.79:1 sobre #FFFFFF, 4.93:1 sobre #E9EDF3)
+        disabled: '#929AA5',
+      },
+      dark: {
+        primary: '#EAECEF', // WCAG AAA (13.46:1 sobre #1E2329, 16.53:1 sobre #0B0E11)
+        secondary: '#848E9C', // WCAG AA (4.77:1 sobre #1E2329, 5.90:1 sobre #0B0E11)
+        disabled: '#5E6673',
+      },
+    },
+    background: {
+      light: {
+        paper: '#FFFFFF',
+        default: '#E9EDF3',
+        subtle: '#F5F7FA',
+        neutral: '#EAECEF',
+        elevated: '#FFFFFF',
+      },
+      dark: {
+        paper: '#1E2329',
+        default: '#0B0E11',
+        subtle: '#151A21',
+        neutral: '#2B3139',
+        elevated: '#2B3139',
+      },
+    },
+  },
+  /** **************************************
+   * Surfaces (Primary, Secondary, Elevated, Translucent & Glass per Scheme)
+   *************************************** */
+  surfaces: {
+    light: {
+      primary: '#FFFFFF',
+      secondary: '#F5F7FA',
+      elevated: '#FFFFFF',
+      translucent: 'rgba(255, 255, 255, 0.72)',
+      glass:
+        'linear-gradient(160deg, rgba(255, 255, 255, 0.56) 0%, rgba(241, 245, 249, 0.44) 55%, rgba(226, 232, 240, 0.46) 100%)',
+      glassHeader:
+        'linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.08) 100%)',
+      glassOverlay: 'rgba(255, 255, 255, 0.58)',
+    },
+    dark: {
+      primary: '#1E2329',
+      secondary: '#151A21',
+      elevated: '#2B3139',
+      translucent: 'rgba(30, 35, 41, 0.78)',
+      glass:
+        'linear-gradient(160deg, rgba(30, 35, 41, 0.72) 0%, rgba(18, 22, 28, 0.64) 55%, rgba(11, 14, 17, 0.76) 100%)',
+      glassHeader:
+        'linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 100%)',
+      glassOverlay: 'rgba(30, 35, 41, 0.65)',
+    },
+  },
+  /** **************************************
+   * Semantic Borders & Opacities
+   *************************************** */
+  borders: {
+    light: {
+      subtle: 'rgba(30, 35, 41, 0.08)',
+      institutional: 'rgba(240, 185, 11, 0.34)',
+      institutionalStrong: 'rgba(240, 185, 11, 0.64)',
+      focus: 'rgba(240, 185, 11, 0.80)',
+      lightHighlight: 'rgba(255, 255, 255, 0.95)',
+    },
+    dark: {
+      subtle: 'rgba(234, 236, 239, 0.10)',
+      institutional: 'rgba(240, 185, 11, 0.34)',
+      institutionalStrong: 'rgba(252, 213, 53, 0.68)',
+      focus: 'rgba(252, 213, 53, 0.85)',
+      lightHighlight: 'rgba(255, 255, 255, 0.16)',
+    },
+    opacity: {
+      subtle: 0.12,
+      institutional: 0.34,
+      institutionalStrong: 0.64,
+      focus: 0.8,
+    },
+  },
+  /** **************************************
+   * Institutional Gradients (Light/Dark & Shared)
+   *************************************** */
+  gradients: {
+    primary: 'linear-gradient(180deg, #FFE066 0%, #FCD535 46%, #E8AF06 100%)',
+    primaryHover: 'linear-gradient(180deg, #FFE98A 0%, #FDE047 48%, #F0B90B 100%)',
+    carbonHeaderLight:
+      'linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.08) 100%)',
+    carbonHeaderDark:
+      'linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.008) 100%)',
+    carbonCapsule: 'linear-gradient(145deg, #161A22 0%, #262C36 100%)',
+    goldAccentLine:
+      'linear-gradient(90deg, transparent 0%, rgba(252, 213, 53, 0.25) 18%, rgba(252, 213, 53, 0.95) 50%, rgba(252, 213, 53, 0.25) 82%, transparent 100%)',
+    light: {
+      primary: 'linear-gradient(180deg, #FFE066 0%, #FCD535 46%, #E8AF06 100%)',
+      primaryHover: 'linear-gradient(180deg, #FFE98A 0%, #FDE047 48%, #F0B90B 100%)',
+      surfaceHeader:
+        'linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.08) 100%)',
+      carbonCapsule: 'linear-gradient(145deg, #161A22 0%, #262C36 100%)',
+      goldAccentLine:
+        'linear-gradient(90deg, transparent 0%, rgba(252, 213, 53, 0.25) 18%, rgba(252, 213, 53, 0.95) 50%, rgba(252, 213, 53, 0.25) 82%, transparent 100%)',
+    },
+    dark: {
+      primary: 'linear-gradient(180deg, #FFE066 0%, #FCD535 46%, #E8AF06 100%)',
+      primaryHover: 'linear-gradient(180deg, #FFE98A 0%, #FDE047 48%, #F0B90B 100%)',
+      surfaceHeader:
+        'linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.008) 100%)',
+      carbonCapsule: 'linear-gradient(145deg, #161A22 0%, #262C36 100%)',
+      goldAccentLine:
+        'linear-gradient(90deg, transparent 0%, rgba(252, 213, 53, 0.25) 18%, rgba(252, 213, 53, 0.95) 50%, rgba(252, 213, 53, 0.25) 82%, transparent 100%)',
+    },
+  },
+  /** **************************************
+   * Liquid Glass Visual Infrastructure
+   *************************************** */
+  liquidGlass: {
+    blur: 'blur(2px)',
+    defaults: {
+      borderRadius: 20,
+      borderWidth: 1.5,
+    },
+    light: {
+      background:
+        'linear-gradient(-75deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16))',
+      boxShadow: [
+        'inset 0 2px 2px rgba(0, 0, 0, 0.05)',
+        'inset 0 -2px 2px rgba(255, 255, 255, 0.65)',
+        '0 6px 14px -4px rgba(0, 0, 0, 0.14)',
+        '0 0 2px 3px inset rgba(255, 255, 255, 0.28)',
+      ].join(', '),
+      rimBackground: `conic-gradient(
+            from -75deg at 50% 50%,
+            rgba(0, 0, 0, 0.42),
+            rgba(0, 0, 0, 0) 5% 40%,
+            rgba(0, 0, 0, 0.42) 50%,
+            rgba(0, 0, 0, 0) 60% 95%,
+            rgba(0, 0, 0, 0.42)
+          ),
+          linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.55))`,
+      rimBoxShadow: 'inset 0 0 0 0.75px rgba(255, 255, 255, 0.55)',
+    },
+    dark: {
+      background:
+        'linear-gradient(-75deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04))',
+      boxShadow: [
+        'inset 0 2px 2px rgba(0, 0, 0, 0.35)',
+        'inset 0 -2px 2px rgba(255, 255, 255, 0.18)',
+        '0 8px 20px -6px rgba(0, 0, 0, 0.55)',
+        '0 0 2px 3px inset rgba(255, 255, 255, 0.08)',
+      ].join(', '),
+      rimBackground: `conic-gradient(
+            from -75deg at 50% 50%,
+            rgba(255, 255, 255, 0.38),
+            rgba(255, 255, 255, 0.04) 5% 40%,
+            rgba(255, 255, 255, 0.38) 50%,
+            rgba(255, 255, 255, 0.04) 60% 95%,
+            rgba(255, 255, 255, 0.38)
+          ),
+          linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.12))`,
+      rimBoxShadow: 'inset 0 0 0 0.75px rgba(255, 255, 255, 0.22)',
     },
   },
 };
