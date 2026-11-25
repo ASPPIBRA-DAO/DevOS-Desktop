@@ -27,21 +27,22 @@ export function CyberCard({
 }: CyberCardProps) {
   const theme = useTheme();
 
-  // Cores de acento neon
+  // Cores de acento do Theme System oficial
   const neonAccent =
     color === 'primary'
-      ? '#00ff7f'
+      ? theme.palette.primary.light
       : color === 'info'
-        ? '#00d2ff'
+        ? theme.palette.info.light
         : color === 'warning'
-          ? '#FFD700'
+          ? theme.palette.warning.light
           : theme.palette[color].main;
 
   const mainColor = theme.palette[color]?.main || theme.palette.primary.main;
   const secondaryColor = color === 'primary' ? theme.palette.info.main : theme.palette.primary.main;
+  const baseDarkSurface = theme.palette.grey[900];
 
   // Variantes específicas de estilização
-  const getVariantStyles = (t: Theme) => {
+  const getVariantStyles = (_t: Theme) => {
     switch (variant) {
       case 'hero':
         return {
@@ -65,8 +66,8 @@ export function CyberCard({
       case 'notary':
         return {
           p: { xs: 2.5, md: 3 },
-          bgcolor: alpha('#020817', 0.75),
-          border: `1px solid ${alpha('#00d2ff', 0.25)}`,
+          bgcolor: alpha(baseDarkSurface, 0.75),
+          border: `1px solid ${alpha(theme.palette.info.main, 0.25)}`,
           '@media print': {
             bgcolor: '#ffffff !important',
             border: '1px solid #000 !important',
@@ -92,14 +93,14 @@ export function CyberCard({
       case 'sidebar':
         return {
           p: 2.5,
-          bgcolor: alpha('#020817', 0.85),
-          border: `1px solid ${alpha('#fff', 0.08)}`,
+          bgcolor: alpha(baseDarkSurface, 0.85),
+          border: `1px solid ${alpha(theme.palette.common.white, 0.08)}`,
         };
 
       case 'certificate':
         return {
           p: { xs: 3, md: 5 },
-          bgcolor: alpha('#020817', 0.9),
+          bgcolor: alpha(baseDarkSurface, 0.9),
           border: `1px solid ${alpha(neonAccent, 0.3)}`,
           textAlign: 'center',
           '@media print': {
@@ -129,12 +130,12 @@ export function CyberCard({
         {
           borderRadius: 3,
           overflow: 'hidden',
-          bgcolor: alpha('#020817', 0.85),
+          bgcolor: alpha(baseDarkSurface, 0.85),
           backdropFilter: 'blur(16px)',
           WebkitBackdropFilter: 'blur(16px)',
           position: 'relative',
           border: 'none',
-          boxShadow: `inset 0 1px 1px ${alpha(theme.palette.common.white, 0.15)}, inset 0 -1px 1px ${alpha('#000', 0.5)}`,
+          boxShadow: `inset 0 1px 1px ${alpha(theme.palette.common.white, 0.15)}, inset 0 -1px 1px ${alpha(theme.palette.common.black, 0.5)}`,
 
           // 1. REFLEXO GLOSSY (WET GLASS)
           '&::after': {
