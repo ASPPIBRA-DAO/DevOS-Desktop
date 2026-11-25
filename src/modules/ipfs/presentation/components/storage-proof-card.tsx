@@ -1,17 +1,19 @@
 import React from 'react';
 
 import Box from '@mui/material/Box';
+import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { Card, StatusBadge } from 'src/shared/components/data-display';
-
-import { colors } from 'src/theme';
 
 /**
  * Componente do módulo IPFS/DePIN responsável por apresentar o protocolo
  * de desafios de armazenamento (ADR-012) e telemetria de nó.
  */
 export function StorageProofCard() {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+
   return (
     <Card variant="glass" sx={{ height: '100%', minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5, mb: 2 }}>
@@ -21,7 +23,7 @@ export function StorageProofCard() {
         <StatusBadge status="ACTIVE" label="Pull Protocol (ADR-012)" />
       </Box>
 
-      <Typography variant="body2" sx={{ color: colors.text.secondary, mb: 2.5 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2.5 }}>
         O nó opera em modo Pull (sem expor portas residuais a inbound NAT). Os desafios de storage do cluster são autenticados via chave operacional dedicada.
       </Typography>
 
@@ -34,10 +36,10 @@ export function StorageProofCard() {
             alignItems: { xs: 'flex-start', sm: 'center' },
             gap: 0.5,
             py: 1,
-            borderBottom: `1px solid ${colors.background.border}`,
+            borderBottom: `1px solid ${theme.vars?.borders.subtle ?? theme.palette.divider}`,
           }}
         >
-          <Typography variant="body2" sx={{ color: colors.text.secondary }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Algoritmo de Prova:
           </Typography>
           <Typography
@@ -61,10 +63,10 @@ export function StorageProofCard() {
             alignItems: { xs: 'flex-start', sm: 'center' },
             gap: 0.5,
             py: 1,
-            borderBottom: `1px solid ${colors.background.border}`,
+            borderBottom: `1px solid ${theme.vars?.borders.subtle ?? theme.palette.divider}`,
           }}
         >
-          <Typography variant="body2" sx={{ color: colors.text.secondary }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Tolerância a Desconexão:
           </Typography>
           <Typography variant="body2" sx={{ fontWeight: 600, textAlign: { xs: 'left', sm: 'right' } }}>
@@ -82,10 +84,17 @@ export function StorageProofCard() {
             py: 1,
           }}
         >
-          <Typography variant="body2" sx={{ color: colors.text.secondary }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Canal de Telemetria:
           </Typography>
-          <Typography variant="body2" sx={{ fontWeight: 600, color: colors.primary.light, textAlign: { xs: 'left', sm: 'right' } }}>
+          <Typography
+            variant="body2"
+            sx={{
+              fontWeight: 600,
+              color: isDark ? 'primary.light' : 'primary.dark',
+              textAlign: { xs: 'left', sm: 'right' },
+            }}
+          >
             Autenticado via WebSocket TLS
           </Typography>
         </Box>
