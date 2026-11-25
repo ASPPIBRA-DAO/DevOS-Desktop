@@ -1,0 +1,447 @@
+import fs from 'node:fs';
+import React from 'react';
+import path from 'node:path';
+import { varAlpha } from 'minimal-shared/utils';
+import { renderToString } from 'react-dom/server';
+import { it, expect, describe, afterEach, beforeEach } from 'vitest';
+
+import Fab from '@mui/material/Fab';
+import Card from '@mui/material/Card';
+import Chip from '@mui/material/Chip';
+import Alert from '@mui/material/Alert';
+import Badge from '@mui/material/Badge';
+import Button from '@mui/material/Button';
+
+import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
+import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
+
+import { useSettingsContext } from 'src/components/settings';
+import {
+  borders,
+  surfaces,
+  typography,
+  themeConfig,
+  createTheme,
+  createClasses,
+  ThemeProvider,
+  typographyCssVars,
+} from 'src/theme';
+
+// ----------------------------------------------------------------------
+// Helper Oficial W3C WCAG 2.1 — Luminância Relativa e Razão de Contraste
+// ----------------------------------------------------------------------
+
+function hexToRgbTuple(hex: string): [number, number, number] {
+  const normalized = hex.replace('#', '').trim();
+  const r = parseInt(normalized.slice(0, 2), 16);
+  const g = parseInt(normalized.slice(2, 4), 16);
+  const b = parseInt(normalized.slice(4, 6), 16);
+  return [r, g, b];
+}
+
+function getRelativeLuminance(hex: string): number {
+  const [r, g, b] = hexToRgbTuple(hex).map((channel) => {
+    const sRGB = channel / 255;
+    return sRGB <= 0.03928 ? sRGB / 12.92 : Math.pow((sRGB + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function getContrastRatio(foregroundHex: string, backgroundHex: string): number {
+  const lum1 = getRelativeLuminance(foregroundHex);
+  const lum2 = getRelativeLuminance(backgroundHex);
+  const brightest = Math.max(lum1, lum2);
+  const darkest = Math.min(lum1, lum2);
+  return Number(((brightest + 0.05) / (darkest + 0.05)).toFixed(2));
+}
+
+// ----------------------------------------------------------------------
+// Polyfill determinístico de Storage + Document para validação de persistência e data-color-scheme
+// ----------------------------------------------------------------------
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System DevOS', () => {
+  const memoryStorage = createMemoryStorage();
+  const rootAttributes = new Map<string, string>();
+
+  beforeEach(() => {
+    memoryStorage.clear();
+    rootAttributes.clear();
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: memoryStorage,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, 'document', {
+      value: {
+        documentElement: {
+          setAttribute: (name: string, val: string) => rootAttributes.set(name, val),
+          getAttribute: (name: string) => rootAttributes.get(name) ?? null,
+          removeAttribute: (name: string) => rootAttributes.delete(name),
+        },
+      },
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  afterEach(() => {
+    memoryStorage.clear();
+    rootAttributes.clear();
+  });
+
+  describe('1. Auditoria Matemática WCAG AA da Paleta Oficial (Binance Gold & Carbon)', () => {
+    it('deve aprovar contraste WCAG AA (>= 4.5:1) para todos os pares semânticos (contrastText sobre main)', () => {
+      const semanticKeys = [
+        'primary',
+        'secondary',
+        'info',
+        'success',
+        'warning',
+        'error',
+      ] as const;
+
+      for (const key of semanticKeys) {
+        const token = themeConfig.palette[key];
+        const ratio = getContrastRatio(token.contrastText, token.main);
+        expect(
+          ratio,
+          `Par semântico ${key}: ${token.contrastText} sobre ${token.main} obteve ${ratio}:1`
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('deve aprovar contraste WCAG AA (>= 4.5:1) para text.primary e text.secondary em Light e Dark Mode', () => {
+      // Light Mode
+      const lightText = themeConfig.palette.text.light;
+      const lightBg = themeConfig.palette.background.light;
+
+      expect(getContrastRatio(lightText.primary, lightBg.paper)).toBeGreaterThanOrEqual(4.5);
+      expect(getContrastRatio(lightText.primary, lightBg.default)).toBeGreaterThanOrEqual(4.5);
+      expect(getContrastRatio(lightText.primary, lightBg.neutral)).toBeGreaterThanOrEqual(4.5);
+
+      expect(getContrastRatio(lightText.secondary, lightBg.paper)).toBeGreaterThanOrEqual(4.5);
+      expect(getContrastRatio(lightText.secondary, lightBg.default)).toBeGreaterThanOrEqual(4.5);
+      expect(getContrastRatio(lightText.secondary, lightBg.neutral)).toBeGreaterThanOrEqual(4.5);
+
+      // Dark Mode
+      const darkText = themeConfig.palette.text.dark;
+      const darkBg = themeConfig.palette.background.dark;
+
+      expect(getContrastRatio(darkText.primary, darkBg.paper)).toBeGreaterThanOrEqual(4.5);
+      expect(getContrastRatio(darkText.primary, darkBg.default)).toBeGreaterThanOrEqual(4.5);
+      expect(getContrastRatio(darkText.primary, darkBg.neutral)).toBeGreaterThanOrEqual(4.5);
+
+      expect(getContrastRatio(darkText.secondary, darkBg.paper)).toBeGreaterThanOrEqual(4.5);
+      expect(getContrastRatio(darkText.secondary, darkBg.default)).toBeGreaterThanOrEqual(4.5);
+    });
+  });
+
+  describe('2. Derivação Light/Dark, Canais RGB (*Channel) e Estrutura Nativa de theme.vars', () => {
+    it('deve derivar core/palette.ts e gerar todos os canais RGB sem sobrescrever theme.vars', () => {
+      const theme = createTheme();
+
+      // Verifica canais RGB gerados por createPaletteChannel e expostos em theme.vars.palette
+      expect(theme.colorSchemes.light?.palette.primary.mainChannel).toBe('240 185 11');
+      expect(theme.colorSchemes.light?.palette.secondary.mainChannel).toBe('142 51 255');
+      expect(theme.colorSchemes.light?.palette.info.mainChannel).toBe('0 184 217');
+      expect(theme.colorSchemes.light?.palette.success.mainChannel).toBe('14 203 129');
+      expect(theme.colorSchemes.light?.palette.warning.mainChannel).toBe('240 185 11');
+      expect(theme.colorSchemes.light?.palette.error.mainChannel).toBe('246 70 93');
+
+      expect(theme.vars.palette.primary.mainChannel).toContain('--palette-primary-mainChannel');
+      expect(theme.vars.palette.success.mainChannel).toContain('--palette-success-mainChannel');
+      expect(theme.vars.palette.warning.mainChannel).toContain('--palette-warning-mainChannel');
+      expect(theme.vars.palette.text.primaryChannel).toContain('--palette-text-primaryChannel');
+      expect(theme.vars.palette.background.paperChannel).toContain(
+        '--palette-background-paperChannel'
+      );
+
+      // Composição com varAlpha
+      const alphaGold = varAlpha(theme.vars.palette.primary.mainChannel, 0.16);
+      expect(alphaGold).toContain('rgba(var(--palette-primary-mainChannel');
+      expect(alphaGold).toContain('16%');
+    });
+
+    it('deve gerar nativamente theme.vars.surfaces, theme.vars.borders e theme.vars.gradients por esquema Light/Dark', () => {
+      const theme = createTheme();
+
+      expect(theme.vars.surfaces.primary).toContain('--surfaces-primary');
+      expect(theme.vars.surfaces.translucent).toContain('--surfaces-translucent');
+      expect(theme.vars.borders.institutional).toContain('--borders-institutional');
+      expect(theme.vars.borders.subtle).toContain('--borders-subtle');
+      expect(theme.vars.gradients.primary).toContain('--gradients-primary');
+      expect(theme.vars.gradients.surfaceHeader).toContain('--gradients-surfaceHeader');
+
+      // Verifica folhas de estilo CSS geradas por esquema (Light vs Dark)
+      const styleSheets = theme.generateStyleSheets?.() ?? [];
+      const serializedSheets = JSON.stringify(styleSheets);
+
+      expect(serializedSheets).toContain('--surfaces-primary');
+      expect(serializedSheets).toContain('--borders-institutional');
+      expect(serializedSheets).toContain('--gradients-surfaceHeader');
+      expect(serializedSheets).toContain(surfaces.light.translucent);
+      expect(serializedSheets).toContain(surfaces.dark.translucent);
+      expect(serializedSheets).toContain(borders.light.subtle);
+      expect(serializedSheets).toContain(borders.dark.subtle);
+    });
+  });
+
+  describe('3. Descontinuação Controlada da Camada Legada tokens/colors.ts (Fase 2 Concluída)', () => {
+    it('deve comprovar a remoção definitiva de src/theme/tokens/colors.ts e de seu re-export em src/theme/index.ts', () => {
+      const rootDir = process.cwd();
+      const legacyColorsPath = path.join(rootDir, 'src/theme/tokens/colors.ts');
+      const themeIndexContent = fs.readFileSync(path.join(rootDir, 'src/theme/index.ts'), 'utf-8');
+
+      expect(fs.existsSync(legacyColorsPath)).toBe(false);
+      expect(themeIndexContent).not.toContain('./tokens/colors');
+    });
+  });
+
+  describe('4. Tipografia Centralizada, Fontes Locais e Prefixo de Classes', () => {
+    it('deve derivar famílias, pesos, escalas e typographyCssVars de themeConfig.typography em core/typography.ts', () => {
+      expect(themeConfig.typography.fontFamilies.primary).toBe('Public Sans Variable');
+      expect(themeConfig.typography.fontFamilies.secondary).toBe('Barlow');
+      expect(themeConfig.typography.fontFamilies.display).toBe('Orbitron');
+      expect(themeConfig.typography.fontFamilies.monospace).toContain('monospace');
+
+      expect(typography.fontFamily).toContain('Public Sans Variable');
+      expect(typography.fontSecondaryFamily).toContain('Barlow');
+      expect(typography.fontDisplayFamily).toContain('Orbitron');
+      expect(typography.fontMonospaceFamily).toContain('monospace');
+      expect(typography.fontWeightSemiBold).toBe(600);
+      expect(typography.fontWeightExtraBold).toBe(800);
+
+      // Revisão A04: Origem única consolidada das variáveis CSS tipográficas :root
+      expect(typographyCssVars['--font-primary']).toContain('Public Sans Variable');
+      expect(typographyCssVars['--font-secondary']).toContain('Barlow');
+      expect(typographyCssVars['--font-display']).toContain('Orbitron');
+      expect(typographyCssVars['--font-orbitron']).toBe(typographyCssVars['--font-display']);
+    });
+
+    it('deve comprovar arquivos .woff2 locais instalados (Public Sans, Barlow, Orbitron) e ausência de Google Fonts externo em global.css e index.html', () => {
+      const rootDir = process.cwd();
+      const publicSansDir = path.join(
+        rootDir,
+        'node_modules/@fontsource-variable/public-sans/files'
+      );
+      const barlowDir = path.join(rootDir, 'node_modules/@fontsource/barlow/files');
+      const orbitronDir = path.join(rootDir, 'node_modules/@fontsource/orbitron/files');
+
+      expect(fs.existsSync(path.join(publicSansDir, 'public-sans-latin-wght-normal.woff2'))).toBe(
+        true
+      );
+      expect(
+        fs.existsSync(path.join(publicSansDir, 'public-sans-latin-ext-wght-normal.woff2'))
+      ).toBe(true);
+
+      // Pesos de Barlow utilizados no projeto (400, 500, 600, 700, 800) com suporte latin e latin-ext (Português)
+      for (const weight of [400, 500, 600, 700, 800]) {
+        expect(fs.existsSync(path.join(barlowDir, `barlow-latin-${weight}-normal.woff2`))).toBe(
+          true
+        );
+        expect(
+          fs.existsSync(path.join(barlowDir, `barlow-latin-ext-${weight}-normal.woff2`))
+        ).toBe(true);
+      }
+
+      // Pesos de Orbitron utilizados no projeto (400..900)
+      for (const weight of [400, 500, 600, 700, 800, 900]) {
+        expect(fs.existsSync(path.join(orbitronDir, `orbitron-latin-${weight}-normal.woff2`))).toBe(
+          true
+        );
+      }
+
+      const globalCss = fs.readFileSync(path.join(rootDir, 'src/global.css'), 'utf-8');
+      const mainTsx = fs.readFileSync(path.join(rootDir, 'src/main.tsx'), 'utf-8');
+      const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf-8');
+
+      expect(globalCss).not.toContain('fonts.googleapis.com');
+      expect(globalCss).not.toContain('@fontsource-variable/inter');
+      expect(mainTsx).not.toContain('@fontsource-variable/inter');
+      expect(indexHtml).not.toContain('fonts.googleapis.com');
+      expect(indexHtml).not.toContain('fonts.gstatic.com');
+    });
+
+    it('deve preservar exatamente o prefixo de classes devos__ via themeConfig.classesPrefix', () => {
+      expect(themeConfig.classesPrefix).toBe('devos');
+      expect(createClasses('logo__root')).toBe('devos__logo__root');
+      expect(createClasses('nav__section__vertical')).toBe('devos__nav__section__vertical');
+    });
+  });
+
+  describe('5. Liquid Glass Centralizado e Opção disableRim', () => {
+    it('deve consumir tokens de themeConfig.liquidGlass para Light e Dark e respeitar disableRim', () => {
+      const lightGlass = getLiquidGlassSx({ isDark: false });
+      const darkGlass = getLiquidGlassSx({ isDark: true });
+      const noRimGlass = getLiquidGlassSx({ isDark: false, disableRim: true });
+
+      expect(lightGlass.background).toBe(themeConfig.liquidGlass.light.background);
+      expect(lightGlass.boxShadow).toBe(themeConfig.liquidGlass.light.boxShadow);
+      expect(lightGlass.backdropFilter).toBe('blur(2px)');
+
+      expect(darkGlass.background).toBe(themeConfig.liquidGlass.dark.background);
+      expect(darkGlass.boxShadow).toBe(themeConfig.liquidGlass.dark.boxShadow);
+
+      expect((noRimGlass['&::after'] as Record<string, unknown>).display).toBe('none');
+    });
+  });
+
+  describe('6. Integração Visual (CSS Gerado por Emotion) dos 5 Componentes MUI, Liquid Glass e Persistência de Settings', () => {
+    it('deve emitir CSS real com contrastes WCAG AA, variáveis CSS Light/Dark e variantes intactas para Button, Chip, Fab, Badge, Alert, Card e SurfaceCardHeader', () => {
+      const htmlLight = renderToString(
+        <ThemeProvider>
+          <div>
+            <Button variant="contained" color="primary">
+              Botão Gold
+            </Button>
+            <Button variant="contained" color="info">
+              Botão Info
+            </Button>
+            <Button variant="contained" color="success">
+              Botão Success
+            </Button>
+            <Button variant="contained" color="error">
+              Botão Error
+            </Button>
+            <Button variant="contained" color="primary" disabled>
+              Botão Disabled
+            </Button>
+
+            <Chip label="Chip Primário Filled" color="primary" variant="filled" />
+            <Chip label="Chip Primário Outlined" color="primary" variant="outlined" />
+            <Chip label="Chip Success Filled" color="success" variant="filled" />
+
+            <Fab color="primary">+</Fab>
+            <Fab color="warning">!</Fab>
+            <Fab color="primary" disabled>
+              x
+            </Fab>
+
+            <Badge color="primary" badgeContent={4}>
+              <span>Notificações</span>
+            </Badge>
+            <Badge color="error" badgeContent={9}>
+              <span>Alertas</span>
+            </Badge>
+
+            <Alert severity="warning" variant="filled">
+              Alerta Filled Warning
+            </Alert>
+            <Alert severity="info" variant="outlined">
+              Alerta Outlined Info
+            </Alert>
+            <Alert severity="success" variant="standard">
+              Alerta Standard Success
+            </Alert>
+
+            <Card>Card Liquid Glass</Card>
+            <Card variant="outlined">Card Outlined</Card>
+            <SurfaceCardHeader
+              icon="solar:shield-check-bold-duotone"
+              title="Cabeçalho Institucional"
+              subtitle="Subtítulo Oficial"
+            />
+          </div>
+        </ThemeProvider>
+      );
+
+      // 1. Verifica injeção global de variáveis CSS tipográficas e de esquema Light/Dark via MuiCssBaseline
+      expect(htmlLight).toContain('--font-primary:"Public Sans Variable"');
+      expect(htmlLight).toContain('--font-secondary:"Barlow"');
+      expect(htmlLight).toContain('--font-display:"Orbitron"');
+      expect(htmlLight).toContain('--font-orbitron:"Orbitron"');
+      expect(htmlLight).toContain('--palette-primary-main:#F0B90B');
+      expect(htmlLight).toContain('--palette-primary-contrastText:#1E2329');
+      expect(htmlLight).toContain('--palette-info-contrastText:#0B0E11');
+      expect(htmlLight).toContain('--palette-success-contrastText:#0B0E11');
+      expect(htmlLight).toContain('--palette-error-contrastText:#0B0E11');
+      expect(htmlLight).toContain('--palette-text-secondary:#5E6673');
+      expect(htmlLight).toContain('--surfaces-translucent:rgba(255, 255, 255, 0.72)');
+      expect(htmlLight).toContain('--borders-institutional:rgba(240, 185, 11, 0.34)');
+      expect(htmlLight).toContain('*:where([data-color-scheme="dark"])');
+
+      // 2. Verifica gradiente Gold Bullion e contrastText Carbon (#1E2329 / #0B0E11) nos componentes MUI
+      expect(htmlLight).toContain('linear-gradient(180deg, #FFE066 0%, #FCD535 46%, #E8AF06 100%)');
+      expect(htmlLight).toContain('color:#1E2329');
+      expect(htmlLight).toContain('color:#0B0E11');
+      expect(htmlLight).toContain('background-color:transparent');
+
+      // 3. Renderização com override Dark Mode
+      const htmlDark = renderToString(
+        <ThemeProvider themeOverrides={{ defaultColorScheme: 'dark' }}>
+          <SurfaceCardHeader icon="solar:shield-check-bold-duotone" title="Dark Header" />
+        </ThemeProvider>
+      );
+      expect(htmlDark).toContain('Dark Header');
+      expect(htmlDark).toContain('--surfaces-translucent:rgba(30, 35, 41, 0.78)');
+    });
+
+    it('deve sincronizar ThemeProvider e SettingsThemeBridge usando exclusivamente modeStorageKey ("theme-mode") e persistir após reload', () => {
+      const capturedStates: Array<{
+        scheme?: string;
+        canReset: boolean;
+        setField: (name: string, val: unknown) => void;
+      }> = [];
+
+      function SettingsProbe() {
+        const settings = useSettingsContext();
+        capturedStates.push({
+          scheme: settings.state.colorScheme,
+          canReset: settings.canReset,
+          setField: settings.setField,
+        });
+        return <span data-scheme={settings.state.colorScheme}>{settings.state.colorScheme}</span>;
+      }
+
+      // 1. Primeira montagem (default Light Mode)
+      const initialHtml = renderToString(
+        <ThemeProvider>
+          <SettingsProbe />
+        </ThemeProvider>
+      );
+      expect(initialHtml).toContain('data-scheme="light"');
+      expect(capturedStates[0]?.scheme).toBe('light');
+
+      // 2. Alternar para Dark Mode via API pública de useSettingsContext()
+      capturedStates[0]?.setField('colorScheme', 'dark');
+
+      // Comprova persistência única na chave oficial do MUI ('theme-mode') e atributo data-color-scheme no documentElement
+      expect(globalThis.localStorage.getItem(themeConfig.modeStorageKey)).toBe('dark');
+      expect(globalThis.localStorage.getItem('devos-settings')).toBeNull();
+      expect(globalThis.document.documentElement.getAttribute('data-color-scheme')).toBe('dark');
+
+      // 3. Simular reload (nova montagem do ThemeProvider lendo a persistência 'theme-mode')
+      const reloadedHtml = renderToString(
+        <ThemeProvider>
+          <SettingsProbe />
+        </ThemeProvider>
+      );
+      expect(reloadedHtml).toContain('data-scheme="dark"');
+      expect(capturedStates[1]?.scheme).toBe('dark');
+    });
+  });
+});
