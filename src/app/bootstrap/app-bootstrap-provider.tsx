@@ -838,7 +838,7 @@ export function AppBootstrapProvider({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            bgcolor: '#0b0f19',
+            bgcolor: 'grey.900',
             p: 3,
           }}
         >
@@ -846,8 +846,9 @@ export function AppBootstrapProvider({
             sx={{
               maxWidth: 480,
               p: 4,
-              bgcolor: 'rgba(15, 23, 42, 0.95)',
-              border: '1px solid rgba(145, 158, 171, 0.16)',
+              bgcolor: 'grey.800',
+              border: '1px solid',
+              borderColor: 'divider',
               textAlign: 'center',
             }}
           >
@@ -904,7 +905,7 @@ export function AppBootstrapProvider({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            bgcolor: '#0b0f19',
+            bgcolor: 'grey.900',
             p: 3,
           }}
         >
@@ -912,15 +913,16 @@ export function AppBootstrapProvider({
             sx={{
               maxWidth: 480,
               p: 4,
-              bgcolor: 'rgba(26, 5, 5, 0.95)',
-              border: '1px solid rgba(255, 86, 48, 0.3)',
+              bgcolor: 'grey.800',
+              border: '1px solid',
+              borderColor: 'error.main',
               textAlign: 'center',
             }}
           >
             <Typography
               variant="h6"
               sx={{
-                color: '#ff5630',
+                color: 'error.main',
                 mb: 1,
               }}
             >
@@ -960,20 +962,21 @@ export function AppBootstrapProvider({
           variant="filled"
           sx={{
             borderRadius: 0,
-            bgcolor: '#181A20',
-            color: '#EAECEF',
-            borderBottom: '1px solid rgba(240, 185, 11, 0.34)',
+            bgcolor: 'grey.800',
+            color: 'common.white',
+            borderBottom: '1px solid',
+            borderColor: 'primary.main',
             py: 0.45,
             fontSize: '0.78rem',
             justifyContent: 'center',
             '& .MuiAlert-icon': {
-              color: '#FCD535',
+              color: 'primary.light',
             },
           }}
         >
-          <strong style={{ color: '#FCD535' }}>
+          <Box component="strong" sx={{ color: 'primary.light' }}>
             Ambiente Web (Modo Demonstração)
-          </strong>{' '}
+          </Box>{' '}
           — Chaves criptográficas e cofre nativo de hardware
           operam exclusivamente no aplicativo Desktop nativo.
         </Alert>
