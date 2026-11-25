@@ -4,8 +4,6 @@ import React from 'react';
 
 import { MetricBox } from 'src/shared/components/data-display';
 
-import { colors } from 'src/theme';
-
 export interface IpfsDaemonMetricProps {
   status: IpfsDaemonStatus | null;
 }
@@ -23,7 +21,7 @@ export function IpfsDaemonMetric({ status }: IpfsDaemonMetricProps) {
       label="Daemon IPFS Local"
       value={isRunning ? `${peersCount} Peers` : 'Inativo'}
       subtext={isRunning ? 'Kubo daemon operacional' : 'Aguardando inicialização'}
-      accentColor={isRunning ? colors.primary.main : colors.text.disabled}
+      accentColor={isRunning ? 'primary.main' : 'text.disabled'}
     />
   );
 }
