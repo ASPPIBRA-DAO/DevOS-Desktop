@@ -6,8 +6,6 @@ import Box from '@mui/material/Box';
 
 import { MetricBox } from 'src/shared/components/data-display';
 
-import { colors } from 'src/theme';
-
 import { Iconify } from '../../../../shared/components/iconify';
 
 export interface RealEstateMetricsBarProps {
@@ -37,28 +35,28 @@ export function RealEstateMetricsBar({ stats }: RealEstateMetricsBarProps) {
         label="Imóveis Cadastrados"
         value={stats ? stats.total_properties.toLocaleString('pt-BR') : '0'}
         subtext="Entidades imobiliárias vigentes"
-        accentColor={colors.primary.main}
+        accentColor="primary.main"
         icon={<Iconify icon="solar:bill-list-bold-duotone" width={24} />}
       />
       <MetricBox
         label="Métrica 02"
         value="N/A"
         subtext="Aguardando definição"
-        accentColor={colors.text.secondary}
+        accentColor="text.secondary"
         icon={<Iconify icon="solar:chart-square-bold-duotone" width={24} />}
       />
       <MetricBox
         label="Métrica 03"
         value="N/A"
         subtext="Aguardando definição"
-        accentColor={colors.text.secondary}
+        accentColor="text.secondary"
         icon={<Iconify icon="solar:chart-square-bold-duotone" width={24} />}
       />
       <MetricBox
         label="Métrica 04"
         value="N/A"
         subtext="Aguardando definição"
-        accentColor={colors.text.secondary}
+        accentColor="text.secondary"
         icon={<Iconify icon="solar:chart-square-bold-duotone" width={24} />}
       />
     </Box>
