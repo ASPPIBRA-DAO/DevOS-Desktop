@@ -1,6 +1,7 @@
 import type { IFinancialProfile } from '../../../domain/ledger-models';
 
 import { useState } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Tab from '@mui/material/Tab';
@@ -8,6 +9,7 @@ import Tabs from '@mui/material/Tabs';
 import Grid from '@mui/material/Grid';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
+import { alpha, useTheme } from '@mui/material/styles';
 import LinearProgress from '@mui/material/LinearProgress';
 
 import { Label } from 'src/shared/components/label';
@@ -36,6 +38,8 @@ export function FinancialSummaryHeader({
   profile,
   ...other
 }: Props) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
   const isEmptyState = profile.associate.id === '--';
   const user = profile.associate;
   const fullName = user.name;
@@ -66,6 +70,14 @@ export function FinancialSummaryHeader({
     ? Math.round((mockFinancialProfile.paidAmount / mockFinancialProfile.contractedAmount) * 100)
     : 0;
 
+  const subCardSx = {
+    p: 2.5,
+    borderRadius: 2,
+    bgcolor: theme.vars?.surfaces.primary ?? 'background.paper',
+    border: `1px solid ${theme.vars?.borders.subtle ?? theme.palette.divider}`,
+    height: '100%',
+  };
+
   return (
     <Box
       sx={{
@@ -74,6 +86,7 @@ export function FinancialSummaryHeader({
         borderRadius: 2,
         flexDirection: 'column',
         bgcolor: 'background.neutral',
+        border: `1px solid ${theme.vars?.borders.subtle ?? theme.palette.divider}`,
         ...other,
       }}
     >
@@ -81,14 +94,7 @@ export function FinancialSummaryHeader({
         <Grid container spacing={3}>
           {/* BLOCO 1 - IDENTIFICAÇÃO */}
           <Grid size={{ xs: 12, md: 4 }}>
-            <Box
-              sx={{
-                p: 2.5,
-                borderRadius: 2,
-                bgcolor: 'rgba(0, 0, 0, 0.2)',
-                height: '100%',
-              }}
-            >
+            <Box sx={subCardSx}>
               <Typography variant="overline" sx={{ color: 'text.disabled', mb: 2, display: 'block' }}>
                 IDENTIFICAÇÃO
               </Typography>
@@ -100,9 +106,11 @@ export function FinancialSummaryHeader({
                     height: 64,
                     mr: 2,
                     border: '2px solid',
-                    borderColor: '#00a76f',
-                    bgcolor: 'rgba(0, 167, 111, 0.08)',
-                    color: '#00a76f',
+                    borderColor: 'primary.main',
+                    bgcolor: theme.vars
+                      ? varAlpha(theme.vars.palette.primary.mainChannel, 0.12)
+                      : alpha(theme.palette.primary.main, 0.12),
+                    color: isDark ? 'primary.light' : 'primary.dark',
                     fontWeight: 700,
                     fontSize: '1.25rem',
                   }}
@@ -110,7 +118,7 @@ export function FinancialSummaryHeader({
                   {avatarInitials}
                 </IdentityAvatar>
                 <Box>
-                  <Typography variant="h6" sx={{ color: 'common.white', mb: 0.5 }}>
+                  <Typography variant="h6" sx={{ color: 'text.primary', mb: 0.5 }}>
                     {isEmptyState ? '—' : displayName}
                   </Typography>
                   <Label
@@ -135,7 +143,7 @@ export function FinancialSummaryHeader({
                   <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700 }}>
                     ASP-ID
                   </Typography>
-                  <Typography variant="subtitle2" sx={{ color: 'common.white' }}>
+                  <Typography variant="subtitle2" sx={{ color: 'text.primary' }}>
                     {isEmptyState ? '—' : `#${user?.id || 'ASP-BR-8A9X2B'}`}
                   </Typography>
                 </Box>
@@ -143,7 +151,7 @@ export function FinancialSummaryHeader({
                   <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700 }}>
                     Categoria
                   </Typography>
-                  <Typography variant="subtitle2" sx={{ color: 'common.white' }}>
+                  <Typography variant="subtitle2" sx={{ color: 'text.primary' }}>
                     {isEmptyState ? '—' : user.category || 'Associado'}
                   </Typography>
                 </Box>
@@ -152,7 +160,7 @@ export function FinancialSummaryHeader({
                     CPF
                   </Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Typography variant="subtitle2" sx={{ color: 'common.white' }}>
+                    <Typography variant="subtitle2" sx={{ color: 'text.primary' }}>
                       {isEmptyState
                         ? '—'
                         : showCpf
@@ -171,7 +179,7 @@ export function FinancialSummaryHeader({
                     RG
                   </Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Typography variant="subtitle2" sx={{ color: 'common.white' }}>
+                    <Typography variant="subtitle2" sx={{ color: 'text.primary' }}>
                       {isEmptyState
                         ? '—'
                         : showRg
@@ -191,14 +199,7 @@ export function FinancialSummaryHeader({
 
           {/* BLOCO 2 - SITUAÇÃO FINANCEIRA */}
           <Grid size={{ xs: 12, md: 4 }}>
-            <Box
-              sx={{
-                p: 2.5,
-                borderRadius: 2,
-                bgcolor: 'rgba(0, 0, 0, 0.2)',
-                height: '100%',
-              }}
-            >
+            <Box sx={subCardSx}>
               <Typography variant="overline" sx={{ color: 'text.disabled', mb: 2, display: 'block' }}>
                 SITUAÇÃO FINANCEIRA
               </Typography>
@@ -206,19 +207,37 @@ export function FinancialSummaryHeader({
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, mb: 3 }}>
                 <Box>
                   <Typography variant="caption" sx={{ color: 'text.secondary' }}>Valor Contratado</Typography>
-                  <Typography variant="subtitle1" sx={{ color: 'common.white' }}>
+                  <Typography variant="subtitle1" sx={{ color: 'text.primary' }}>
                     {isEmptyState ? '—' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(mockFinancialProfile.contractedAmount)}
                   </Typography>
                 </Box>
                 <Box>
                   <Typography variant="caption" sx={{ color: 'text.secondary' }}>Valor Pago</Typography>
-                  <Typography variant="subtitle1" sx={{ color: isEmptyState ? 'common.white' : 'success.main' }}>
+                  <Typography
+                    variant="subtitle1"
+                    sx={{
+                      color: isEmptyState
+                        ? 'text.primary'
+                        : isDark
+                          ? 'success.light'
+                          : 'success.dark',
+                    }}
+                  >
                     {isEmptyState ? '—' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(mockFinancialProfile.paidAmount)}
                   </Typography>
                 </Box>
                 <Box>
                   <Typography variant="caption" sx={{ color: 'text.secondary' }}>Saldo em Aberto</Typography>
-                  <Typography variant="subtitle1" sx={{ color: isEmptyState ? 'common.white' : 'warning.main' }}>
+                  <Typography
+                    variant="subtitle1"
+                    sx={{
+                      color: isEmptyState
+                        ? 'text.primary'
+                        : isDark
+                          ? 'warning.light'
+                          : 'warning.dark',
+                    }}
+                  >
                     {isEmptyState ? '—' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(mockFinancialProfile.openAmount)}
                   </Typography>
                 </Box>
@@ -233,7 +252,7 @@ export function FinancialSummaryHeader({
               <Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
                   <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700 }}>Percentual Quitado</Typography>
-                  <Typography variant="caption" sx={{ color: 'common.white', fontWeight: 700 }}>{isEmptyState ? '—' : `${percentQuitado}%`}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.primary', fontWeight: 700 }}>{isEmptyState ? '—' : `${percentQuitado}%`}</Typography>
                 </Box>
                 <LinearProgress
                   variant="determinate"
@@ -241,7 +260,9 @@ export function FinancialSummaryHeader({
                   sx={{
                     height: 8,
                     borderRadius: 4,
-                    bgcolor: 'rgba(255,255,255,0.08)',
+                    bgcolor: theme.vars
+                      ? varAlpha(theme.vars.palette.grey['500Channel'], 0.16)
+                      : alpha(theme.palette.grey[500], 0.16),
                     '& .MuiLinearProgress-bar': { bgcolor: isEmptyState ? 'transparent' : 'success.main' },
                   }}
                 />
@@ -251,14 +272,7 @@ export function FinancialSummaryHeader({
 
           {/* BLOCO 3 - OBRIGAÇÕES FINANCEIRAS */}
           <Grid size={{ xs: 12, md: 4 }}>
-            <Box
-              sx={{
-                p: 2.5,
-                borderRadius: 2,
-                bgcolor: 'rgba(0, 0, 0, 0.2)',
-                height: '100%',
-              }}
-            >
+            <Box sx={subCardSx}>
               <Typography variant="overline" sx={{ color: 'text.disabled', mb: 2, display: 'block' }}>
                 OBRIGAÇÕES FINANCEIRAS
               </Typography>
@@ -266,24 +280,39 @@ export function FinancialSummaryHeader({
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3 }}>
                 <Box>
                   <Typography variant="caption" sx={{ color: 'text.secondary' }}>Próximo Vencimento</Typography>
-                  <Typography variant="subtitle1" sx={{ color: 'common.white' }}>{isEmptyState ? '—' : mockFinancialProfile.nextDueDate}</Typography>
+                  <Typography variant="subtitle1" sx={{ color: 'text.primary' }}>{isEmptyState ? '—' : mockFinancialProfile.nextDueDate}</Typography>
                 </Box>
                 <Box>
                   <Typography variant="caption" sx={{ color: 'text.secondary' }}>Próxima Cobrança</Typography>
-                  <Typography variant="subtitle1" sx={{ color: isEmptyState ? 'common.white' : 'info.main' }}>
+                  <Typography
+                    variant="subtitle1"
+                    sx={{
+                      color: isEmptyState
+                        ? 'text.primary'
+                        : isDark
+                          ? 'info.light'
+                          : 'info.dark',
+                    }}
+                  >
                     {isEmptyState ? '—' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(mockFinancialProfile.nextDueAmount)}
                   </Typography>
                 </Box>
                 <Box>
                   <Typography variant="caption" sx={{ color: 'text.secondary' }}>Parcelas Pendentes</Typography>
-                  <Typography variant="subtitle1" sx={{ color: 'common.white' }}>{isEmptyState ? '—' : mockFinancialProfile.pendingInstallments}</Typography>
+                  <Typography variant="subtitle1" sx={{ color: 'text.primary' }}>{isEmptyState ? '—' : mockFinancialProfile.pendingInstallments}</Typography>
                 </Box>
                 <Box>
                   <Typography variant="caption" sx={{ color: 'text.secondary' }}>Parcelas Vencidas</Typography>
                   <Typography
                     variant="subtitle1"
                     sx={{
-                      color: isEmptyState ? 'common.white' : mockFinancialProfile.overdueInstallments > 0 ? 'error.main' : 'common.white',
+                      color: isEmptyState
+                        ? 'text.primary'
+                        : mockFinancialProfile.overdueInstallments > 0
+                          ? isDark
+                            ? 'error.light'
+                            : 'error.dark'
+                          : 'text.primary',
                     }}
                   >
                     {isEmptyState ? '—' : mockFinancialProfile.overdueInstallments}
@@ -302,7 +331,7 @@ export function FinancialSummaryHeader({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          borderTop: '1px dashed rgba(145, 158, 171, 0.24)',
+          borderTop: `1px dashed ${theme.vars?.borders.subtle ?? theme.palette.divider}`,
         }}
       >
         <Tabs
@@ -324,15 +353,19 @@ export function FinancialSummaryHeader({
               color: 'text.secondary',
               typography: 'subtitle2',
               fontWeight: 700,
-              bgcolor: 'rgba(145, 158, 171, 0.08)',
-              transition: (theme) => theme.transitions.create(['all']),
+              bgcolor: theme.vars
+                ? varAlpha(theme.vars.palette.grey['500Channel'], 0.08)
+                : alpha(theme.palette.grey[500], 0.08),
+              transition: (t) => t.transitions.create(['all']),
               '&.Mui-selected': {
-                bgcolor: '#00a76f',
-                color: 'common.white',
-                boxShadow: '0 8px 16px 0 rgba(0, 167, 111, 0.24)',
+                bgcolor: 'primary.main',
+                color: 'primary.contrastText',
+                boxShadow: theme.vars?.customShadows.primary ?? theme.shadows[4],
               },
               '&:hover:not(.Mui-selected)': {
-                bgcolor: 'rgba(145, 158, 171, 0.16)',
+                bgcolor: theme.vars
+                  ? varAlpha(theme.vars.palette.grey['500Channel'], 0.16)
+                  : alpha(theme.palette.grey[500], 0.16),
               },
             },
           }}
