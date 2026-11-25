@@ -3,6 +3,8 @@ import type { SettingsState } from 'src/components/settings';
 
 import { cardClasses } from '@mui/material/Card';
 
+import { typographyCssVars } from '../core/typography';
+
 // ----------------------------------------------------------------------
 
 export function applySettingsToComponents(settingsState?: SettingsState): {
@@ -10,6 +12,7 @@ export function applySettingsToComponents(settingsState?: SettingsState): {
 } {
   const MuiCssBaseline: Components<Theme>['MuiCssBaseline'] = {
     styleOverrides: (theme) => ({
+      ':root': typographyCssVars,
       html: {
         fontSize: settingsState?.fontSize,
       },
