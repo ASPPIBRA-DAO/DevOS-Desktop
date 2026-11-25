@@ -7,8 +7,6 @@ import { useTheme } from '@mui/material/styles';
 
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
-import { colors } from 'src/theme';
-
 export interface CardProps extends BoxProps {
   variant?: 'glass' | 'solid' | 'interactive';
   glowing?: boolean;
@@ -34,11 +32,15 @@ export function Card({
           : {
               position: 'relative',
               borderRadius: 2.5,
-              backgroundColor: colors.background.paper,
-              border: `1px solid ${glowing ? colors.primary.main : colors.background.border}`,
+              backgroundColor: theme.vars?.surfaces.primary ?? 'background.paper',
+              border: `1px solid ${
+                glowing
+                  ? (theme.vars?.palette.primary.main ?? theme.palette.primary.main)
+                  : (theme.vars?.borders.institutional ?? theme.palette.divider)
+              }`,
               boxShadow: glowing
-                ? '0 0 24px -4px rgba(0, 240, 255, 0.25)'
-                : '0 4px 20px -2px rgba(0, 0, 0, 0.12)',
+                ? (theme.vars?.customShadows.primary ?? theme.shadows[8])
+                : (theme.vars?.customShadows.card ?? theme.shadows[2]),
             },
         {
           p: 2.5,
