@@ -4,6 +4,8 @@ import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
+import { themeConfig } from 'src/theme/theme-config';
+
 import { Iconify } from '../iconify';
 
 // ----------------------------------------------------------------------
@@ -18,6 +20,7 @@ export type SurfaceCardHeaderProps = {
 /**
  * Cabeçalho oficial de card em Vidro Lapidado com cápsula carbono-ouro cravejada.
  * Padrão global reutilizável (Cristal Líquido + Carbono & Ouro Binance).
+ * Consome tokens oficiais de `themeConfig.gradients`, `themeConfig.borders` e `theme.vars.palette`.
  */
 export function SurfaceCardHeader({ icon, title, subtitle, action }: SurfaceCardHeaderProps) {
   return (
@@ -30,13 +33,17 @@ export function SurfaceCardHeader({ icon, title, subtitle, action }: SurfaceCard
         justifyContent: 'space-between',
         gap: 1.5,
         background: (theme) =>
-          theme.palette.mode === 'dark'
-            ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.008) 100%)'
-            : 'linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.08) 100%)',
+          theme.vars?.gradients?.surfaceHeader ??
+          (theme.palette.mode === 'dark'
+            ? themeConfig.gradients.carbonHeaderDark
+            : themeConfig.gradients.carbonHeaderLight),
         borderBottom: (theme) =>
-          theme.palette.mode === 'dark'
-            ? '1px solid rgba(255, 255, 255, 0.07)'
-            : '1px solid rgba(30, 35, 41, 0.065)',
+          `1px solid ${
+            theme.vars?.borders?.subtle ??
+            (theme.palette.mode === 'dark'
+              ? themeConfig.borders.dark.subtle
+              : themeConfig.borders.light.subtle)
+          }`,
       }}
     >
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
@@ -49,9 +56,14 @@ export function SurfaceCardHeader({ icon, title, subtitle, action }: SurfaceCard
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,
-            background: 'linear-gradient(145deg, #161A22 0%, #262C36 100%)',
-            color: '#FCD535',
-            border: '1px solid rgba(252, 213, 53, 0.36)',
+            background: (theme) =>
+              theme.vars?.gradients?.carbonCapsule ?? themeConfig.gradients.carbonCapsule,
+            color: (theme) =>
+              theme.vars?.palette.primary.light ?? themeConfig.palette.primary.light,
+            border: (theme) =>
+              `1px solid ${
+                theme.vars?.borders?.institutional ?? themeConfig.borders.light.institutional
+              }`,
             boxShadow:
               '0 0 0 3px rgba(240, 185, 11, 0.11), 0 8px 18px -6px rgba(11, 14, 17, 0.42), inset 0 1px 0 rgba(252, 213, 53, 0.32)',
           }}
