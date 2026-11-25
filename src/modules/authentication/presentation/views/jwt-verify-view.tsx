@@ -69,15 +69,15 @@ export function JwtVerifyView() {
             sx={{
               width: 96,
               height: 96,
-              color: 'info.main',
-              filter: `drop-shadow(0 0 20px ${alpha(theme.palette.info.main, 0.4)})`,
+              color: 'primary.main',
+              filter: `drop-shadow(0 0 20px ${alpha(theme.palette.primary.main, 0.4)})`,
             }}
           />
         </Box>
         <Typography
           variant="h5"
           sx={{
-            color: 'info.main',
+            color: 'primary.main',
             mb: 1,
             fontWeight: 900,
             fontFamily: 'var(--font-orbitron), sans-serif',
@@ -104,7 +104,7 @@ export function JwtVerifyView() {
           fontWeight: 900,
           letterSpacing: '0.15em',
           textTransform: 'uppercase',
-          bgcolor: alpha('#020817', 0.9),
+          bgcolor: alpha(theme.palette.grey[900], 0.9),
           color: 'common.white',
           position: 'relative',
           border: 'none',
@@ -115,9 +115,9 @@ export function JwtVerifyView() {
             borderRadius: 'inherit',
             padding: '1.5px',
             background: `linear-gradient(180deg, 
-              ${alpha(theme.palette.info.main, 1)} 0%, 
+              ${alpha(theme.palette.primary.main, 1)} 0%, 
               ${alpha(theme.palette.common.white, 0.05)} 50%, 
-              ${alpha(theme.palette.warning.main, 1)} 100%
+              ${alpha(theme.palette.primary.dark, 1)} 100%
             )`,
             WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
             WebkitMaskComposite: 'xor',
@@ -126,9 +126,9 @@ export function JwtVerifyView() {
           },
           transition: theme.transitions.create(['all']),
           '&:hover': {
-            bgcolor: alpha(theme.palette.info.main, 0.1),
+            bgcolor: alpha(theme.palette.primary.main, 0.12),
             transform: 'scale(1.03)',
-            boxShadow: `0 0 25px ${alpha(theme.palette.info.main, 0.4)}`,
+            boxShadow: `0 0 25px ${alpha(theme.palette.primary.main, 0.4)}`,
           },
         }}
       >
@@ -140,9 +140,9 @@ export function JwtVerifyView() {
         value={countdown}
         disabled={countdown > 0}
         sx={{
-          color: 'info.main',
+          color: 'primary.main',
           '& .MuiButton-root': {
-            color: 'info.main',
+            color: 'primary.main',
             fontWeight: 800,
             fontFamily: 'var(--font-orbitron), sans-serif',
           },
@@ -154,7 +154,7 @@ export function JwtVerifyView() {
           component={RouterLink}
           href={paths.auth.jwt.signIn}
           sx={{
-            color: 'info.main',
+            color: 'primary.main',
             fontWeight: 800,
             fontFamily: 'var(--font-orbitron), sans-serif',
             textDecoration: 'none',
