@@ -207,29 +207,29 @@ export function JwtSignInView() {
 
   const fieldInputSx = {
     borderRadius: 1,
-    bgcolor: 'rgba(2, 8, 23, 0.65)',
+    bgcolor: alpha(theme.palette.grey[900], 0.72),
 
     '& input': {
       fontFamily: 'var(--font-orbitron), sans-serif',
-      color: theme.palette.info.main,
+      color: theme.palette.primary.light,
 
       '&:-webkit-autofill': {
-        WebkitBoxShadow: '0 0 0 100px #020817 inset',
-        WebkitTextFillColor: theme.palette.info.main,
+        WebkitBoxShadow: `0 0 0 100px ${theme.palette.grey[900]} inset`,
+        WebkitTextFillColor: theme.palette.primary.light,
         transition: 'background-color 5000s ease-in-out 0s',
       },
     },
 
     '& fieldset': {
-      borderColor: alpha(theme.palette.info.main, 0.25),
+      borderColor: alpha(theme.palette.primary.main, 0.28),
     },
 
     '&:hover fieldset': {
-      borderColor: `${theme.palette.info.main} !important`,
+      borderColor: `${theme.palette.primary.main} !important`,
     },
 
     '&.Mui-focused fieldset': {
-      borderColor: `${theme.palette.info.main} !important`,
+      borderColor: `${theme.palette.primary.main} !important`,
     },
   };
 
@@ -239,7 +239,7 @@ export function JwtSignInView() {
       sx: {
         fontFamily: 'var(--font-orbitron), sans-serif',
         fontWeight: 600,
-        color: 'info.main',
+        color: 'primary.main',
       },
     },
 
@@ -249,17 +249,17 @@ export function JwtSignInView() {
   };
 
   const socialButtonSx = {
-    color: 'white',
-    borderColor: alpha(theme.palette.info.main, 0.2),
+    color: 'common.white',
+    borderColor: alpha(theme.palette.primary.main, 0.24),
     fontFamily: 'var(--font-orbitron), sans-serif',
     fontWeight: 700,
     fontSize: 13,
 
     '&:hover': {
-      borderColor: 'info.main',
-      bgcolor: alpha(theme.palette.info.main, 0.05),
+      borderColor: 'primary.main',
+      bgcolor: alpha(theme.palette.primary.main, 0.06),
       transform: 'translateY(-2px)',
-      boxShadow: `0 5px 15px ${alpha(theme.palette.info.main, 0.2)}`,
+      boxShadow: `0 5px 15px ${alpha(theme.palette.primary.main, 0.2)}`,
     },
   };
 
@@ -581,7 +581,7 @@ export function JwtSignInView() {
                     onClick={showPassword.onToggle}
                     edge="end"
                     sx={{
-                      color: 'info.main',
+                      color: 'primary.main',
                     }}
                   >
                     <Iconify
@@ -618,7 +618,7 @@ export function JwtSignInView() {
             component={RouterLink}
             href={paths.auth.jwt.signUp}
             sx={{
-              color: 'info.main',
+              color: 'primary.main',
               fontFamily: 'var(--font-orbitron), sans-serif',
               fontWeight: 800,
               textDecoration: 'none',
@@ -633,7 +633,7 @@ export function JwtSignInView() {
           href={paths.auth.jwt.resetPassword}
           variant="caption"
           sx={{
-            color: 'info.main',
+            color: 'primary.main',
             fontFamily: 'var(--font-orbitron), sans-serif',
             fontWeight: 800,
             textDecoration: 'none',
@@ -657,10 +657,10 @@ export function JwtSignInView() {
           fontWeight: 900,
           letterSpacing: '0.12em',
           textTransform: 'uppercase',
-          bgcolor: alpha('#020817', 0.8),
-          color: 'info.main',
-          borderColor: alpha(theme.palette.info.main, 0.5),
-          boxShadow: `0 0 15px ${alpha(theme.palette.info.main, 0.2)}`,
+          bgcolor: alpha(theme.palette.grey[900], 0.85),
+          color: 'primary.light',
+          borderColor: alpha(theme.palette.primary.main, 0.5),
+          boxShadow: `0 0 15px ${alpha(theme.palette.primary.main, 0.2)}`,
 
           transition: theme.transitions.create([
             'background-color',
@@ -670,10 +670,10 @@ export function JwtSignInView() {
           ]),
 
           '&:hover': {
-            bgcolor: alpha(theme.palette.info.main, 0.15),
-            borderColor: 'info.main',
+            bgcolor: alpha(theme.palette.primary.main, 0.15),
+            borderColor: 'primary.main',
             transform: 'translateY(-2px)',
-            boxShadow: `0 5px 25px ${alpha(theme.palette.info.main, 0.5)}`,
+            boxShadow: `0 5px 25px ${alpha(theme.palette.primary.main, 0.45)}`,
           },
         }}
       >
@@ -715,11 +715,11 @@ export function JwtSignInView() {
         sx={{
           textAlign: 'center',
           mb: 1,
-          color: 'info.main',
+          color: 'primary.main',
           fontFamily: 'var(--font-orbitron), sans-serif',
           fontWeight: 900,
           letterSpacing: '0.06em',
-          textShadow: '0 0 25px rgba(0, 184, 217, 0.45)',
+          textShadow: `0 0 25px ${alpha(theme.palette.primary.main, 0.45)}`,
         }}
       >
         ACESSO AO COFRE
@@ -852,9 +852,9 @@ export function JwtSignInView() {
           fontFamily: 'var(--font-orbitron), sans-serif',
           fontWeight: 900,
           letterSpacing: 1,
-          color: 'info.main',
-          bgcolor: alpha('#020817', 0.9),
-          border: `1px solid ${alpha(theme.palette.info.main, 0.4)}`,
+          color: 'primary.light',
+          bgcolor: alpha(theme.palette.grey[900], 0.9),
+          border: `1px solid ${alpha(theme.palette.primary.main, 0.4)}`,
           position: 'relative',
           overflow: 'hidden',
 
@@ -866,9 +866,9 @@ export function JwtSignInView() {
           ]),
 
           '&:hover': {
-            borderColor: 'info.main',
-            backgroundColor: alpha('#020817', 0.95),
-            boxShadow: `0 0 30px ${alpha(theme.palette.info.main, 0.6)}`,
+            borderColor: 'primary.main',
+            backgroundColor: alpha(theme.palette.grey[900], 0.95),
+            boxShadow: `0 0 30px ${alpha(theme.palette.primary.main, 0.5)}`,
             transform: 'scale(1.02)',
           },
         }}
