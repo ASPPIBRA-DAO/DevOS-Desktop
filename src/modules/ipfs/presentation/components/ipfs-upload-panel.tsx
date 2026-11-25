@@ -1,18 +1,18 @@
 import type { IpfsUploadResult } from '../../../../platform/tauri';
 
 import React, { useState } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { alpha, useTheme } from '@mui/material/styles';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import CircularProgress from '@mui/material/CircularProgress';
 
 import { Card, StatusBadge } from 'src/shared/components/data-display';
-
-import { colors } from 'src/theme';
 
 export interface IpfsUploadPanelProps {
   uploading: boolean;
@@ -21,6 +21,8 @@ export interface IpfsUploadPanelProps {
 }
 
 export function IpfsUploadPanel({ uploading, onUpload, lastResult }: IpfsUploadPanelProps) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
   const [filePath, setFilePath] = useState('');
   const [pin, setPin] = useState(true);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -49,7 +51,7 @@ export function IpfsUploadPanel({ uploading, onUpload, lastResult }: IpfsUploadP
         <StatusBadge status="ACTIVE" label="Streaming Nativo" />
       </Box>
 
-      <Typography variant="body2" sx={{ color: colors.text.secondary, mb: 3 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
         Transmissão direta para o nó Kubo local via RPC streaming sem conversão intermediária em Base64, com cálculo de SHA-256 em tempo real.
       </Typography>
 
@@ -66,7 +68,7 @@ export function IpfsUploadPanel({ uploading, onUpload, lastResult }: IpfsUploadP
           helperText="O arquivo será lido pelo processo nativo com hashing assíncrono em passagem única"
           sx={{
             '& .MuiOutlinedInput-root': {
-              backgroundColor: 'rgba(255, 255, 255, 0.02)',
+              backgroundColor: theme.vars?.surfaces.translucent ?? 'background.neutral',
             },
           }}
         />
@@ -94,13 +96,13 @@ export function IpfsUploadPanel({ uploading, onUpload, lastResult }: IpfsUploadP
             disabled={uploading || !filePath.trim()}
             startIcon={uploading ? <CircularProgress size={16} color="inherit" /> : undefined}
             sx={{
-              backgroundColor: colors.primary.main,
-              color: '#000',
+              backgroundColor: 'primary.main',
+              color: 'primary.contrastText',
               fontWeight: 700,
               textTransform: 'none',
               px: 3,
               '&:hover': {
-                backgroundColor: colors.primary.light,
+                backgroundColor: 'primary.light',
               },
             }}
           >
@@ -113,11 +115,16 @@ export function IpfsUploadPanel({ uploading, onUpload, lastResult }: IpfsUploadP
             sx={{
               p: 1.5,
               borderRadius: 1,
-              backgroundColor: 'rgba(239, 68, 68, 0.1)',
-              border: `1px solid ${colors.error.main}`,
+              backgroundColor: theme.vars
+                ? varAlpha(theme.vars.palette.error.mainChannel, 0.1)
+                : alpha(theme.palette.error.main, 0.1),
+              border: `1px solid ${theme.vars?.palette.error.main ?? theme.palette.error.main}`,
             }}
           >
-            <Typography variant="caption" sx={{ color: colors.error.light, fontWeight: 600 }}>
+            <Typography
+              variant="caption"
+              sx={{ color: isDark ? 'error.light' : 'error.dark', fontWeight: 600 }}
+            >
               {localError}
             </Typography>
           </Box>
@@ -130,28 +137,43 @@ export function IpfsUploadPanel({ uploading, onUpload, lastResult }: IpfsUploadP
               mt: 1,
               p: 2,
               borderRadius: 1.5,
-              backgroundColor: 'rgba(0, 240, 255, 0.04)',
-              border: `1px solid ${colors.primary.main}`,
+              backgroundColor: theme.vars
+                ? varAlpha(theme.vars.palette.primary.mainChannel, 0.06)
+                : alpha(theme.palette.primary.main, 0.06),
+              border: `1px solid ${theme.vars?.palette.primary.main ?? theme.palette.primary.main}`,
             }}
           >
-            <Typography variant="subtitle2" sx={{ color: colors.primary.light, fontWeight: 700, mb: 1 }}>
+            <Typography
+              variant="subtitle2"
+              sx={{
+                color: isDark ? 'primary.light' : 'primary.dark',
+                fontWeight: 700,
+                mb: 1,
+              }}
+            >
               Upload Concluído com Sucesso!
             </Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, fontSize: '0.8125rem' }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="caption" sx={{ color: colors.text.secondary }}>CID:</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>CID:</Typography>
                 <Typography variant="caption" sx={{ fontFamily: 'monospace', fontWeight: 600 }}>
                   {lastResult.cid}
                 </Typography>
               </Box>
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="caption" sx={{ color: colors.text.secondary }}>SHA-256:</Typography>
-                <Typography variant="caption" sx={{ fontFamily: 'monospace', color: colors.success.light }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>SHA-256:</Typography>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontFamily: 'monospace',
+                    color: isDark ? 'success.light' : 'success.dark',
+                  }}
+                >
                   {lastResult.sha256_checksum.slice(0, 16)}...{lastResult.sha256_checksum.slice(-8)}
                 </Typography>
               </Box>
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="caption" sx={{ color: colors.text.secondary }}>Tamanho:</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>Tamanho:</Typography>
                 <Typography variant="caption" sx={{ fontWeight: 600 }}>
                   {lastResult.size_bytes} bytes
                 </Typography>
