@@ -34,11 +34,11 @@ export interface IpfsDataActivityCardProps {
 // Categorias e séries de referência
 // ----------------------------------------------------------------------
 
-const CATEGORIES = [
-  { key: 'images' as const, label: 'Imagens', color: '#00A76F' },
-  { key: 'media' as const, label: 'Mídia', color: '#FF5630' },
-  { key: 'documents' as const, label: 'Documentos', color: '#FFAB00' },
-  { key: 'other' as const, label: 'Outros', color: '#C4CDD5' },
+const CATEGORY_META = [
+  { key: 'images' as const, label: 'Imagens', tone: 'success' as const },
+  { key: 'media' as const, label: 'Mídia', tone: 'error' as const },
+  { key: 'documents' as const, label: 'Documentos', tone: 'primary' as const },
+  { key: 'other' as const, label: 'Outros', tone: 'neutral' as const },
 ];
 
 const PERIOD_SERIES: Record<DataActivityPeriod, DataActivityBarItem[]> = {
@@ -112,8 +112,20 @@ export function IpfsDataActivityCard({
   const slotW = plotW / data.length;
   const barW = Math.min(44, Math.max(24, slotW * 0.42));
 
-  const gridStroke = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(145, 158, 171, 0.22)';
-  const axisColor = isDark ? '#919EAB' : '#919EAB';
+  const categories = useMemo(
+    () =>
+      CATEGORY_META.map((cat) => ({
+        ...cat,
+        color:
+          cat.tone === 'neutral'
+            ? (theme.vars?.palette.grey[500] ?? theme.palette.grey[500])
+            : (theme.vars?.palette[cat.tone].main ?? theme.palette[cat.tone].main),
+      })),
+    [theme.palette, theme.vars]
+  );
+
+  const gridStroke = theme.vars?.borders.subtle ?? theme.palette.divider;
+  const axisColor = theme.vars?.palette.text.secondary ?? theme.palette.text.secondary;
   const hoveredItem = hoveredIdx !== null ? data[hoveredIdx] : null;
   const hoveredTotal = hoveredItem
     ? hoveredItem.images + hoveredItem.media + hoveredItem.documents + hoveredItem.other
@@ -197,7 +209,7 @@ export function IpfsDataActivityCard({
           mb: 2,
         }}
       >
-        {CATEGORIES.map((cat) => (
+        {categories.map((cat) => (
           <Stack key={cat.key} direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
             <Box
               sx={{
@@ -279,14 +291,14 @@ export function IpfsDataActivityCard({
                   />
                 )}
 
-                {CATEGORIES.map((cat, catIdx) => {
+                {categories.map((cat, catIdx) => {
                   const val = item[cat.key];
                   const segH = (val / maxVal) * plotH;
                   const y = currentBottom - segH;
                   currentBottom = y;
 
                   const isBottom = catIdx === 0;
-                  const isTop = catIdx === CATEGORIES.length - 1;
+                  const isTop = catIdx === categories.length - 1;
                   const r = 5;
 
                   // Arredonda cantos externos (topo da pilha e base da pilha)
@@ -386,7 +398,7 @@ export function IpfsDataActivityCard({
               {hoveredItem.label} • {hoveredTotal} GB
             </Typography>
             <Stack spacing={0.35}>
-              {CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <Stack
                   key={cat.key}
                   direction="row"
