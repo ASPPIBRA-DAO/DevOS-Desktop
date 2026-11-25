@@ -1,5 +1,7 @@
 import type { DocumentRequest } from 'src/platform/tauri/contracts/document-contracts';
 
+import { themeConfig } from 'src/theme/theme-config';
+
 export type TemplateCategory = 'todos' | 'contratos' | 'financeiro' | 'territorial' | 'folhas_base';
 
 export type DocumentTemplateItem = {
@@ -48,7 +50,7 @@ export const BLANK_SHEETS_REGISTRY: BlankSheetItem[] = [
     description:
       '.',
     icon: 'solar:document-bold-duotone',
-    accentColor: '#00A76F',
+    accentColor: themeConfig.palette.primary.main,
     actionUrl: '/devos/cessao-posse',
     actionLabel: 'Usar Padrão ABNT',
     sampleRequest: {
@@ -119,7 +121,7 @@ export const BLANK_SHEETS_REGISTRY: BlankSheetItem[] = [
     description:
       '.',
     icon: 'solar:chart-2-bold-duotone',
-    accentColor: '#0284C7',
+    accentColor: themeConfig.palette.info.main,
     actionUrl: '/devos/ledger',
     actionLabel: 'Usar Padrão de Relatório',
     sampleRequest: {
@@ -182,7 +184,7 @@ export const BLANK_SHEETS_REGISTRY: BlankSheetItem[] = [
     description:
       '.',
     icon: 'solar:diploma-verified-bold-duotone',
-    accentColor: '#D97706',
+    accentColor: themeConfig.palette.success.main,
     actionUrl: '/devos/relatorios',
     actionLabel: 'Usar Padrão Paisagem',
     sampleRequest: {
