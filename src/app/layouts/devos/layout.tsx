@@ -199,12 +199,15 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
               onClick={() => void lock()}
               title="Trancar Cofre"
               sx={{
-                color: theme.palette.mode === 'dark' ? '#FCD535' : '#C99400',
-                border: '1px solid rgba(240, 185, 11, 0.32)',
-                bgcolor: 'rgba(240, 185, 11, 0.1)',
+                color: theme.vars.palette.primary.dark,
+                border: `1px solid ${theme.vars.borders.institutional}`,
+                bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.1),
+                ...theme.applyStyles('dark', {
+                  color: theme.vars.palette.primary.light,
+                }),
                 '&:hover': {
-                  bgcolor: 'rgba(240, 185, 11, 0.18)',
-                  borderColor: '#F0B90B',
+                  bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.18),
+                  borderColor: theme.vars.palette.primary.main,
                 },
               }}
             >
@@ -217,10 +220,7 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
               sx={{
                 width: '1px',
                 height: 22,
-                bgcolor:
-                  theme.palette.mode === 'dark'
-                    ? 'rgba(255, 255, 255, 0.1)'
-                    : 'rgba(30, 35, 41, 0.1)',
+                bgcolor: theme.vars.borders.subtle,
               }}
             />
 
@@ -564,12 +564,10 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
         {
           minHeight: '100vh',
           bgcolor: 'background.default',
-          backgroundImage:
-            'radial-gradient(ellipse 58% 42% at 10% 6%, rgba(240, 185, 11, 0.11) 0%, transparent 60%), radial-gradient(ellipse 62% 46% at 88% 16%, rgba(100, 116, 139, 0.15) 0%, transparent 62%), radial-gradient(ellipse 52% 40% at 50% 94%, rgba(148, 163, 184, 0.12) 0%, transparent 64%)',
+          backgroundImage: `radial-gradient(ellipse 58% 42% at 10% 6%, ${varAlpha(theme.vars.palette.primary.mainChannel, 0.11)} 0%, transparent 60%), radial-gradient(ellipse 62% 46% at 88% 16%, ${varAlpha(theme.vars.palette.grey['500Channel'], 0.15)} 0%, transparent 62%), radial-gradient(ellipse 52% 40% at 50% 94%, ${varAlpha(theme.vars.palette.grey['500Channel'], 0.12)} 0%, transparent 64%)`,
           ...theme.applyStyles('dark', {
-            bgcolor: '#0B0E11',
-            backgroundImage:
-              'radial-gradient(ellipse 65% 42% at 14% 6%, rgba(240, 185, 11, 0.11) 0%, transparent 64%), radial-gradient(ellipse 54% 38% at 88% 22%, rgba(56, 189, 248, 0.065) 0%, transparent 62%), linear-gradient(180deg, #12151C 0%, #0B0E11 100%)',
+            bgcolor: 'background.default',
+            backgroundImage: `radial-gradient(ellipse 65% 42% at 14% 6%, ${varAlpha(theme.vars.palette.primary.mainChannel, 0.11)} 0%, transparent 64%), radial-gradient(ellipse 54% 38% at 88% 22%, ${varAlpha(theme.vars.palette.grey['500Channel'], 0.08)} 0%, transparent 62%), linear-gradient(180deg, ${theme.vars.palette.background.subtle} 0%, ${theme.vars.palette.background.default} 100%)`,
           }),
           [`& .${layoutClasses.sidebarContainer}`]: {
             minHeight: '100vh',
