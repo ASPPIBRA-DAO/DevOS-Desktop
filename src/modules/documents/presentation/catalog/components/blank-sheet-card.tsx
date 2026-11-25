@@ -22,6 +22,21 @@ export function BlankSheetCard({ sheet, onSelect }: Props) {
   const isDark = theme.palette.mode === 'dark';
   const isLandscape = sheet.orientation === 'landscape';
 
+  const readableAccent =
+    sheet.accentColor.toUpperCase() === theme.palette.primary.main.toUpperCase()
+      ? isDark
+        ? theme.palette.primary.light
+        : theme.palette.primary.dark
+      : sheet.accentColor.toUpperCase() === theme.palette.info.main.toUpperCase()
+        ? isDark
+          ? theme.palette.info.light
+          : theme.palette.info.dark
+        : sheet.accentColor.toUpperCase() === theme.palette.success.main.toUpperCase()
+          ? isDark
+            ? theme.palette.success.light
+            : theme.palette.success.dark
+          : sheet.accentColor;
+
   return (
     <Card
       variant="outlined"
@@ -36,8 +51,8 @@ export function BlankSheetCard({ sheet, onSelect }: Props) {
         justifyContent: 'space-between',
         transition: 'all 0.25s ease-in-out',
         border: '1px solid',
-        borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(145, 158, 171, 0.2)',
-        bgcolor: isDark ? 'rgba(30, 41, 59, 0.6)' : '#ffffff',
+        borderColor: theme.vars?.borders.subtle ?? 'divider',
+        bgcolor: theme.vars?.surfaces.primary ?? 'background.paper',
         '&:hover': {
           transform: 'translateY(-4px)',
           borderColor: sheet.accentColor,
@@ -52,13 +67,13 @@ export function BlankSheetCard({ sheet, onSelect }: Props) {
             width: '100%',
             height: 140,
             borderRadius: 1.5,
-            bgcolor: isDark ? '#0f172a' : '#f8fafc',
+            bgcolor: 'background.neutral',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             mb: 2,
             border: '1px dashed',
-            borderColor: isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(145, 158, 171, 0.3)',
+            borderColor: theme.vars?.borders.subtle ?? 'divider',
             position: 'relative',
             overflow: 'hidden',
           }}
@@ -117,7 +132,7 @@ export function BlankSheetCard({ sheet, onSelect }: Props) {
               p: 0.6,
               borderRadius: 1,
               bgcolor: alpha(sheet.accentColor, 0.12),
-              color: sheet.accentColor,
+              color: readableAccent,
               display: 'inline-flex',
             }}
           >
@@ -128,7 +143,15 @@ export function BlankSheetCard({ sheet, onSelect }: Props) {
           </Typography>
         </Stack>
 
-        <Typography variant="caption" sx={{ color: 'primary.main', fontWeight: 700, display: 'block', mb: 1 }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: isDark ? 'primary.light' : 'primary.dark',
+            fontWeight: 700,
+            display: 'block',
+            mb: 1,
+          }}
+        >
           {sheet.standard}
         </Typography>
 
@@ -142,7 +165,7 @@ export function BlankSheetCard({ sheet, onSelect }: Props) {
         sx={{
           p: 1,
           borderRadius: 1,
-          bgcolor: isDark ? 'rgba(0, 0, 0, 0.3)' : 'rgba(145, 158, 171, 0.08)',
+          bgcolor: 'background.neutral',
           border: '1px solid',
           borderColor: 'divider',
           mb: 1.5,
@@ -168,7 +191,7 @@ export function BlankSheetCard({ sheet, onSelect }: Props) {
           fontWeight: 700,
           textTransform: 'none',
           whiteSpace: 'nowrap',
-          color: sheet.accentColor,
+          color: readableAccent,
           borderColor: alpha(sheet.accentColor, 0.4),
           '&:hover': {
             borderColor: sheet.accentColor,
