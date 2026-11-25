@@ -1,3 +1,4 @@
+import { varAlpha } from 'minimal-shared/utils';
 import React, { useId, useRef, useMemo, useState, useEffect } from 'react';
 
 import Box from '@mui/material/Box';
@@ -354,20 +355,36 @@ export function IPFSBandwidthChart({
   const lastCoordA = coordsA[coordsA.length - 1];
   const avgY = padT + plotH - (Math.min(avgPrimary, maxSpeed) / maxSpeed) * plotH;
 
-  // Paleta sofisticada alinhada ao design system do DevOS (Emerald + Cyan / Gold / Violet)
-  const primaryStart = '#00A76F';
-  const primaryEnd = isDark ? '#22D3EE' : '#00B8D9';
-  const primaryAccent = isDark ? '#22D3EE' : '#00A76F';
-  const secondaryStart = viewMode === 'simple' ? '#F0B90B' : '#8B5CF6';
-  const secondaryEnd = viewMode === 'simple' ? '#F59E0B' : isDark ? '#C084FC' : '#6366F1';
-  const secondaryAccent = viewMode === 'simple' ? '#F59E0B' : '#8B5CF6';
+  // Paleta oficial alinhada ao Theme System do DevOS (Success + Info / Primary Gold / Secondary Violet)
+  const activePalette = theme.colorSchemes?.[isDark ? 'dark' : 'light']?.palette ?? theme.palette;
+  const primaryStart = activePalette.success.main;
+  const primaryEnd = isDark ? activePalette.info.light : activePalette.info.main;
+  const primaryAccent = isDark ? activePalette.info.light : activePalette.success.dark;
+  const secondaryStart =
+    viewMode === 'simple' ? activePalette.primary.main : activePalette.secondary.main;
+  const secondaryEnd =
+    viewMode === 'simple'
+      ? activePalette.primary.dark
+      : isDark
+        ? activePalette.secondary.light
+        : activePalette.secondary.dark;
+  const secondaryAccent =
+    viewMode === 'simple'
+      ? isDark
+        ? activePalette.primary.light
+        : activePalette.primary.dark
+      : isDark
+        ? activePalette.secondary.light
+        : activePalette.secondary.dark;
 
-  const gridStroke = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)';
-  const baseLineStroke = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.11)';
-  const axisTextColor = isDark ? '#94a3b8' : '#64748b';
-  const dotFill = isDark ? '#0D111A' : '#FFFFFF';
-  const subtleBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
-  const pillBg = isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(15, 23, 42, 0.04)';
+  const gridStroke = alpha(activePalette.grey[500], 0.14);
+  const baseLineStroke = alpha(activePalette.grey[500], 0.24);
+  const axisTextColor = activePalette.text.secondary;
+  const dotFill = activePalette.background.paper;
+  const subtleBorder = theme.vars?.borders.subtle ?? alpha(activePalette.grey[500], 0.14);
+  const pillBg = theme.vars
+    ? varAlpha(theme.vars.palette.grey['500Channel'], 0.08)
+    : alpha(activePalette.grey[500], 0.08);
 
   const primaryStrokeGradId = `ipfs-bw-stroke-a-${uid}`;
   const secondaryStrokeGradId = `ipfs-bw-stroke-b-${uid}`;
@@ -427,18 +444,36 @@ export function IPFSBandwidthChart({
               fontSize: '0.7rem',
               fontWeight: 700,
               border: `1px solid ${
-                isNodeOnline ? 'rgba(0, 167, 111, 0.25)' : 'rgba(245, 158, 11, 0.3)'
+                theme.vars
+                  ? varAlpha(
+                      isNodeOnline
+                        ? theme.vars.palette.success.mainChannel
+                        : theme.vars.palette.warning.mainChannel,
+                      0.28
+                    )
+                  : alpha(
+                      isNodeOnline ? activePalette.success.main : activePalette.warning.main,
+                      0.28
+                    )
               }`,
-              bgcolor: isNodeOnline
-                ? 'rgba(0, 167, 111, 0.1)'
-                : 'rgba(245, 158, 11, 0.12)',
+              bgcolor: theme.vars
+                ? varAlpha(
+                    isNodeOnline
+                      ? theme.vars.palette.success.mainChannel
+                      : theme.vars.palette.warning.mainChannel,
+                    0.12
+                  )
+                : alpha(
+                    isNodeOnline ? activePalette.success.main : activePalette.warning.main,
+                    0.12
+                  ),
               color: isNodeOnline
                 ? isDark
-                  ? '#5BE49B'
-                  : '#007867'
+                  ? 'success.light'
+                  : 'success.dark'
                 : isDark
-                  ? '#fcd34d'
-                  : '#b45309',
+                  ? 'warning.light'
+                  : 'warning.dark',
             }}
           >
             <Box sx={{ position: 'relative', display: 'inline-flex', width: 7, height: 7 }}>
@@ -448,7 +483,7 @@ export function IPFSBandwidthChart({
                     position: 'absolute',
                     inset: 0,
                     borderRadius: '50%',
-                    bgcolor: '#00A76F',
+                    bgcolor: 'success.main',
                     animation: `${pingKeyframes} 1.6s cubic-bezier(0, 0, 0.2, 1) infinite`,
                   }}
                 />
@@ -459,7 +494,7 @@ export function IPFSBandwidthChart({
                   width: 7,
                   height: 7,
                   borderRadius: '50%',
-                  bgcolor: isNodeOnline ? '#00A76F' : '#f59e0b',
+                  bgcolor: isNodeOnline ? 'success.main' : 'warning.main',
                 }}
               />
             </Box>
@@ -490,14 +525,24 @@ export function IPFSBandwidthChart({
                 py: 0.35,
                 fontSize: '0.72rem',
                 fontWeight: 700,
-                color: viewMode === 'simple' ? (isDark ? '#5BE49B' : '#007867') : 'text.secondary',
+                color:
+                  viewMode === 'simple'
+                    ? isDark
+                      ? 'success.light'
+                      : 'success.dark'
+                    : 'text.secondary',
                 bgcolor:
                   viewMode === 'simple'
                     ? isDark
-                      ? alpha('#00A76F', 0.2)
-                      : '#FFFFFF'
+                      ? theme.vars
+                        ? varAlpha(theme.vars.palette.success.mainChannel, 0.2)
+                        : alpha(activePalette.success.main, 0.2)
+                      : 'background.paper'
                     : 'transparent',
-                boxShadow: viewMode === 'simple' && !isDark ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
+                boxShadow:
+                  viewMode === 'simple' && !isDark
+                    ? (theme.vars?.customShadows.z1 ?? theme.shadows[1])
+                    : 'none',
               }}
             >
               Simples
@@ -514,15 +559,23 @@ export function IPFSBandwidthChart({
                 fontSize: '0.72rem',
                 fontWeight: 700,
                 color:
-                  viewMode === 'technical' ? (isDark ? '#ddd6fe' : '#6d28d9') : 'text.secondary',
+                  viewMode === 'technical'
+                    ? isDark
+                      ? 'secondary.light'
+                      : 'secondary.dark'
+                    : 'text.secondary',
                 bgcolor:
                   viewMode === 'technical'
                     ? isDark
-                      ? alpha('#8b5cf6', 0.22)
-                      : '#FFFFFF'
+                      ? theme.vars
+                        ? varAlpha(theme.vars.palette.secondary.mainChannel, 0.22)
+                        : alpha(activePalette.secondary.main, 0.22)
+                      : 'background.paper'
                     : 'transparent',
                 boxShadow:
-                  viewMode === 'technical' && !isDark ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
+                  viewMode === 'technical' && !isDark
+                    ? (theme.vars?.customShadows.z1 ?? theme.shadows[1])
+                    : 'none',
               }}
             >
               Técnico
