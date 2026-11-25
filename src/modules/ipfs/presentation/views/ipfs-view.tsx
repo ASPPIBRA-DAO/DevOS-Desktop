@@ -6,8 +6,6 @@ import Typography from '@mui/material/Typography';
 
 import { StatusBadge } from 'src/shared/components/data-display';
 
-import { colors } from 'src/theme';
-
 import { useIpfsDaemon } from '../../hooks/use-ipfs-daemon';
 import { useIpfsStorage } from '../../hooks/use-ipfs-storage';
 import { IpfsStorageProviders } from '../components/ipfs-storage-providers';
@@ -43,7 +41,8 @@ export function IpfsView() {
           gap: 2,
           mb: 3.5,
           pb: 2.5,
-          borderBottom: `1px solid ${colors.background.border}`,
+          borderBottom: '1px solid',
+          borderColor: 'divider',
           minWidth: 0,
         }}
       >
@@ -65,7 +64,7 @@ export function IpfsView() {
               label={isOnline ? 'Daemon Operacional' : 'Daemon Inativo'}
             />
           </Box>
-          <Typography variant="body2" sx={{ color: colors.text.secondary }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Gerencie seus espaços de Armazenamento Local, Google Drive e IPFS.
           </Typography>
         </Box>
