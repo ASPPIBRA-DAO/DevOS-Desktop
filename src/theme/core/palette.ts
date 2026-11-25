@@ -4,7 +4,14 @@ import type {
   ColorSystemOptions,
   PaletteColorChannel,
 } from '@mui/material/styles';
-import type { SchemesRecord, PaletteColorKey, PaletteColorNoChannels } from '../types';
+import type {
+  SchemesRecord,
+  PaletteColorKey,
+  ThemeColorScheme,
+  PaletteColorNoChannels,
+  ThemeBorderSchemeTokens,
+  ThemeSurfaceSchemeTokens,
+} from '../types';
 
 import { varAlpha, createPaletteChannel } from 'minimal-shared/utils';
 
@@ -35,8 +42,12 @@ export type TypeTextExtend = {
 };
 
 export type TypeBackgroundExtend = {
+  subtle: string;
+  subtleChannel: string;
   neutral: string;
   neutralChannel: string;
+  elevated: string;
+  elevatedChannel: string;
 };
 
 export type GreyExtend = {
@@ -61,6 +72,16 @@ export type PaletteExtend = {
   };
 };
 
+export type ActionExtend = {
+  hoverOpacity: number;
+  selectedOpacity: number;
+  focusOpacity: number;
+  disabledOpacity: number;
+  activatedOpacity: number;
+};
+
+// ----------------------------------------------------------------------
+
 /**
  * Core palette (primary, secondary, info, success, warning, error, common, grey)
  */
@@ -74,18 +95,34 @@ export const common = createPaletteChannel(themeConfig.palette.common);
 export const grey = createPaletteChannel(themeConfig.palette.grey);
 
 /**
- * Text, background, action
+ * Text & Background (Derived 100% from themeConfig.palette)
  */
 export const text = {
-  light: createPaletteChannel({ primary: '#1E2329', secondary: '#707A8A', disabled: '#929AA5' }),
-  dark: createPaletteChannel({ primary: '#EAECEF', secondary: '#848E9C', disabled: '#5E6673' }),
+  light: createPaletteChannel(themeConfig.palette.text.light),
+  dark: createPaletteChannel(themeConfig.palette.text.dark),
 };
 
 export const background = {
-  light: createPaletteChannel({ paper: '#FFFFFF', default: '#E9EDF3', neutral: '#EAECEF' }),
-  dark: createPaletteChannel({ paper: '#1E2329', default: '#0B0E11', neutral: '#2B3139' }),
+  light: createPaletteChannel(themeConfig.palette.background.light),
+  dark: createPaletteChannel(themeConfig.palette.background.dark),
 };
 
+/**
+ * Surfaces & Borders per color scheme (Derived 100% from themeConfig)
+ */
+export const surfaces: Record<ThemeColorScheme, ThemeSurfaceSchemeTokens> = {
+  light: themeConfig.surfaces.light,
+  dark: themeConfig.surfaces.dark,
+};
+
+export const borders: Record<ThemeColorScheme, ThemeBorderSchemeTokens> = {
+  light: themeConfig.borders.light,
+  dark: themeConfig.borders.dark,
+};
+
+/**
+ * Action tokens
+ */
 export const action = (mode: 'light' | 'dark'): Partial<TypeAction> => ({
   active: mode === 'light' ? grey[600] : grey[500],
   hover: varAlpha(grey['500Channel'], 0.08),
@@ -115,7 +152,7 @@ export const extendPalette: PaletteExtend = {
 /**
  * Base configuration
  */
-const basePalette: ColorSystemOptions['palette'] = {
+export const basePalette: ColorSystemOptions['palette'] = {
   primary,
   secondary,
   info,
