@@ -1,9 +1,9 @@
 import React from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-
-import { colors } from 'src/theme';
+import { alpha, useTheme } from '@mui/material/styles';
 
 export type NodeStatusType =
   | 'ONLINE'
@@ -20,23 +20,55 @@ export interface StatusBadgeProps {
   pulse?: boolean;
 }
 
-const statusConfig: Record<string, { color: string; bg: string; defaultLabel: string }> = {
-  ONLINE: { color: colors.success.main, bg: 'rgba(16, 185, 129, 0.12)', defaultLabel: 'Online' },
-  ACTIVE: { color: colors.success.main, bg: 'rgba(16, 185, 129, 0.12)', defaultLabel: 'Ativo' },
-  SYNCING: { color: colors.primary.main, bg: 'rgba(0, 240, 255, 0.12)', defaultLabel: 'Sincronizando' },
-  PENDING: { color: colors.warning.main, bg: 'rgba(245, 158, 11, 0.12)', defaultLabel: 'Pendente' },
-  UNINITIALIZED: { color: colors.warning.light, bg: 'rgba(245, 158, 11, 0.12)', defaultLabel: 'Não Inicializado' },
-  OFFLINE: { color: colors.text.disabled, bg: 'rgba(75, 85, 99, 0.18)', defaultLabel: 'Offline' },
-  SLASHED: { color: colors.error.main, bg: 'rgba(239, 68, 68, 0.15)', defaultLabel: 'Sancionado' },
+type StatusTone = 'success' | 'primary' | 'warning' | 'error' | 'neutral';
+
+const STATUS_META: Record<string, { tone: StatusTone; defaultLabel: string }> = {
+  ONLINE: { tone: 'success', defaultLabel: 'Online' },
+  ACTIVE: { tone: 'success', defaultLabel: 'Ativo' },
+  SYNCING: { tone: 'primary', defaultLabel: 'Sincronizando' },
+  PENDING: { tone: 'warning', defaultLabel: 'Pendente' },
+  UNINITIALIZED: { tone: 'warning', defaultLabel: 'Não Inicializado' },
+  OFFLINE: { tone: 'neutral', defaultLabel: 'Offline' },
+  SLASHED: { tone: 'error', defaultLabel: 'Sancionado' },
 };
 
 export function StatusBadge({ status, label, pulse = true }: StatusBadgeProps) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
   const norm = status.toUpperCase();
-  const cfg = statusConfig[norm] || {
-    color: colors.text.secondary,
-    bg: 'rgba(255, 255, 255, 0.08)',
-    defaultLabel: status,
+  const meta = STATUS_META[norm] ?? { tone: 'neutral' as const, defaultLabel: status };
+
+  const resolveColors = (tone: StatusTone) => {
+    if (tone === 'neutral') {
+      return {
+        dotColor: theme.vars?.palette.text.disabled ?? theme.palette.text.disabled,
+        textColor: theme.vars?.palette.text.secondary ?? theme.palette.text.secondary,
+        bg: theme.vars
+          ? varAlpha(theme.vars.palette.grey['500Channel'], 0.16)
+          : alpha(theme.palette.grey[500], 0.16),
+        border: theme.vars
+          ? varAlpha(theme.vars.palette.grey['500Channel'], 0.24)
+          : alpha(theme.palette.grey[500], 0.24),
+      };
+    }
+
+    const varsChannel = theme.vars?.palette[tone];
+    const palChannel = theme.palette[tone];
+    return {
+      dotColor: varsChannel?.main ?? palChannel.main,
+      textColor: isDark
+        ? (varsChannel?.light ?? palChannel.light)
+        : (varsChannel?.dark ?? palChannel.dark),
+      bg: varsChannel
+        ? varAlpha(varsChannel.mainChannel, 0.12)
+        : alpha(palChannel.main, 0.12),
+      border: varsChannel
+        ? varAlpha(varsChannel.mainChannel, 0.28)
+        : alpha(palChannel.main, 0.28),
+    };
   };
+
+  const cfg = resolveColors(meta.tone);
 
   return (
     <Box
@@ -48,7 +80,7 @@ export function StatusBadge({ status, label, pulse = true }: StatusBadgeProps) {
         py: 0.5,
         borderRadius: 9999,
         backgroundColor: cfg.bg,
-        border: `1px solid ${cfg.color}33`,
+        border: `1px solid ${cfg.border}`,
       }}
     >
       <Box
@@ -56,9 +88,9 @@ export function StatusBadge({ status, label, pulse = true }: StatusBadgeProps) {
           width: 7,
           height: 7,
           borderRadius: '50%',
-          backgroundColor: cfg.color,
+          backgroundColor: cfg.dotColor,
           ...(pulse && {
-            boxShadow: `0 0 8px ${cfg.color}`,
+            boxShadow: `0 0 8px ${cfg.dotColor}`,
             animation: 'pulse 2s infinite',
             '@keyframes pulse': {
               '0%': { opacity: 1, transform: 'scale(1)' },
@@ -71,14 +103,14 @@ export function StatusBadge({ status, label, pulse = true }: StatusBadgeProps) {
       <Typography
         variant="caption"
         sx={{
-          color: cfg.color,
+          color: cfg.textColor,
           fontWeight: 700,
           letterSpacing: '0.04em',
           textTransform: 'uppercase',
           fontSize: '0.6875rem',
         }}
       >
-        {label || cfg.defaultLabel}
+        {label || meta.defaultLabel}
       </Typography>
     </Box>
   );
