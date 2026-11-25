@@ -1,10 +1,10 @@
+import { varAlpha } from 'minimal-shared/utils';
 import React, { useState, useEffect, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
-
-import { colors } from 'src/theme';
+import { alpha, useTheme } from '@mui/material/styles';
 
 import { ReconciliationReportButton } from '../../reports';
 import { Iconify } from '../../../shared/components/iconify';
@@ -20,8 +20,14 @@ import {
 } from '../../../platform/tauri/real-estate/real-estate-bridge';
 
 export function RealEstateView() {
+  const theme = useTheme();
   const [stats, setStats] = useState<RealEstateStats | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  const primaryTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.primary.mainChannel, opacity)
+      : alpha(theme.palette.primary.main, opacity);
 
   // Controle Hierárquico Territorial (Estado / Município)
   const [selectedStateUf, setSelectedStateUf] = useState('RJ');
@@ -85,9 +91,9 @@ export function RealEstateView() {
               justifyContent: 'space-between',
               flexWrap: 'wrap',
               gap: 2,
-              background: 'linear-gradient(135deg, rgba(0, 167, 111, 0.08) 0%, rgba(15, 23, 42, 0.04) 100%)',
-              border: '1px solid rgba(0, 167, 111, 0.25)',
-              boxShadow: '0 4px 16px -2px rgba(0, 167, 111, 0.08)',
+              background: `linear-gradient(135deg, ${primaryTint(0.08)} 0%, ${theme.vars?.surfaces.translucent ?? theme.palette.background.paper} 100%)`,
+              border: `1px solid ${theme.vars?.borders.institutional ?? alpha(theme.palette.primary.main, 0.28)}`,
+              boxShadow: theme.vars?.customShadows.z4 ?? theme.shadows[2],
             }}
           >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
@@ -99,10 +105,10 @@ export function RealEstateView() {
                 sx={{
                   fontWeight: 700,
                   bgcolor: 'background.paper',
-                  borderColor: 'rgba(0, 167, 111, 0.4)',
+                  borderColor: theme.vars?.borders.institutional ?? 'primary.main',
                   '&:hover': {
-                    bgcolor: 'rgba(0, 167, 111, 0.1)',
-                    borderColor: colors.primary.main,
+                    bgcolor: primaryTint(0.1),
+                    borderColor: 'primary.main',
                   },
                 }}
               >
