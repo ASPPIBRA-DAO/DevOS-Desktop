@@ -3,8 +3,6 @@ import React from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
-import { colors } from 'src/theme';
-
 import { Card } from './card';
 
 export interface MetricBoxProps {
@@ -20,7 +18,7 @@ export function MetricBox({
   value,
   subtext,
   icon,
-  accentColor = colors.primary.main,
+  accentColor = 'primary.main',
 }: MetricBoxProps) {
   return (
     <Card variant="glass">
@@ -28,7 +26,7 @@ export function MetricBox({
         <Typography
           variant="caption"
           sx={{
-            color: colors.text.secondary,
+            color: 'text.secondary',
             textTransform: 'uppercase',
             letterSpacing: '0.05em',
             fontWeight: 600,
@@ -43,12 +41,12 @@ export function MetricBox({
         )}
       </Box>
 
-      <Typography variant="h4" sx={{ fontWeight: 700, color: colors.text.primary, mb: 0.5 }}>
+      <Typography variant="h4" sx={{ fontWeight: 700, color: 'text.primary', mb: 0.5 }}>
         {value}
       </Typography>
 
       {subtext && (
-        <Typography variant="caption" sx={{ color: colors.text.secondary, fontSize: '0.75rem' }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
           {subtext}
         </Typography>
       )}
