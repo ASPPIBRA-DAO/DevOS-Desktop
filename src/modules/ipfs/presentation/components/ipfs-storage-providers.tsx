@@ -48,12 +48,12 @@ export interface IpfsStorageProvidersProps {
 function LocalStorageIcon() {
   return (
     <svg width="42" height="42" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-      <rect x="6" y="10" width="36" height="28" rx="6" fill="#1E293B" />
-      <rect x="6" y="26" width="36" height="12" rx="5" fill="#0F172A" />
-      <path d="M12 16H36" stroke="#38BDF8" strokeWidth="3" strokeLinecap="round" />
-      <circle cx="15" cy="32" r="2.2" fill="#00A76F" />
-      <circle cx="22" cy="32" r="2.2" fill="#38BDF8" />
-      <rect x="28" y="30.5" width="9" height="3" rx="1.5" fill="#64748B" />
+      <rect x="6" y="10" width="36" height="28" rx="6" fill="var(--palette-grey-800)" />
+      <rect x="6" y="26" width="36" height="12" rx="5" fill="var(--palette-grey-900)" />
+      <path d="M12 16H36" stroke="var(--palette-primary-main)" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="15" cy="32" r="2.2" fill="var(--palette-success-main)" />
+      <circle cx="22" cy="32" r="2.2" fill="var(--palette-primary-light)" />
+      <rect x="28" y="30.5" width="9" height="3" rx="1.5" fill="var(--palette-grey-500)" />
     </svg>
   );
 }
@@ -118,7 +118,7 @@ function IpfsLogoIcon() {
       <circle cx="24" cy="44" r="3" fill="#469EA2" />
       <circle cx="6" cy="33.6" r="3" fill="#469EA2" />
       <circle cx="6" cy="14.4" r="3" fill="#469EA2" />
-      <circle cx="24" cy="24" r="3.4" fill="#00A76F" />
+      <circle cx="24" cy="24" r="3.4" fill="var(--palette-primary-main)" />
     </svg>
   );
 }
@@ -186,7 +186,7 @@ export function IpfsStorageProviders({
       id: 'local',
       name: 'Armazenamento Local',
       brandIcon: 'local',
-      iconColor: '#00A76F',
+      iconColor: theme.palette.primary.main,
       usedBytes: 2.24 * GB,
       totalBytes: 22.35 * GB,
     },
@@ -194,7 +194,7 @@ export function IpfsStorageProviders({
       id: 'drive',
       name: 'Google Drive',
       brandIcon: 'drive',
-      iconColor: '#2684FC',
+      iconColor: theme.palette.info.main,
       usedBytes: 4.47 * GB,
       totalBytes: 22.35 * GB,
     },
@@ -202,7 +202,7 @@ export function IpfsStorageProviders({
       id: 'ipfs',
       name: 'IPFS',
       brandIcon: 'ipfs',
-      iconColor: '#469EA2',
+      iconColor: theme.palette.success.main,
       usedBytes: localRepoBytes,
       totalBytes: localQuotaBytes,
     },
@@ -302,12 +302,10 @@ export function IpfsStorageProviders({
                 sx={{
                   height: 6,
                   borderRadius: 3,
-                  bgcolor: isDark
-                    ? 'rgba(145, 158, 171, 0.2)'
-                    : 'rgba(145, 158, 171, 0.24)',
+                  bgcolor: alpha(theme.palette.grey[500], isDark ? 0.2 : 0.24),
                   '& .MuiLinearProgress-bar': {
                     borderRadius: 3,
-                    bgcolor: item.barColor ?? (isDark ? '#F8FAFC' : '#1C252E'),
+                    bgcolor: item.barColor ?? 'primary.main',
                   },
                 }}
               />
