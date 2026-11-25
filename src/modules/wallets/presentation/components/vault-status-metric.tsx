@@ -4,8 +4,6 @@ import React from 'react';
 
 import { MetricBox } from 'src/shared/components/data-display';
 
-import { colors } from 'src/theme';
-
 export interface VaultStatusMetricProps {
   status: VaultStatus | null;
 }
@@ -25,7 +23,7 @@ export function VaultStatusMetric({ status }: VaultStatusMetricProps) {
       : 'Trancado'
     : 'Não Inicializado';
 
-  const accentColor = isUnlocked ? colors.success.main : colors.warning.main;
+  const accentColor = isUnlocked ? 'success.main' : 'warning.main';
 
   return (
     <MetricBox
