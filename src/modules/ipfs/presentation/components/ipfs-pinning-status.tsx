@@ -8,11 +8,10 @@ import type {
 import React from 'react';
 
 import Box from '@mui/material/Box';
+import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { Card, StatusBadge } from 'src/shared/components/data-display';
-
-import { colors } from 'src/theme';
 
 export interface IpfsPinningStatusProps {
   status?: IpfsCidCustodyStatus | null;
@@ -20,6 +19,7 @@ export interface IpfsPinningStatusProps {
 }
 
 export function IpfsPinningStatus({ status, cid }: IpfsPinningStatusProps) {
+  const theme = useTheme();
   const integrity: IntegrityState = status?.integrity ?? 'PENDING';
   const custody: CustodyState = status?.custody ?? 'NOT_PINNED';
   const availability: AvailabilityState = status?.availability ?? 'UNVERIFIED';
@@ -77,7 +77,7 @@ export function IpfsPinningStatus({ status, cid }: IpfsPinningStatusProps) {
             variant="caption"
             sx={{
               fontFamily: 'monospace',
-              color: colors.text.secondary,
+              color: 'text.secondary',
               maxWidth: { xs: 200, sm: 280, md: 360 },
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -105,18 +105,18 @@ export function IpfsPinningStatus({ status, cid }: IpfsPinningStatusProps) {
           sx={{
             p: 2,
             borderRadius: 1.5,
-            border: `1px solid ${colors.background.border}`,
-            backgroundColor: 'rgba(255, 255, 255, 0.02)',
+            border: `1px solid ${theme.vars?.borders.subtle ?? theme.palette.divider}`,
+            backgroundColor: theme.vars?.surfaces.translucent ?? 'background.neutral',
           }}
         >
           <Typography
             variant="caption"
-            sx={{ color: colors.text.secondary, textTransform: 'uppercase', letterSpacing: 0.5, mb: 1, display: 'block' }}
+            sx={{ color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, mb: 1, display: 'block' }}
           >
             1. Integridade Criptográfica
           </Typography>
           <Box sx={{ mb: 1.5 }}>{getIntegrityBadge(integrity)}</Box>
-          <Typography variant="caption" sx={{ color: colors.text.disabled, display: 'block' }}>
+          <Typography variant="caption" sx={{ color: 'text.disabled', display: 'block' }}>
             {status?.recovered_sha256
               ? `Digest: ${status.recovered_sha256.slice(0, 10)}...${status.recovered_sha256.slice(-8)}`
               : 'Checksum SHA-256 local vs original'}
@@ -128,18 +128,18 @@ export function IpfsPinningStatus({ status, cid }: IpfsPinningStatusProps) {
           sx={{
             p: 2,
             borderRadius: 1.5,
-            border: `1px solid ${colors.background.border}`,
-            backgroundColor: 'rgba(255, 255, 255, 0.02)',
+            border: `1px solid ${theme.vars?.borders.subtle ?? theme.palette.divider}`,
+            backgroundColor: theme.vars?.surfaces.translucent ?? 'background.neutral',
           }}
         >
           <Typography
             variant="caption"
-            sx={{ color: colors.text.secondary, textTransform: 'uppercase', letterSpacing: 0.5, mb: 1, display: 'block' }}
+            sx={{ color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, mb: 1, display: 'block' }}
           >
             2. Custódia Local (Nó)
           </Typography>
           <Box sx={{ mb: 1.5 }}>{getCustodyBadge(custody)}</Box>
-          <Typography variant="caption" sx={{ color: colors.text.disabled, display: 'block' }}>
+          <Typography variant="caption" sx={{ color: 'text.disabled', display: 'block' }}>
             {status?.is_managed_by_devos
               ? 'Conteúdo sob custódia gerenciada pelo DevOS'
               : 'Verificação física dos blocos no repositório'}
@@ -151,18 +151,18 @@ export function IpfsPinningStatus({ status, cid }: IpfsPinningStatusProps) {
           sx={{
             p: 2,
             borderRadius: 1.5,
-            border: `1px solid ${colors.background.border}`,
-            backgroundColor: 'rgba(255, 255, 255, 0.02)',
+            border: `1px solid ${theme.vars?.borders.subtle ?? theme.palette.divider}`,
+            backgroundColor: theme.vars?.surfaces.translucent ?? 'background.neutral',
           }}
         >
           <Typography
             variant="caption"
-            sx={{ color: colors.text.secondary, textTransform: 'uppercase', letterSpacing: 0.5, mb: 1, display: 'block' }}
+            sx={{ color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, mb: 1, display: 'block' }}
           >
             3. Disponibilidade P2P
           </Typography>
           <Box sx={{ mb: 1.5 }}>{getAvailabilityBadge(availability)}</Box>
-          <Typography variant="caption" sx={{ color: colors.text.disabled, display: 'block' }}>
+          <Typography variant="caption" sx={{ color: 'text.disabled', display: 'block' }}>
             Consulta na DHT sem falsos positivos locais
           </Typography>
         </Box>
