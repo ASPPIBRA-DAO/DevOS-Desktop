@@ -1,12 +1,14 @@
 import type { BlankSheetItem, DocumentTemplateItem } from './data/document-templates-registry';
 
 import React, { useState } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Grid from '@mui/material/Grid';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { alpha, useTheme } from '@mui/material/styles';
 
 import { Iconify } from 'src/shared/components/iconify';
 
@@ -19,6 +21,7 @@ import {
 } from './data/document-templates-registry';
 
 export function DocumentTemplatesGalleryView() {
+  const theme = useTheme();
   const [previewingItem, setPreviewingItem] = useState<BlankSheetItem | DocumentTemplateItem | null>(null);
 
   const handleSelectBlankSheet = (sheet: BlankSheetItem) => {
@@ -35,9 +38,11 @@ export function DocumentTemplatesGalleryView() {
           borderRadius: 2,
           position: 'relative',
           overflow: 'hidden',
-          background: 'linear-gradient(135deg, rgba(0, 167, 111, 0.16) 0%, rgba(15, 23, 42, 0.95) 100%)',
-          border: '1px solid rgba(0, 167, 111, 0.28)',
-          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.2)',
+          background: theme.vars
+            ? `linear-gradient(135deg, ${varAlpha(theme.vars.palette.primary.mainChannel, 0.18)} 0%, ${theme.vars.palette.grey[900]} 100%)`
+            : `linear-gradient(135deg, ${alpha(theme.palette.primary.main, 0.18)} 0%, ${theme.palette.grey[900]} 100%)`,
+          border: `1px solid ${theme.vars?.borders.institutionalStrong ?? alpha(theme.palette.primary.main, 0.4)}`,
+          boxShadow: theme.vars?.customShadows.card ?? theme.shadows[4],
         }}
       >
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2.5} sx={{ justifyContent: 'space-between', alignItems: { md: 'center' } }}>
@@ -48,30 +53,43 @@ export function DocumentTemplatesGalleryView() {
                 label="DevOS Cockpit • Painel do Administrador"
                 size="small"
                 sx={{
-                  bgcolor: 'rgba(0, 167, 111, 0.2)',
-                  color: '#10B981',
+                  bgcolor: theme.vars
+                    ? varAlpha(theme.vars.palette.primary.mainChannel, 0.18)
+                    : alpha(theme.palette.primary.main, 0.18),
+                  color: 'primary.light',
                   fontWeight: 800,
                   fontSize: '0.7rem',
-                  border: '1px solid rgba(0, 167, 111, 0.4)',
+                  border: `1px solid ${theme.vars?.borders.institutionalStrong ?? alpha(theme.palette.primary.main, 0.4)}`,
                 }}
               />
               <Chip
                 label="Typst Native Engine • 100% Offline"
                 size="small"
                 sx={{
-                  bgcolor: 'rgba(255, 255, 255, 0.1)',
-                  color: '#ffffff',
+                  bgcolor: theme.vars
+                    ? varAlpha(theme.vars.palette.common.whiteChannel, 0.1)
+                    : alpha(theme.palette.common.white, 0.1),
+                  color: 'common.white',
                   fontWeight: 600,
                   fontSize: '0.7rem',
                 }}
               />
             </Stack>
 
-            <Typography variant="h4" sx={{ fontWeight: 900, color: '#ffffff', letterSpacing: -0.5, mb: 1 }}>
+            <Typography variant="h4" sx={{ fontWeight: 900, color: 'common.white', letterSpacing: -0.5, mb: 1 }}>
               Catálogo de Modelos e Folhas Oficiais
             </Typography>
 
-            <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.8)', fontSize: '0.9rem', lineHeight: 1.6 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: theme.vars
+                  ? varAlpha(theme.vars.palette.common.whiteChannel, 0.8)
+                  : alpha(theme.palette.common.white, 0.8),
+                fontSize: '0.9rem',
+                lineHeight: 1.6,
+              }}
+            >
               Explore a galeria completa de contratos, faturas, extratos associativos e especificações de folhas ABNT
               compilados nativamente com garantia de integridade criptográfica SHA-256.
             </Typography>
@@ -84,33 +102,35 @@ export function DocumentTemplatesGalleryView() {
               flexWrap: 'wrap',
               p: 2,
               borderRadius: 1.5,
-              bgcolor: 'rgba(0, 0, 0, 0.35)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
+              bgcolor: theme.vars
+                ? varAlpha(theme.vars.palette.common.blackChannel, 0.35)
+                : alpha(theme.palette.common.black, 0.35),
+              border: `1px solid ${theme.vars?.borders.lightHighlight ?? alpha(theme.palette.common.white, 0.16)}`,
             }}
           >
             <Box sx={{ textAlign: 'center', px: 1 }}>
-              <Typography variant="h5" sx={{ fontWeight: 900, color: '#10B981' }}>
+              <Typography variant="h5" sx={{ fontWeight: 900, color: 'primary.light' }}>
                 4
               </Typography>
-              <Typography variant="caption" sx={{ color: '#94a3b8', fontSize: '0.68rem', fontWeight: 600 }}>
+              <Typography variant="caption" sx={{ color: 'grey.400', fontSize: '0.68rem', fontWeight: 600 }}>
                 Modelos Prontos
               </Typography>
             </Box>
-            <Box sx={{ width: '1px', bgcolor: 'rgba(255,255,255,0.1)' }} />
+            <Box sx={{ width: '1px', bgcolor: theme.vars?.borders.lightHighlight ?? alpha(theme.palette.common.white, 0.16) }} />
             <Box sx={{ textAlign: 'center', px: 1 }}>
-              <Typography variant="h5" sx={{ fontWeight: 900, color: '#38bdf8' }}>
+              <Typography variant="h5" sx={{ fontWeight: 900, color: 'info.light' }}>
                 3
               </Typography>
-              <Typography variant="caption" sx={{ color: '#94a3b8', fontSize: '0.68rem', fontWeight: 600 }}>
+              <Typography variant="caption" sx={{ color: 'grey.400', fontSize: '0.68rem', fontWeight: 600 }}>
                 Padrões de Folhas
               </Typography>
             </Box>
-            <Box sx={{ width: '1px', bgcolor: 'rgba(255,255,255,0.1)' }} />
+            <Box sx={{ width: '1px', bgcolor: theme.vars?.borders.lightHighlight ?? alpha(theme.palette.common.white, 0.16) }} />
             <Box sx={{ textAlign: 'center', px: 1 }}>
-              <Typography variant="h5" sx={{ fontWeight: 900, color: '#f59e0b' }}>
+              <Typography variant="h5" sx={{ fontWeight: 900, color: 'success.light' }}>
                 ABNT
               </Typography>
-              <Typography variant="caption" sx={{ color: '#94a3b8', fontSize: '0.68rem', fontWeight: 600 }}>
+              <Typography variant="caption" sx={{ color: 'grey.400', fontSize: '0.68rem', fontWeight: 600 }}>
                 Normatização
               </Typography>
             </Box>
