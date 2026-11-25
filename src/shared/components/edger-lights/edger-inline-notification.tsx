@@ -67,7 +67,7 @@ export function EdgerInlineNotification({
         borderRadius: '16px',
         overflow: 'hidden',
         background: isDark
-          ? `linear-gradient(135deg, ${alpha(token.accent, 0.18)} 0%, rgba(15, 23, 42, 0.90) 100%)`
+          ? `linear-gradient(135deg, ${alpha(token.accent, 0.18)} 0%, ${alpha(theme.palette.grey[900], 0.90)} 100%)`
           : `linear-gradient(135deg, ${alpha(token.accent, 0.12)} 0%, ${alpha(token.accent, 0.05)} 100%)`,
         border: `1px solid ${isDark ? alpha(token.accent, 0.35) : alpha(token.accent, 0.30)}`,
         backdropFilter: 'blur(16px)',
