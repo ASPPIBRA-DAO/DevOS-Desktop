@@ -26,8 +26,6 @@ import FormControl from '@mui/material/FormControl';
 import TableContainer from '@mui/material/TableContainer';
 import CircularProgress from '@mui/material/CircularProgress';
 
-import { colors } from 'src/theme';
-
 import { Iconify } from '../../../../shared/components/iconify';
 
 export interface RealEstateImporterCardProps {
@@ -66,16 +64,16 @@ export function RealEstateImporterCard({
   return (
     <Card sx={{ p: 3, mb: 4, borderRadius: 2 }}>
       <Typography variant="h6" sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Iconify icon="solar:import-bold-duotone" width={22} color={colors.primary.main} />
+        <Iconify icon="solar:import-bold-duotone" width={22} sx={{ color: 'primary.main' }} />
         Importador Cadastral V1 — Planilha Territorial (.xlsx)
       </Typography>
-      <Typography variant="body2" sx={{ color: colors.text.secondary, mb: 3 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
         Conforme diretriz arquitetural, apenas a aba <strong>endereco</strong> é importada. As abas financeiras permanecem estritamente isoladas.
       </Typography>
 
       {/* Atalhos de Seleção de Arquivo */}
       <Box sx={{ mb: 2, display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Typography variant="caption" sx={{ color: colors.text.secondary, mr: 1, fontWeight: 600 }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', mr: 1, fontWeight: 600 }}>
           Atalhos de Origem:
         </Typography>
         <Chip
@@ -205,9 +203,9 @@ export function RealEstateImporterCard({
 
       {/* Relatório de Pré-visualização */}
       {preview && (
-        <Box sx={{ mt: 3, pt: 2, borderTop: `1px dashed ${colors.background.borderSubtle}` }}>
+        <Box sx={{ mt: 3, pt: 2, borderTop: '1px dashed', borderColor: 'divider' }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Iconify icon="solar:verified-check-bold-duotone" width={20} color={colors.info.main} />
+            <Iconify icon="solar:verified-check-bold-duotone" width={20} sx={{ color: 'info.main' }} />
             Pré-Visualização & Metadados do Arquivo
           </Typography>
 
