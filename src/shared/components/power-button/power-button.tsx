@@ -45,38 +45,6 @@ const SIZE_MAP: Record<
   lg: { outer: 96, inner: 62, wave: 58, icon: 21, ringPad: 3 },
 };
 
-const VARIANT_MAP: Record<
-  PowerButtonVariant,
-  {
-    waveA: string;
-    waveB: string;
-    ringGrad: string;
-    glow: string;
-    discActiveDark: string;
-    discActiveLight: string;
-    iconActive: string;
-  }
-> = {
-  emerald: {
-    waveA: 'rgba(0, 167, 111, 0.72)',
-    waveB: 'rgba(34, 211, 238, 0.72)',
-    ringGrad: 'linear-gradient(135deg, #00A76F, #22D3EE)',
-    glow: '0 0 20px rgba(0, 167, 111, 0.42)',
-    discActiveDark: 'linear-gradient(145deg, #052e23, #083344)',
-    discActiveLight: 'linear-gradient(145deg, #047857, #0e7490)',
-    iconActive: '#ecfeff',
-  },
-  indigo: {
-    waveA: 'rgba(129, 140, 248, 0.7)',
-    waveB: 'rgba(34, 211, 238, 0.7)',
-    ringGrad: 'linear-gradient(135deg, #6366f1, #22d3ee)',
-    glow: '0 0 22px rgba(99, 102, 241, 0.45)',
-    discActiveDark: 'linear-gradient(145deg, #1e1b4b, #082f49)',
-    discActiveLight: 'linear-gradient(145deg, #312e81, #0c4a6e)',
-    iconActive: '#e0f2fe',
-  },
-};
-
 // ----------------------------------------------------------------------
 // Componente Principal
 // ----------------------------------------------------------------------
@@ -94,15 +62,44 @@ export function PowerButton({
   const isDark = theme.palette.mode === 'dark';
 
   const dims = SIZE_MAP[size];
-  const palette = VARIANT_MAP[variant];
+  const variantMap: Record<
+    PowerButtonVariant,
+    {
+      waveA: string;
+      waveB: string;
+      ringGrad: string;
+      glow: string;
+      discActiveDark: string;
+      discActiveLight: string;
+      iconActive: string;
+    }
+  > = {
+    emerald: {
+      waveA: alpha(theme.palette.success.main, 0.72),
+      waveB: alpha(theme.palette.info.main, 0.72),
+      ringGrad: `linear-gradient(135deg, ${theme.palette.success.main}, ${theme.palette.info.main})`,
+      glow: `0 0 20px ${alpha(theme.palette.success.main, 0.42)}`,
+      discActiveDark: `linear-gradient(145deg, ${theme.palette.success.darker}, ${theme.palette.info.darker})`,
+      discActiveLight: `linear-gradient(145deg, ${theme.palette.success.dark}, ${theme.palette.info.dark})`,
+      iconActive: theme.palette.common.white,
+    },
+    indigo: {
+      waveA: alpha(theme.palette.secondary.light, 0.7),
+      waveB: alpha(theme.palette.info.main, 0.7),
+      ringGrad: `linear-gradient(135deg, ${theme.palette.secondary.main}, ${theme.palette.info.main})`,
+      glow: `0 0 22px ${alpha(theme.palette.secondary.main, 0.45)}`,
+      discActiveDark: `linear-gradient(145deg, ${theme.palette.secondary.darker}, ${theme.palette.info.darker})`,
+      discActiveLight: `linear-gradient(145deg, ${theme.palette.secondary.dark}, ${theme.palette.info.dark})`,
+      iconActive: theme.palette.common.white,
+    },
+  };
+  const palette = variantMap[variant];
 
   const discIdleBg = isDark
-    ? '#0b101d'
-    : 'linear-gradient(145deg, #ffffff, #e2e8f0)';
-  const discIdleColor = isDark ? '#94a3b8' : '#64748b';
-  const ringIdleBg = isDark
-    ? 'rgba(148, 163, 184, 0.22)'
-    : 'rgba(148, 163, 184, 0.34)';
+    ? theme.palette.grey[900]
+    : `linear-gradient(145deg, ${theme.palette.background.paper}, ${theme.palette.background.neutral})`;
+  const discIdleColor = theme.palette.text.secondary;
+  const ringIdleBg = alpha(theme.palette.grey[500], isDark ? 0.22 : 0.34);
 
   const control = (
     <Box
