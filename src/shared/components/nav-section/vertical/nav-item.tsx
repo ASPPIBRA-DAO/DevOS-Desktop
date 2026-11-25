@@ -1,11 +1,11 @@
 import type { CSSObject } from '@mui/material/styles';
 import type { NavItemProps } from '../types';
 
-import { mergeClasses } from 'minimal-shared/utils';
+import { varAlpha, mergeClasses } from 'minimal-shared/utils';
 
 import Tooltip from '@mui/material/Tooltip';
+import { styled } from '@mui/material/styles';
 import ButtonBase from '@mui/material/ButtonBase';
-import { alpha, styled } from '@mui/material/styles';
 
 import { Iconify } from '../../iconify';
 import { createNavItem } from '../utils';
@@ -154,17 +154,13 @@ const ItemRoot = styled(ButtonBase, { shouldForwardProp })<StyledState>(({
     ),
     '&:hover': {
       transform: 'translateY(-1px) translateX(2px)',
-      background:
-        'linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(241, 245, 249, 0.85) 100%)',
-      borderColor: 'rgba(145, 158, 171, 0.22)',
-      boxShadow:
-        '0 4px 14px -2px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 1)',
+      background: `linear-gradient(180deg, ${varAlpha(theme.vars.palette.common.whiteChannel, 0.95)} 0%, ${varAlpha(theme.vars.palette.background.subtleChannel, 0.85)} 100%)`,
+      borderColor: theme.vars.borders.subtle,
+      boxShadow: `0 4px 14px -2px ${varAlpha(theme.vars.palette.grey['900Channel'], 0.08)}, inset 0 1px 0 ${theme.vars.palette.common.white}`,
       ...theme.applyStyles('dark', {
-        background:
-          'linear-gradient(180deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.8) 100%)',
-        borderColor: 'rgba(255, 255, 255, 0.12)',
-        boxShadow:
-          '0 4px 16px -2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
+        background: `linear-gradient(180deg, ${varAlpha(theme.vars.palette.grey['700Channel'], 0.72)} 0%, ${varAlpha(theme.vars.palette.grey['800Channel'], 0.84)} 100%)`,
+        borderColor: theme.vars.borders.subtle,
+        boxShadow: `0 4px 16px -2px ${varAlpha(theme.vars.palette.common.blackChannel, 0.5)}, inset 0 1px 0 ${theme.vars.borders.lightHighlight}`,
       }),
     },
     ...(open && {
@@ -173,29 +169,25 @@ const ItemRoot = styled(ButtonBase, { shouldForwardProp })<StyledState>(({
     }),
     ...(active && {
       color: 'var(--nav-item-root-active-color)',
-      background:
-        'linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(254, 246, 216, 0.72) 100%)',
-      borderColor: alpha(theme.palette.primary.main, 0.42),
-      borderLeft: `4px solid ${theme.palette.primary.main}`,
+      background: `linear-gradient(135deg, ${varAlpha(theme.vars.palette.common.whiteChannel, 0.94)} 0%, ${varAlpha(theme.vars.palette.primary.lighterChannel, 0.72)} 100%)`,
+      borderColor: theme.vars.borders.institutionalStrong,
+      borderLeft: `4px solid ${theme.vars.palette.primary.main}`,
       boxShadow: [
-        `0 8px 22px -6px ${alpha(theme.palette.primary.main, 0.24)}`,
-        '0 2px 6px -1px rgba(15, 23, 42, 0.07)',
-        'inset 0 1.5px 0 #ffffff',
-        `inset 0 -1px 0 ${alpha(theme.palette.primary.main, 0.16)}`,
+        `0 8px 22px -6px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.24)}`,
+        `0 2px 6px -1px ${varAlpha(theme.vars.palette.grey['900Channel'], 0.07)}`,
+        `inset 0 1.5px 0 ${theme.vars.palette.common.white}`,
+        `inset 0 -1px 0 ${varAlpha(theme.vars.palette.primary.mainChannel, 0.16)}`,
       ].join(', '),
       '&:hover': {
-        background:
-          'linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(254, 246, 216, 0.88) 100%)',
+        background: `linear-gradient(135deg, ${varAlpha(theme.vars.palette.common.whiteChannel, 0.98)} 0%, ${varAlpha(theme.vars.palette.primary.lighterChannel, 0.88)} 100%)`,
         transform: 'none',
       },
       ...theme.applyStyles('dark', {
         color: 'var(--nav-item-root-active-color-on-dark)',
-        background:
-          'linear-gradient(135deg, rgba(240, 185, 11, 0.16) 0%, rgba(24, 26, 32, 0.82) 100%)',
-        borderColor: 'rgba(240, 185, 11, 0.38)',
-        borderLeft: '4px solid #FCD535',
-        boxShadow:
-          '0 6px 22px -4px rgba(240, 185, 11, 0.28), inset 0 1px 0 rgba(252, 213, 53, 0.22)',
+        background: `linear-gradient(135deg, ${varAlpha(theme.vars.palette.primary.mainChannel, 0.16)} 0%, ${varAlpha(theme.vars.palette.grey['800Channel'], 0.82)} 100%)`,
+        borderColor: theme.vars.borders.institutionalStrong,
+        borderLeft: `4px solid ${theme.vars.palette.primary.light}`,
+        boxShadow: `0 6px 22px -4px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.28)}, inset 0 1px 0 ${varAlpha(theme.vars.palette.primary.lightChannel, 0.22)}`,
       }),
     }),
   };
@@ -244,26 +236,26 @@ const ItemIcon = styled('span', { shouldForwardProp })<StyledState>(({ theme, ac
   marginRight: 10,
   transition: theme.transitions.create(['background-color', 'border-color', 'box-shadow', 'color', 'transform']),
   background: active
-    ? 'linear-gradient(145deg, #161A22 0%, #262C36 100%)'
-    : 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%)',
+    ? theme.vars.gradients.carbonCapsule
+    : `linear-gradient(180deg, ${theme.vars.palette.background.paper} 0%, ${theme.vars.palette.background.subtle} 100%)`,
   border: active
-    ? '1px solid rgba(252, 213, 53, 0.42)'
-    : '1px solid rgba(145, 158, 171, 0.22)',
+    ? `1px solid ${theme.vars.borders.institutionalStrong}`
+    : `1px solid ${theme.vars.borders.subtle}`,
   boxShadow: active
-    ? '0 0 0 2px rgba(240, 185, 11, 0.14), 0 6px 14px -4px rgba(11, 14, 17, 0.4), inset 0 1px 0 rgba(252, 213, 53, 0.3)'
-    : '0 1px 3px rgba(0, 0, 0, 0.05), inset 0 1px 0 #ffffff',
-  color: active ? '#FCD535' : 'inherit',
+    ? `0 0 0 2px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.14)}, 0 6px 14px -4px ${varAlpha(theme.vars.palette.grey['900Channel'], 0.4)}, inset 0 1px 0 ${varAlpha(theme.vars.palette.primary.lightChannel, 0.3)}`
+    : `0 1px 3px ${varAlpha(theme.vars.palette.common.blackChannel, 0.05)}, inset 0 1px 0 ${theme.vars.palette.common.white}`,
+  color: active ? theme.vars.palette.primary.light : 'inherit',
   ...theme.applyStyles('dark', {
     background: active
-      ? 'linear-gradient(145deg, #242A36 0%, #161A22 100%)'
-      : 'linear-gradient(180deg, rgba(30, 35, 41, 0.85) 0%, rgba(18, 20, 26, 0.92) 100%)',
+      ? theme.vars.gradients.carbonCapsule
+      : `linear-gradient(180deg, ${varAlpha(theme.vars.palette.grey['700Channel'], 0.85)} 0%, ${varAlpha(theme.vars.palette.grey['800Channel'], 0.92)} 100%)`,
     border: active
-      ? '1px solid rgba(252, 213, 53, 0.48)'
-      : '1px solid rgba(255, 255, 255, 0.08)',
+      ? `1px solid ${theme.vars.borders.institutionalStrong}`
+      : `1px solid ${theme.vars.borders.subtle}`,
     boxShadow: active
-      ? '0 0 14px 0 rgba(240, 185, 11, 0.32), inset 0 1px 0 rgba(252, 213, 53, 0.28)'
-      : '0 1px 3px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
-    color: active ? '#FCD535' : 'inherit',
+      ? `0 0 14px 0 ${varAlpha(theme.vars.palette.primary.mainChannel, 0.32)}, inset 0 1px 0 ${varAlpha(theme.vars.palette.primary.lightChannel, 0.28)}`
+      : `0 1px 3px ${varAlpha(theme.vars.palette.common.blackChannel, 0.4)}, inset 0 1px 0 ${theme.vars.borders.lightHighlight}`,
+    color: active ? theme.vars.palette.primary.light : 'inherit',
   }),
   '& > svg, & > span': {
     width: 20,
