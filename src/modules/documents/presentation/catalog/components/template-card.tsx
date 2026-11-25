@@ -23,20 +23,22 @@ export function TemplateCard({ template, onPreview }: Props) {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
 
-  const getCategoryColor = () => {
+  const getCategoryChannel = () => {
     switch (template.category) {
       case 'contratos':
-        return '#00A76F'; // Verde Oficial Institucional
+        return theme.palette.primary;
       case 'financeiro':
-        return '#0284C7'; // Azul D1 / Banco Digital
+        return theme.palette.info;
       case 'territorial':
-        return '#D97706'; // Âmbar Terra / Maricá
+        return theme.palette.success;
       default:
-        return '#9333EA';
+        return theme.palette.secondary;
     }
   };
 
-  const accent = getCategoryColor();
+  const channel = getCategoryChannel();
+  const accent = channel.main;
+  const accentText = isDark ? channel.light : channel.dark;
 
   return (
     <Card
@@ -49,8 +51,8 @@ export function TemplateCard({ template, onPreview }: Props) {
         justifyContent: 'space-between',
         transition: 'all 0.25s ease-in-out',
         border: '1px solid',
-        borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(145, 158, 171, 0.22)',
-        bgcolor: isDark ? 'rgba(30, 41, 59, 0.7)' : '#ffffff',
+        borderColor: theme.vars?.borders.subtle ?? 'divider',
+        bgcolor: theme.vars?.surfaces.primary ?? 'background.paper',
         overflow: 'hidden',
         '&:hover': {
           transform: 'translateY(-4px)',
@@ -71,8 +73,8 @@ export function TemplateCard({ template, onPreview }: Props) {
             flexDirection: 'column',
             justifyContent: 'space-between',
             background: isDark
-              ? `linear-gradient(135deg, ${alpha(accent, 0.2)} 0%, rgba(15, 23, 42, 0.95) 100%)`
-              : `linear-gradient(135deg, ${alpha(accent, 0.12)} 0%, #f8fafc 100%)`,
+              ? `linear-gradient(135deg, ${alpha(accent, 0.2)} 0%, ${theme.palette.background.neutral} 100%)`
+              : `linear-gradient(135deg, ${alpha(accent, 0.14)} 0%, ${theme.palette.background.subtle} 100%)`,
             borderBottom: '1px solid',
             borderColor: 'divider',
           }}
@@ -84,7 +86,7 @@ export function TemplateCard({ template, onPreview }: Props) {
               label={template.category.toUpperCase()}
               sx={{
                 bgcolor: alpha(accent, 0.18),
-                color: accent,
+                color: accentText,
                 fontWeight: 800,
                 fontSize: '0.65rem',
                 border: `1px solid ${alpha(accent, 0.3)}`,
@@ -98,7 +100,7 @@ export function TemplateCard({ template, onPreview }: Props) {
               sx={{
                 fontSize: '0.65rem',
                 fontWeight: 700,
-                bgcolor: isDark ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.85)',
+                bgcolor: theme.vars?.surfaces.translucent ?? 'background.paper',
               }}
             />
           </Stack>
@@ -111,12 +113,12 @@ export function TemplateCard({ template, onPreview }: Props) {
                 height: 44,
                 flexShrink: 0,
                 borderRadius: 1.5,
-                bgcolor: '#ffffff',
-                boxShadow: '0 4px 14px rgba(0,0,0,0.12)',
+                bgcolor: 'background.paper',
+                boxShadow: theme.vars?.customShadows.z4 ?? theme.shadows[4],
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: accent,
+                color: accentText,
                 border: `1px solid ${alpha(accent, 0.3)}`,
               }}
             >
@@ -138,7 +140,7 @@ export function TemplateCard({ template, onPreview }: Props) {
                   fontWeight: 800,
                   fontSize: '0.875rem',
                   lineHeight: 1.25,
-                  color: isDark ? '#ffffff' : '#0f172a',
+                  color: 'text.primary',
                   display: '-webkit-box',
                   WebkitLineClamp: 2,
                   WebkitBoxOrient: 'vertical',
@@ -156,7 +158,7 @@ export function TemplateCard({ template, onPreview }: Props) {
 
           {/* Base da Capa: Identificador de Integridade */}
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-            <Iconify icon="solar:check-circle-bold-duotone" width={12} sx={{ color: '#10B981' }} />
+            <Iconify icon="solar:check-circle-bold-duotone" width={12} sx={{ color: 'success.main' }} />
             <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontFamily: 'monospace' }}>
               SHA-256 e ABNT Validados
             </Typography>
@@ -241,9 +243,11 @@ export function TemplateCard({ template, onPreview }: Props) {
               px: 1,
               py: 0.75,
               bgcolor: accent,
+              color: channel.contrastText,
               flex: 1,
               '&:hover': {
-                bgcolor: alpha(accent, 0.85),
+                bgcolor: channel.dark,
+                color: 'common.white',
               },
             }}
           >
