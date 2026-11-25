@@ -1,5 +1,6 @@
 import type { RealEstateStats } from '../../../../platform/tauri/real-estate/real-estate-bridge';
 
+import { varAlpha } from 'minimal-shared/utils';
 import React, { useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
@@ -10,12 +11,11 @@ import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { alpha, useTheme } from '@mui/material/styles';
 import CardActionArea from '@mui/material/CardActionArea';
 import InputAdornment from '@mui/material/InputAdornment';
 
 import { StatusBadge } from 'src/shared/components/data-display';
-
-import { colors } from 'src/theme';
 
 import { Iconify } from '../../../../shared/components/iconify';
 
@@ -172,7 +172,19 @@ export function TerritorialHubSelector({
   onSelectCity,
   stats,
 }: TerritorialHubSelectorProps) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
   const [searchTerm, setSearchTerm] = useState('');
+
+  const primaryText = isDark ? 'primary.light' : 'primary.dark';
+  const primaryTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.primary.mainChannel, opacity)
+      : alpha(theme.palette.primary.main, opacity);
+  const infoTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.info.mainChannel, opacity)
+      : alpha(theme.palette.info.main, opacity);
 
   const activeState = useMemo(() => TERRITORIAL_CATALOG.find((s) => s.uf === selectedStateUf) || TERRITORIAL_CATALOG[0], [selectedStateUf]);
 
@@ -197,9 +209,9 @@ export function TerritorialHubSelector({
           borderRadius: 2.5,
           position: 'relative',
           overflow: 'hidden',
-          background: 'linear-gradient(135deg, rgba(0, 167, 111, 0.12) 0%, rgba(15, 23, 42, 0.05) 50%, rgba(0, 210, 255, 0.08) 100%)',
-          border: '1px solid rgba(0, 167, 111, 0.28)',
-          boxShadow: '0 8px 32px -4px rgba(0, 167, 111, 0.12)',
+          background: `linear-gradient(135deg, ${primaryTint(0.12)} 0%, ${theme.vars?.surfaces.translucent ?? theme.palette.background.paper} 55%, ${infoTint(0.08)} 100%)`,
+          border: `1px solid ${theme.vars?.borders.institutional ?? alpha(theme.palette.primary.main, 0.28)}`,
+          boxShadow: theme.vars?.customShadows.card ?? theme.shadows[4],
         }}
       >
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 2 }}>
@@ -210,8 +222,8 @@ export function TerritorialHubSelector({
                   width: 36,
                   height: 36,
                   borderRadius: 1.5,
-                  bgcolor: 'rgba(0, 167, 111, 0.2)',
-                  color: colors.primary.main,
+                  bgcolor: primaryTint(0.2),
+                  color: primaryText,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -224,7 +236,7 @@ export function TerritorialHubSelector({
               </Typography>
               <StatusBadge status="ACTIVE" label="Federação ASPPIBRA" />
             </Box>
-            <Typography variant="body2" sx={{ color: colors.text.secondary, lineHeight: 1.6 }}>
+            <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.6 }}>
               Selecione o <strong>Estado da Federação</strong> para filtrar as bases municipais cadastradas. Atualmente, o pioneiro banco territorial de <strong>Maricá (Rio de Janeiro)</strong> está homologado e ativo em armazenamento local segregado (SQLite WAL).
             </Typography>
           </Box>
@@ -254,7 +266,7 @@ export function TerritorialHubSelector({
 
       {/* 1. SELEÇÃO DE ESTADOS (CARDS INTERATIVOS DE UFs) */}
       <Box sx={{ mb: 2 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 800, color: colors.text.secondary, mb: 1.5, letterSpacing: 0.5, textTransform: 'uppercase', fontSize: '0.75rem' }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 800, color: 'text.secondary', mb: 1.5, letterSpacing: 0.5, textTransform: 'uppercase', fontSize: '0.75rem' }}>
           Passo 1: Selecione o Estado (UF)
         </Typography>
 
@@ -273,18 +285,18 @@ export function TerritorialHubSelector({
                     transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
                     position: 'relative',
                     overflow: 'hidden',
-                    bgcolor: isSelected ? 'rgba(0, 167, 111, 0.08)' : 'background.paper',
+                    bgcolor: isSelected ? primaryTint(0.08) : 'background.paper',
                     borderColor: isSelected
-                      ? colors.primary.main
+                      ? 'primary.main'
                       : 'divider',
                     boxShadow: isSelected
-                      ? '0 6px 20px -2px rgba(0, 167, 111, 0.25)'
+                      ? (theme.vars?.customShadows.primary ?? theme.shadows[4])
                       : 'none',
                     transform: isSelected ? 'translateY(-2px)' : 'none',
                     '&:hover': {
-                      borderColor: colors.primary.main,
+                      borderColor: 'primary.main',
                       transform: 'translateY(-2px)',
-                      boxShadow: '0 6px 18px -3px rgba(0, 167, 111, 0.15)',
+                      boxShadow: theme.vars?.customShadows.z8 ?? theme.shadows[3],
                     },
                   }}
                   onClick={() => onSelectState(state.uf)}
@@ -297,8 +309,12 @@ export function TerritorialHubSelector({
                             width: 38,
                             height: 38,
                             borderRadius: 1.5,
-                            bgcolor: isSelected ? colors.primary.main : 'rgba(145, 158, 171, 0.12)',
-                            color: isSelected ? '#FFFFFF' : 'text.primary',
+                            bgcolor: isSelected
+                              ? 'primary.main'
+                              : theme.vars
+                                ? varAlpha(theme.vars.palette.grey['500Channel'], 0.12)
+                                : alpha(theme.palette.grey[500], 0.12),
+                            color: isSelected ? 'primary.contrastText' : 'text.primary',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -312,7 +328,7 @@ export function TerritorialHubSelector({
                           <Typography variant="subtitle1" sx={{ fontWeight: 800, lineHeight: 1.2 }}>
                             {state.name}
                           </Typography>
-                          <Typography variant="caption" sx={{ color: colors.text.secondary }}>
+                          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                             Região {state.region}
                           </Typography>
                         </Box>
@@ -323,11 +339,11 @@ export function TerritorialHubSelector({
                           size="small"
                           label="1 Base Ativa"
                           sx={{
-                            bgcolor: 'rgba(0, 167, 111, 0.16)',
-                            color: colors.primary.main,
+                            bgcolor: primaryTint(0.16),
+                            color: primaryText,
                             fontWeight: 800,
                             fontSize: '0.7rem',
-                            border: '1px solid rgba(0, 167, 111, 0.3)',
+                            border: `1px solid ${theme.vars?.borders.institutional ?? alpha(theme.palette.primary.main, 0.3)}`,
                           }}
                         />
                       ) : (
@@ -335,12 +351,12 @@ export function TerritorialHubSelector({
                           size="small"
                           label={state.status === 'UPCOMING' ? 'Em Breve' : 'Planejado'}
                           variant="outlined"
-                          sx={{ fontSize: '0.65rem', color: colors.text.secondary }}
+                          sx={{ fontSize: '0.65rem', color: 'text.secondary' }}
                         />
                       )}
                     </Box>
 
-                    <Typography variant="caption" sx={{ color: colors.text.secondary, display: 'block' }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                       {state.cities.length} {state.cities.length === 1 ? 'município mapeado' : 'municípios mapeados'}
                     </Typography>
                   </CardActionArea>
@@ -355,7 +371,7 @@ export function TerritorialHubSelector({
       <Box sx={{ mt: 4 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: colors.text.secondary, letterSpacing: 0.5, textTransform: 'uppercase', fontSize: '0.75rem' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: 'text.secondary', letterSpacing: 0.5, textTransform: 'uppercase', fontSize: '0.75rem' }}>
               Passo 2: Selecione o Município de {activeState.name} ({activeState.uf})
             </Typography>
             <Chip size="small" label={`${activeState.cities.length} Cidades`} />
@@ -380,18 +396,21 @@ export function TerritorialHubSelector({
                     position: 'relative',
                     transition: 'all 0.25s ease-in-out',
                     border: isCityActive
-                      ? '1.5px solid rgba(0, 167, 111, 0.45)'
-                      : '1px dashed divider',
+                      ? `1.5px solid ${theme.vars?.borders.institutionalStrong ?? alpha(theme.palette.primary.main, 0.45)}`
+                      : '1px dashed',
+                    borderColor: isCityActive
+                      ? (theme.vars?.borders.institutionalStrong ?? 'primary.main')
+                      : 'divider',
                     background: isCityActive
-                      ? 'linear-gradient(135deg, rgba(0, 167, 111, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%)'
+                      ? `linear-gradient(135deg, ${primaryTint(0.06)} 0%, ${theme.vars?.surfaces.translucent ?? 'transparent'} 100%)`
                       : 'transparent',
                     boxShadow: isCityActive
-                      ? '0 8px 24px -4px rgba(0, 167, 111, 0.15)'
+                      ? (theme.vars?.customShadows.z8 ?? theme.shadows[3])
                       : 'none',
                     '&:hover': isCityActive
                       ? {
-                          borderColor: colors.primary.main,
-                          boxShadow: '0 12px 32px -4px rgba(0, 167, 111, 0.25)',
+                          borderColor: 'primary.main',
+                          boxShadow: theme.vars?.customShadows.primary ?? theme.shadows[6],
                           transform: 'translateY(-3px)',
                         }
                       : {},
@@ -405,8 +424,8 @@ export function TerritorialHubSelector({
                             width: 42,
                             height: 42,
                             borderRadius: 2,
-                            bgcolor: isCityActive ? 'rgba(0, 167, 111, 0.18)' : 'action.hover',
-                            color: isCityActive ? colors.primary.main : 'text.disabled',
+                            bgcolor: isCityActive ? primaryTint(0.18) : 'action.hover',
+                            color: isCityActive ? primaryText : 'text.disabled',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -418,7 +437,7 @@ export function TerritorialHubSelector({
                           <Typography variant="h6" sx={{ fontWeight: 800, lineHeight: 1.2 }}>
                             {city.name}
                           </Typography>
-                          <Typography variant="caption" sx={{ color: colors.text.secondary }}>
+                          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                             {city.microRegion}
                           </Typography>
                         </Box>
@@ -431,7 +450,7 @@ export function TerritorialHubSelector({
                       )}
                     </Box>
 
-                    <Typography variant="body2" sx={{ color: colors.text.secondary, mb: 2, fontSize: '0.85rem' }}>
+                    <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2, fontSize: '0.85rem' }}>
                       {city.description}
                     </Typography>
 
@@ -441,8 +460,8 @@ export function TerritorialHubSelector({
                           size="small"
                           label={city.databaseName || 'real_estate.sqlite'}
                           sx={{
-                            bgcolor: 'rgba(0, 167, 111, 0.1)',
-                            color: colors.primary.main,
+                            bgcolor: primaryTint(0.12),
+                            color: primaryText,
                             fontWeight: 700,
                             fontSize: '0.7rem',
                           }}
@@ -451,8 +470,8 @@ export function TerritorialHubSelector({
                           size="small"
                           label={stats ? `${stats.total_properties.toLocaleString('pt-BR')} Imóveis` : 'Pronto para Carga'}
                           sx={{
-                            bgcolor: 'rgba(0, 210, 255, 0.1)',
-                            color: colors.info.main,
+                            bgcolor: infoTint(0.12),
+                            color: isDark ? 'info.light' : 'info.dark',
                             fontWeight: 700,
                             fontSize: '0.7rem',
                           }}
