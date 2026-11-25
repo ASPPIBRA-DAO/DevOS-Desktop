@@ -1,3 +1,5 @@
+import type { Palette } from '@mui/material/styles';
+
 import React, { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 
@@ -58,23 +60,32 @@ interface ManagedFileItem {
   cid?: string;
 }
 
-const PROVIDER_META: Record<string, { label: string; color: string; icon: string }> = {
-  local: {
-    label: 'Armazenamento Local',
-    color: '#00A76F',
-    icon: 'solar:ssd-square-bold-duotone',
-  },
-  drive: {
-    label: 'Google Drive',
-    color: '#2684FC',
-    icon: 'solar:cloud-storage-bold-duotone',
-  },
-  ipfs: {
-    label: 'IPFS',
-    color: '#469EA2',
-    icon: 'solar:server-path-bold-duotone',
-  },
-};
+function getProviderMeta(palette: Palette): Record<
+  string,
+  { label: string; color: string; textColor: string; icon: string }
+> {
+  const isDark = palette.mode === 'dark';
+  return {
+    local: {
+      label: 'Armazenamento Local',
+      color: palette.primary.main,
+      textColor: isDark ? palette.primary.light : palette.primary.dark,
+      icon: 'solar:ssd-square-bold-duotone',
+    },
+    drive: {
+      label: 'Google Drive',
+      color: palette.info.main,
+      textColor: isDark ? palette.info.light : palette.info.dark,
+      icon: 'solar:cloud-storage-bold-duotone',
+    },
+    ipfs: {
+      label: 'IPFS',
+      color: palette.success.main,
+      textColor: isDark ? palette.success.light : palette.success.dark,
+      icon: 'solar:server-path-bold-duotone',
+    },
+  };
+}
 
 const INITIAL_FOLDERS: FolderItem[] = [
   { id: 'fotos', name: 'Fotos', sizeLabel: '2.24 GB', filesCount: 148, category: 'photos', isFavorited: true },
@@ -124,17 +135,69 @@ function classifyFileCategory(name: string): Exclude<FileCategory, 'all'> {
   return 'other';
 }
 
-function getFileVisual(name: string, category: Exclude<FileCategory, 'all'>) {
+function getFileVisual(name: string, category: Exclude<FileCategory, 'all'>, palette: Palette) {
   const lower = name.toLowerCase();
-  if (lower.endsWith('.pdf')) return { color: '#FF5630', icon: 'solar:document-text-bold' };
-  if (lower.endsWith('.xlsx') || lower.endsWith('.csv')) return { color: '#00A76F', icon: 'solar:chart-square-bold' };
-  if (lower.endsWith('.docx') || lower.endsWith('.doc')) return { color: '#0284C7', icon: 'solar:document-bold' };
-  if (lower.endsWith('.pptx') || lower.endsWith('.ppt')) return { color: '#F97316', icon: 'solar:presentation-graph-bold' };
-  if (category === 'photos') return { color: '#00A76F', icon: 'solar:gallery-bold' };
-  if (category === 'videos') return { color: '#FF5630', icon: 'solar:play-circle-bold' };
-  if (category === 'audio') return { color: '#8B5CF6', icon: 'solar:music-note-bold' };
-  if (category === 'documents') return { color: '#FFAB00', icon: 'solar:document-text-bold' };
-  return { color: '#64748B', icon: 'solar:zip-file-bold' };
+  if (lower.endsWith('.pdf')) {
+    return {
+      color: palette.error.main,
+      contrastText: palette.error.contrastText,
+      icon: 'solar:document-text-bold',
+    };
+  }
+  if (lower.endsWith('.xlsx') || lower.endsWith('.csv')) {
+    return {
+      color: palette.success.main,
+      contrastText: palette.success.contrastText,
+      icon: 'solar:chart-square-bold',
+    };
+  }
+  if (lower.endsWith('.docx') || lower.endsWith('.doc')) {
+    return {
+      color: palette.info.main,
+      contrastText: palette.info.contrastText,
+      icon: 'solar:document-bold',
+    };
+  }
+  if (lower.endsWith('.pptx') || lower.endsWith('.ppt')) {
+    return {
+      color: palette.warning.dark,
+      contrastText: palette.common.white,
+      icon: 'solar:presentation-graph-bold',
+    };
+  }
+  if (category === 'photos') {
+    return {
+      color: palette.success.main,
+      contrastText: palette.success.contrastText,
+      icon: 'solar:gallery-bold',
+    };
+  }
+  if (category === 'videos') {
+    return {
+      color: palette.error.main,
+      contrastText: palette.error.contrastText,
+      icon: 'solar:play-circle-bold',
+    };
+  }
+  if (category === 'audio') {
+    return {
+      color: palette.secondary.main,
+      contrastText: palette.secondary.contrastText,
+      icon: 'solar:music-note-bold',
+    };
+  }
+  if (category === 'documents') {
+    return {
+      color: palette.primary.main,
+      contrastText: palette.primary.contrastText,
+      icon: 'solar:document-text-bold',
+    };
+  }
+  return {
+    color: palette.grey[600],
+    contrastText: palette.common.white,
+    icon: 'solar:zip-file-bold',
+  };
 }
 
 function formatBytes(bytes: number): string {
@@ -156,7 +219,8 @@ export function IpfsFileManagerView() {
 
   const { files: realPins, uploading, uploadFile } = useIpfsStorage();
 
-  const provider = PROVIDER_META[providerId] ?? PROVIDER_META.ipfs;
+  const providerMeta = useMemo(() => getProviderMeta(theme.palette), [theme.palette]);
+  const provider = providerMeta[providerId] ?? providerMeta.ipfs;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<FileCategory>('all');
@@ -273,10 +337,8 @@ export function IpfsFileManagerView() {
     }
   };
 
-  const cardBg = isDark ? 'rgba(22, 28, 36, 0.9)' : '#FFFFFF';
-  const cardBorder = isDark
-    ? '1px solid rgba(255, 255, 255, 0.08)'
-    : '1px solid rgba(145, 158, 171, 0.16)';
+  const cardBg = theme.vars?.surfaces.primary ?? 'background.paper';
+  const cardBorder = `1px solid ${theme.vars?.borders.subtle ?? theme.palette.divider}`;
   const activeTypeLabel =
     TYPE_OPTIONS.find((t) => t.value === selectedType)?.label ?? 'Todos os tipos';
   const activeDateLabel =
@@ -310,20 +372,21 @@ export function IpfsFileManagerView() {
 
           <Chip
             size="small"
-            icon={<Iconify icon={provider.icon} width={15} sx={{ color: `${provider.color} !important` }} />}
+            icon={<Iconify icon={provider.icon} width={15} sx={{ color: `${provider.textColor} !important` }} />}
             label={provider.label}
             sx={{
               fontWeight: 700,
               fontSize: '0.74rem',
               bgcolor: alpha(provider.color, 0.12),
-              color: provider.color,
-              border: `1px solid ${alpha(provider.color, 0.25)}`,
+              color: provider.textColor,
+              border: `1px solid ${alpha(provider.color, 0.28)}`,
             }}
           />
         </Stack>
 
         <Button
           variant="contained"
+          color="primary"
           onClick={() => setUploadOpen(true)}
           startIcon={<Iconify icon="solar:cloud-upload-bold-duotone" width={18} />}
           sx={{
@@ -332,11 +395,6 @@ export function IpfsFileManagerView() {
             fontWeight: 700,
             px: 2.25,
             py: 1,
-            bgcolor: isDark ? '#F8FAFC' : '#1C252E',
-            color: isDark ? '#1C252E' : '#FFFFFF',
-            '&:hover': {
-              bgcolor: isDark ? '#E2E8F0' : '#334155',
-            },
           }}
         >
           Upload
@@ -469,9 +527,9 @@ export function IpfsFileManagerView() {
                 sx={{
                   width: 24,
                   height: 24,
-                  bgcolor: '#00A76F',
-                  color: '#FFFFFF',
-                  '&:hover': { bgcolor: '#007867' },
+                  bgcolor: 'primary.main',
+                  color: 'primary.contrastText',
+                  '&:hover': { bgcolor: 'primary.dark', color: 'common.white' },
                 }}
               >
                 <Iconify icon="mingcute:add-line" width={16} />
@@ -520,19 +578,19 @@ export function IpfsFileManagerView() {
                       p: 2.5,
                       cursor: 'pointer',
                       ...(isSelected && {
-                        outline: '2px solid #00A76F',
+                        outline: `2px solid ${theme.vars?.palette.primary.main ?? theme.palette.primary.main}`,
                         outlineOffset: 1,
                       }),
                     },
                   ]}
                 >
                   <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                    <Iconify icon="solar:folder-with-files-bold-duotone" width={34} sx={{ color: '#FFAB00' }} />
+                    <Iconify icon="solar:folder-with-files-bold-duotone" width={34} sx={{ color: 'primary.main' }} />
                     <Stack direction="row" spacing={0.25}>
                       <IconButton
                         size="small"
                         onClick={(e) => handleToggleFolderFav(folder.id, e)}
-                        sx={{ color: folder.isFavorited ? '#FFAB00' : 'text.disabled' }}
+                        sx={{ color: folder.isFavorited ? 'primary.main' : 'text.disabled' }}
                       >
                         <Iconify
                           icon={folder.isFavorited ? 'eva:star-fill' : 'eva:star-outline'}
@@ -556,7 +614,7 @@ export function IpfsFileManagerView() {
       </Box>
 
       {/* Divisor tracejado */}
-      <Box sx={{ borderBottom: `1px dashed ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(145,158,171,0.32)'}`, my: 3.5 }} />
+      <Box sx={{ borderBottom: `1px dashed ${theme.vars?.borders.subtle ?? theme.palette.divider}`, my: 3.5 }} />
 
       {/* SEÇÃO 2 — ARQUIVOS (Files) */}
       <Box>
@@ -573,9 +631,9 @@ export function IpfsFileManagerView() {
                 sx={{
                   width: 24,
                   height: 24,
-                  bgcolor: '#00A76F',
-                  color: '#FFFFFF',
-                  '&:hover': { bgcolor: '#007867' },
+                  bgcolor: 'primary.main',
+                  color: 'primary.contrastText',
+                  '&:hover': { bgcolor: 'primary.dark', color: 'common.white' },
                 }}
               >
                 <Iconify icon="mingcute:add-line" width={16} />
@@ -606,7 +664,7 @@ export function IpfsFileManagerView() {
               }}
             >
               {filteredFiles.map((file) => {
-                const visual = getFileVisual(file.name, file.category);
+                const visual = getFileVisual(file.name, file.category, theme.palette);
                 return (
                   <Box
                     key={file.id}
@@ -627,7 +685,7 @@ export function IpfsFileManagerView() {
                           alignItems: 'center',
                           justifyContent: 'center',
                           bgcolor: visual.color,
-                          color: '#FFFFFF',
+                          color: visual.contrastText,
                         }}
                       >
                         <Iconify icon={visual.icon} width={20} />
@@ -636,7 +694,7 @@ export function IpfsFileManagerView() {
                       <IconButton
                         size="small"
                         onClick={(e) => handleToggleFileFav(file.id, e)}
-                        sx={{ color: file.isFavorited ? '#FFAB00' : 'text.disabled' }}
+                        sx={{ color: file.isFavorited ? 'primary.main' : 'text.disabled' }}
                       >
                         <Iconify
                           icon={file.isFavorited ? 'eva:star-fill' : 'eva:star-outline'}
@@ -669,7 +727,7 @@ export function IpfsFileManagerView() {
                 </TableHead>
                 <TableBody>
                   {filteredFiles.map((file) => {
-                    const visual = getFileVisual(file.name, file.category);
+                    const visual = getFileVisual(file.name, file.category, theme.palette);
                     return (
                       <TableRow key={file.id} hover>
                         <TableCell>
@@ -683,7 +741,7 @@ export function IpfsFileManagerView() {
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 bgcolor: visual.color,
-                                color: '#FFFFFF',
+                                color: visual.contrastText,
                                 flexShrink: 0,
                               }}
                             >
@@ -703,7 +761,7 @@ export function IpfsFileManagerView() {
                           <IconButton
                             size="small"
                             onClick={(e) => handleToggleFileFav(file.id, e)}
-                            sx={{ color: file.isFavorited ? '#FFAB00' : 'text.disabled' }}
+                            sx={{ color: file.isFavorited ? 'primary.main' : 'text.disabled' }}
                           >
                             <Iconify
                               icon={file.isFavorited ? 'eva:star-fill' : 'eva:star-outline'}
