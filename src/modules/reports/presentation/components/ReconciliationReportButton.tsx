@@ -6,6 +6,7 @@ import type {
 } from '../../../../platform/tauri/real-estate/real-estate-bridge';
 
 import React, { useState } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Radio from '@mui/material/Radio';
@@ -17,12 +18,11 @@ import RadioGroup from '@mui/material/RadioGroup';
 import Typography from '@mui/material/Typography';
 import DialogTitle from '@mui/material/DialogTitle';
 import FormControl from '@mui/material/FormControl';
+import { alpha, useTheme } from '@mui/material/styles';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import CircularProgress from '@mui/material/CircularProgress';
 import FormControlLabel from '@mui/material/FormControlLabel';
-
-import { colors } from 'src/theme';
 
 import { generateDocument } from '../../../../platform/tauri';
 import { toast } from '../../../../shared/components/snackbar';
@@ -49,6 +49,14 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
   searchTerm = '',
   disabled = false,
 }) => {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+  const primaryText = isDark ? 'primary.light' : 'primary.dark';
+  const primaryTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.primary.mainChannel, opacity)
+      : alpha(theme.palette.primary.main, opacity);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [isCompiling, setIsCompiling] = useState(false);
   const [reportLimit, setReportLimit] = useState<number>(2500);
@@ -134,19 +142,15 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
     <>
       <Button
         variant="contained"
+        color="primary"
         size="small"
         onClick={handleOpenModal}
         disabled={disabled}
         startIcon={<Iconify icon="solar:printer-bold-duotone" width={18} />}
         sx={{
-          bgcolor: colors.primary.main,
-          color: '#ffffff',
           textTransform: 'none',
           fontWeight: 700,
-          boxShadow: '0 4px 12px rgba(0, 167, 111, 0.24)',
-          '&:hover': {
-            bgcolor: colors.primary.dark,
-          },
+          boxShadow: theme.vars?.customShadows.primary ?? theme.shadows[4],
         }}
       >
         Imprimir / Exportar Cadastros
@@ -163,7 +167,7 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
             sx: {
               borderRadius: 2.5,
               bgcolor: 'background.paper',
-              border: '1px solid rgba(145, 158, 171, 0.2)',
+              border: `1px solid ${theme.vars?.borders.subtle ?? theme.palette.divider}`,
             },
           },
         }}
@@ -174,8 +178,8 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
               width: 38,
               height: 38,
               borderRadius: 2,
-              bgcolor: 'rgba(0, 167, 111, 0.12)',
-              color: colors.primary.main,
+              bgcolor: primaryTint(0.12),
+              color: primaryText,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -187,7 +191,7 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
             <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
               Impressão & Exportação Cadastral
             </Typography>
-            <Typography variant="caption" sx={{ color: colors.text.secondary }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               Base Territorial de Maricá • SQLite WAL Oficial
             </Typography>
           </Box>
@@ -199,8 +203,8 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
             sx={{
               p: 1.75,
               borderRadius: 2,
-              bgcolor: 'rgba(0, 167, 111, 0.05)',
-              border: '1px solid rgba(0, 167, 111, 0.2)',
+              bgcolor: primaryTint(0.06),
+              border: `1px solid ${theme.vars?.borders.institutional ?? alpha(theme.palette.primary.main, 0.24)}`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -209,14 +213,14 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
             }}
           >
             <Box>
-              <Typography variant="caption" sx={{ color: colors.text.secondary, display: 'block', fontWeight: 600 }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', fontWeight: 600 }}>
                 Escopo Selecionado na Planilha:
               </Typography>
-              <Typography variant="body2" sx={{ fontWeight: 700, color: colors.primary.main }}>
+              <Typography variant="body2" sx={{ fontWeight: 700, color: primaryText }}>
                 {filterLabel}
               </Typography>
             </Box>
-            <Typography variant="caption" sx={{ color: colors.text.secondary, fontWeight: 600 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
               Total no Banco: <strong>{stats.total_properties.toLocaleString('pt-BR')}</strong>
             </Typography>
           </Box>
@@ -229,7 +233,7 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
                 1. Relatório Analítico em PDF (Visualização & Impressão)
               </Typography>
             </Box>
-            <Typography variant="caption" sx={{ color: colors.text.secondary, display: 'block', mb: 1.5 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
               Compila o relatório formal diagramado em A4 com métricas, auditoria e a planilha cadastral com todas as 9 colunas.
             </Typography>
 
@@ -255,7 +259,7 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
                   value={2500}
                   control={<Radio size="small" />}
                   label={
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: colors.primary.main }}>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: primaryText }}>
                       2.500 Registros (Capacidade Máxima do PDF • ~78 páginas)
                     </Typography>
                   }
@@ -274,7 +278,7 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
                 2. Extração Integral da Base Completa (145.756 Linhas)
               </Typography>
             </Box>
-            <Typography variant="caption" sx={{ color: colors.text.secondary, display: 'block', mb: 1.5 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
               Para auditar ou carregar todos os 145.756 registros no Excel, Calc ou banco de dados sem as limitações de paginação do PDF:
             </Typography>
 
@@ -285,11 +289,11 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
               startIcon={<Iconify icon="solar:file-download-bold-duotone" />}
               sx={{
                 fontWeight: 700,
-                borderColor: 'rgba(145, 158, 171, 0.32)',
+                borderColor: theme.vars?.borders.subtle ?? 'divider',
                 color: 'text.primary',
                 '&:hover': {
-                  borderColor: colors.primary.main,
-                  bgcolor: 'rgba(0, 167, 111, 0.08)',
+                  borderColor: 'primary.main',
+                  bgcolor: primaryTint(0.08),
                 },
               }}
             >
@@ -299,11 +303,12 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
         </DialogContent>
 
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={() => setModalOpen(false)} disabled={isCompiling} sx={{ color: colors.text.secondary }}>
+          <Button onClick={() => setModalOpen(false)} disabled={isCompiling} sx={{ color: 'text.secondary' }}>
             Cancelar
           </Button>
           <Button
             variant="contained"
+            color="primary"
             onClick={handleGeneratePdf}
             disabled={isCompiling}
             startIcon={
@@ -314,9 +319,7 @@ export const ReconciliationReportButton: React.FC<ReconciliationReportButtonProp
               )
             }
             sx={{
-              bgcolor: colors.primary.main,
               fontWeight: 700,
-              '&:hover': { bgcolor: colors.primary.dark },
             }}
           >
             {isCompiling ? 'Carregando Dados do SQLite...' : `Gerar PDF (${reportLimit.toLocaleString('pt-BR')} Linhas)`}
