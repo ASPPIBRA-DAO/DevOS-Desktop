@@ -307,7 +307,7 @@ export function CitizenLedgerView() {
               height: '94vh',
               display: 'flex',
               flexDirection: 'column',
-              bgcolor: (theme: Theme) => (theme.palette.mode === 'dark' ? '#0f172a' : '#f1f5f9'),
+              bgcolor: 'background.default',
               borderRadius: 2,
             },
           },
@@ -346,7 +346,7 @@ export function CitizenLedgerView() {
             flex: 1,
             p: 0,
             overflowY: 'hidden',
-            bgcolor: (theme) => (theme.palette.mode === 'dark' ? '#0b0f19' : '#e2e8f0'),
+            bgcolor: 'background.neutral',
           }}
         >
           {previewLoading ? (
