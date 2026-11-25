@@ -1,16 +1,16 @@
 import type { IpfsDaemonStatus } from '../../../../platform/tauri';
 
 import React, { useState } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import { alpha, useTheme } from '@mui/material/styles';
 import CircularProgress from '@mui/material/CircularProgress';
 
 import { Card, StatusBadge } from 'src/shared/components/data-display';
-
-import { colors } from 'src/theme';
 
 export interface IpfsNodeStatusProps {
   status: IpfsDaemonStatus | null;
@@ -42,6 +42,8 @@ export function IpfsNodeStatus({
   onStopDaemon,
   onRestartDaemon,
 }: IpfsNodeStatusProps) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
   const [copied, setCopied] = useState(false);
 
   const isRunning = Boolean(status?.running);
@@ -59,6 +61,8 @@ export function IpfsNodeStatus({
       setTimeout(() => setCopied(false), 2000);
     }
   };
+
+  const rowBorder = `1px solid ${theme.vars?.borders.subtle ?? theme.palette.divider}`;
 
   return (
     <Card variant="glass" sx={{ height: '100%', minWidth: 0 }}>
@@ -81,13 +85,15 @@ export function IpfsNodeStatus({
             disabled={loading || actionLoading}
             startIcon={loading ? <CircularProgress size={14} color="inherit" /> : undefined}
             sx={{
-              borderColor: colors.primary.main,
-              color: colors.primary.main,
+              borderColor: 'primary.main',
+              color: isDark ? 'primary.light' : 'primary.dark',
               textTransform: 'none',
               fontSize: '0.8125rem',
               '&:hover': {
-                borderColor: colors.primary.light,
-                backgroundColor: 'rgba(0, 240, 255, 0.08)',
+                borderColor: 'primary.light',
+                backgroundColor: theme.vars
+                  ? varAlpha(theme.vars.palette.primary.mainChannel, 0.08)
+                  : alpha(theme.palette.primary.main, 0.08),
               },
             }}
           >
@@ -107,10 +113,10 @@ export function IpfsNodeStatus({
             justifyContent: 'space-between',
             gap: 0.5,
             py: 1,
-            borderBottom: `1px solid ${colors.background.border}`,
+            borderBottom: rowBorder,
           }}
         >
-          <Typography variant="body2" sx={{ color: colors.text.secondary }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Identidade do Nó (PeerID):
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, maxWidth: '100%', minWidth: 0 }}>
@@ -135,7 +141,13 @@ export function IpfsNodeStatus({
                   sx={{
                     minWidth: 28,
                     p: 0.5,
-                    color: copied ? colors.success.main : colors.primary.main,
+                    color: copied
+                      ? isDark
+                        ? 'success.light'
+                        : 'success.dark'
+                      : isDark
+                        ? 'primary.light'
+                        : 'primary.dark',
                   }}
                 >
                   {copied ? '✓' : '⧉'}
@@ -154,10 +166,10 @@ export function IpfsNodeStatus({
             alignItems: { xs: 'flex-start', sm: 'center' },
             gap: 0.5,
             py: 1,
-            borderBottom: `1px solid ${colors.background.border}`,
+            borderBottom: rowBorder,
           }}
         >
-          <Typography variant="body2" sx={{ color: colors.text.secondary }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Versão do Motor:
           </Typography>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -174,10 +186,10 @@ export function IpfsNodeStatus({
             alignItems: { xs: 'flex-start', sm: 'center' },
             gap: 0.5,
             py: 1,
-            borderBottom: `1px solid ${colors.background.border}`,
+            borderBottom: rowBorder,
           }}
         >
-          <Typography variant="body2" sx={{ color: colors.text.secondary }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Origem do Processo:
           </Typography>
           <Typography
@@ -185,10 +197,14 @@ export function IpfsNodeStatus({
             sx={{
               fontWeight: 600,
               color: isDevOsSpawned
-                ? colors.primary.main
+                ? isDark
+                  ? 'primary.light'
+                  : 'primary.dark'
                 : isRunning
-                  ? colors.warning.main
-                  : colors.text.disabled,
+                  ? isDark
+                    ? 'warning.light'
+                    : 'warning.dark'
+                  : 'text.disabled',
             }}
           >
             {isDevOsSpawned
@@ -208,15 +224,18 @@ export function IpfsNodeStatus({
             alignItems: { xs: 'flex-start', sm: 'center' },
             gap: 0.5,
             py: 1,
-            borderBottom: `1px solid ${colors.background.border}`,
+            borderBottom: rowBorder,
           }}
         >
-          <Typography variant="body2" sx={{ color: colors.text.secondary }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Enxame P2P (Peers Ativos):
           </Typography>
           <Typography
             variant="body2"
-            sx={{ fontWeight: 700, color: isRunning ? colors.primary.light : colors.text.disabled }}
+            sx={{
+              fontWeight: 700,
+              color: isRunning ? (isDark ? 'primary.light' : 'primary.dark') : 'text.disabled',
+            }}
           >
             {isRunning ? `${peersCount} conexões ativas` : '0 peers (daemon desligado)'}
           </Typography>
@@ -231,10 +250,10 @@ export function IpfsNodeStatus({
             alignItems: { xs: 'flex-start', sm: 'center' },
             gap: 0.5,
             py: 1,
-            borderBottom: `1px solid ${colors.background.border}`,
+            borderBottom: rowBorder,
           }}
         >
-          <Typography variant="body2" sx={{ color: colors.text.secondary }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Tamanho do Repositório:
           </Typography>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -251,15 +270,19 @@ export function IpfsNodeStatus({
             alignItems: { xs: 'flex-start', sm: 'center' },
             gap: 0.5,
             py: 1,
-            borderBottom: `1px solid ${colors.background.border}`,
+            borderBottom: rowBorder,
           }}
         >
-          <Typography variant="body2" sx={{ color: colors.text.secondary }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Interface Administrativa RPC:
           </Typography>
           <Typography
             variant="body2"
-            sx={{ fontWeight: 600, fontFamily: 'monospace', color: colors.success.light }}
+            sx={{
+              fontWeight: 600,
+              fontFamily: 'monospace',
+              color: isDark ? 'success.light' : 'success.dark',
+            }}
           >
             127.0.0.1:5001 (Local Estrito)
           </Typography>
@@ -275,11 +298,11 @@ export function IpfsNodeStatus({
               disabled={actionLoading}
               startIcon={actionLoading ? <CircularProgress size={14} color="inherit" /> : undefined}
               sx={{
-                backgroundColor: colors.primary.main,
-                color: '#000',
+                backgroundColor: 'primary.main',
+                color: 'primary.contrastText',
                 fontWeight: 600,
                 textTransform: 'none',
-                '&:hover': { backgroundColor: colors.primary.light },
+                '&:hover': { backgroundColor: 'primary.light' },
               }}
             >
               {actionLoading ? 'Iniciando Nó...' : 'Iniciar Nó DevOS'}
@@ -296,8 +319,8 @@ export function IpfsNodeStatus({
                   disabled={actionLoading}
                   startIcon={actionLoading ? <CircularProgress size={14} color="inherit" /> : undefined}
                   sx={{
-                    borderColor: colors.warning.main,
-                    color: colors.warning.light,
+                    borderColor: 'warning.main',
+                    color: isDark ? 'warning.light' : 'warning.dark',
                     textTransform: 'none',
                   }}
                 >
@@ -312,8 +335,8 @@ export function IpfsNodeStatus({
                   disabled={actionLoading}
                   startIcon={actionLoading ? <CircularProgress size={14} color="inherit" /> : undefined}
                   sx={{
-                    borderColor: colors.error.main,
-                    color: colors.error.light,
+                    borderColor: 'error.main',
+                    color: isDark ? 'error.light' : 'error.dark',
                     textTransform: 'none',
                   }}
                 >
@@ -324,7 +347,10 @@ export function IpfsNodeStatus({
           )}
 
           {isRunning && !isDevOsSpawned && (
-            <Typography variant="caption" sx={{ color: colors.warning.light }}>
+            <Typography
+              variant="caption"
+              sx={{ color: isDark ? 'warning.light' : 'warning.dark' }}
+            >
               🛡️ Processo externo detectado: encerramento bloqueado para proteger serviços do sistema.
             </Typography>
           )}
