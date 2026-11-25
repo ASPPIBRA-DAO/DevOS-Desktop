@@ -46,8 +46,8 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
       name: 'X / Twitter',
       url: socials.twitter,
       icon: 'socials:twitter',
-      color: '#0F172A',
-      bgTint: 'rgba(15, 23, 42, 0.08)',
+      color: '#1E2329',
+      bgTint: 'rgba(30, 35, 41, 0.08)',
     },
   ];
 
@@ -93,7 +93,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
                 fontWeight: 800,
                 color:
                   activeSocials.length > 0
-                    ? (theme) => (theme.palette.mode === 'dark' ? '#FCD535' : '#C99400')
+                    ? (theme) => (theme.palette.mode === 'dark' ? 'primary.light' : 'primary.dark')
                     : 'text.secondary',
               }}
             >
@@ -146,7 +146,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
                     theme.palette.mode === 'dark'
                       ? 'none'
                       : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
-                  color: (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
+                  color: 'text.secondary',
                   filter: 'grayscale(100%)',
                   opacity: 0.65,
                   transition: 'all 180ms ease',
@@ -165,7 +165,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
           <Typography
             variant="body2"
             sx={{
-              color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
+              color: 'text.primary',
               fontWeight: 700,
               fontSize: '0.82rem',
             }}
@@ -175,7 +175,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
           <Typography
             variant="caption"
             sx={{
-              color: (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
+              color: 'text.secondary',
               display: 'block',
               mt: 0.25,
             }}
@@ -195,7 +195,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
                 borderRadius: '8px',
                 fontSize: '0.75rem',
                 fontWeight: 700,
-                color: (theme) => (theme.palette.mode === 'dark' ? '#FCD535' : '#1E2329'),
+                color: (theme) => (theme.palette.mode === 'dark' ? 'primary.light' : 'text.primary'),
                 bgcolor: (theme) =>
                   theme.palette.mode === 'dark'
                     ? 'rgba(255, 255, 255, 0.06)'
@@ -208,9 +208,9 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
                   theme.palette.mode === 'dark'
                     ? 'none'
                     : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
-                '& .MuiButton-endIcon': { ml: 0.4, color: '#F0B90B' },
+                '& .MuiButton-endIcon': { ml: 0.4, color: 'primary.main' },
                 '&:hover': {
-                  borderColor: '#F0B90B',
+                  borderColor: 'primary.main',
                   bgcolor: (theme) =>
                     theme.palette.mode === 'dark'
                       ? 'rgba(240, 185, 11, 0.14)'
@@ -269,7 +269,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
                   bgcolor: social.bgTint,
                   color: (theme) =>
                     social.name === 'X / Twitter' && theme.palette.mode === 'dark'
-                      ? '#EAECEF'
+                      ? 'text.primary'
                       : social.color,
                 }}
               >
@@ -282,7 +282,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
                   sx={{
                     display: 'block',
                     fontWeight: 800,
-                    color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
+                    color: 'text.primary',
                     lineHeight: 1.2,
                   }}
                 >
@@ -292,7 +292,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
                   variant="caption"
                   noWrap
                   sx={{
-                    color: (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
+                    color: 'text.secondary',
                     display: 'block',
                     fontSize: '0.76rem',
                   }}
@@ -304,7 +304,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
               <Iconify
                 icon="solar:alt-arrow-right-bold-duotone"
                 width={18}
-                sx={{ color: '#F0B90B', flexShrink: 0 }}
+                sx={{ color: 'primary.main', flexShrink: 0 }}
               />
             </Link>
           ))}
