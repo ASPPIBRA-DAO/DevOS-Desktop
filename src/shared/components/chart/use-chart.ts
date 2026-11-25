@@ -3,22 +3,27 @@ import type { ChartOptions } from './types';
 
 import { merge } from 'es-toolkit';
 
-import { alpha, useTheme } from '@mui/material/styles';
+import { alpha, useTheme, useColorScheme } from '@mui/material/styles';
 
 // ----------------------------------------------------------------------
 
 export function useChart(updatedOptions?: ChartOptions): ChartOptions {
   const theme = useTheme();
+  const { mode, systemMode } = useColorScheme();
 
-  const baseOptions = baseChartOptions(theme) ?? {};
+  const resolvedMode = mode === 'system' ? systemMode : mode;
+  const activeMode: 'light' | 'dark' =
+    resolvedMode === 'dark' || (!resolvedMode && theme.palette.mode === 'dark') ? 'dark' : 'light';
+
+  const baseOptions = baseChartOptions(theme, activeMode) ?? {};
 
   return merge(baseOptions, updatedOptions ?? {});
 }
 
 // ----------------------------------------------------------------------
 
-const baseChartOptions = (theme: Theme): any => {
-  const palette = theme.palette;
+const baseChartOptions = (theme: Theme, activeMode: 'light' | 'dark'): any => {
+  const palette = theme.colorSchemes?.[activeMode]?.palette ?? theme.palette;
 
   const LABEL_TOTAL = {
     show: true,
@@ -137,7 +142,7 @@ const baseChartOptions = (theme: Theme): any => {
     /** **************************************
      * Tooltip
      *************************************** */
-    tooltip: { theme: 'dark', fillSeriesColor: false, x: { show: true } },
+    tooltip: { theme: activeMode, fillSeriesColor: false, x: { show: true } },
 
     /** **************************************
      * Legend
@@ -179,7 +184,7 @@ const baseChartOptions = (theme: Theme): any => {
         track: {
           margin: -8,
           strokeWidth: '50%',
-          background: alpha(palette.grey?.[500] ?? '#9CA3AF', 0.16),
+          background: alpha(palette.grey[500], 0.16),
         },
         dataLabels: { value: { ...LABEL_VALUE }, total: { ...LABEL_TOTAL } },
       },
