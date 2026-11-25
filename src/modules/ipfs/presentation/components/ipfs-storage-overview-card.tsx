@@ -58,7 +58,7 @@ const DEFAULT_CATEGORIES: StorageCategorySummary[] = [
     label: 'Imagens',
     filesCount: 223,
     sizeBytes: 11.18 * GB,
-    color: '#00A76F',
+    color: 'var(--palette-success-main)',
     icon: 'solar:gallery-bold',
   },
   {
@@ -66,7 +66,7 @@ const DEFAULT_CATEGORIES: StorageCategorySummary[] = [
     label: 'Mídia',
     filesCount: 223,
     sizeBytes: 4.47 * GB,
-    color: '#FF5630',
+    color: 'var(--palette-error-main)',
     icon: 'solar:play-circle-bold',
   },
   {
@@ -74,7 +74,7 @@ const DEFAULT_CATEGORIES: StorageCategorySummary[] = [
     label: 'Documentos',
     filesCount: 223,
     sizeBytes: 4.47 * GB,
-    color: '#FFAB00',
+    color: 'var(--palette-primary-main)',
     icon: 'solar:document-text-bold',
   },
   {
@@ -82,7 +82,7 @@ const DEFAULT_CATEGORIES: StorageCategorySummary[] = [
     label: 'Outros',
     filesCount: 223,
     sizeBytes: 2.24 * GB,
-    color: '#919EAB',
+    color: 'var(--palette-grey-500)',
     icon: 'solar:file-bold',
   },
 ];
@@ -260,7 +260,14 @@ export function IpfsStorageOverviewCard({
                   alignItems: 'center',
                   justifyContent: 'center',
                   bgcolor: cat.color,
-                  color: '#FFFFFF',
+                  color:
+                    cat.id === 'other'
+                      ? 'common.white'
+                      : cat.id === 'documents'
+                        ? 'primary.contrastText'
+                        : cat.id === 'images'
+                          ? 'success.contrastText'
+                          : 'error.contrastText',
                 }}
               >
                 <Iconify icon={cat.icon} width={20} />
