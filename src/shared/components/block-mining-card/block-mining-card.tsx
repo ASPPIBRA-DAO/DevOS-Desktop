@@ -7,6 +7,7 @@ import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
+import { alpha, useTheme } from '@mui/material/styles';
 import CircularProgress from '@mui/material/CircularProgress';
 
 import { Iconify } from 'src/components/iconify';
@@ -94,6 +95,7 @@ export function BlockMiningCard({
   className,
   ...other
 }: BlockMiningCardProps) {
+  const theme = useTheme();
   const [data] = useState(initialData);
   const [nonce, setNonce] = useState(initialNonce);
   const [hash, setHash] = useState(initialHash);
@@ -134,13 +136,14 @@ export function BlockMiningCard({
     }, 450);
   };
 
-  // Cores dinâmicas de acordo com o estado de validação
-  const statusColor = isValid ? '#00A76F' : '#EF4444';
-  const statusBg = isValid ? 'rgba(0, 167, 111, 0.12)' : 'rgba(239, 68, 68, 0.12)';
-  const statusBorder = isValid ? 'rgba(0, 167, 111, 0.45)' : 'rgba(239, 68, 68, 0.45)';
-  const glowShadow = isValid
-    ? '0 0 24px -2px rgba(0, 167, 111, 0.25)'
-    : '0 0 24px -2px rgba(239, 68, 68, 0.25)';
+  // Cores dinâmicas de acordo com o estado de validação (Theme System Oficial)
+  const statusColor = isValid ? theme.palette.success.main : theme.palette.error.main;
+  const statusBg = alpha(statusColor, 0.12);
+  const statusBorder = alpha(statusColor, 0.45);
+  const glowShadow = `0 0 24px -2px ${alpha(statusColor, 0.25)}`;
+  const cardBg = theme.palette.grey[800];
+  const fieldBg = theme.palette.grey[900];
+  const subtleBorder = alpha(theme.palette.common.white, 0.08);
 
   return (
     <Box
@@ -150,14 +153,14 @@ export function BlockMiningCard({
           width: '100%',
           maxWidth: 350,
           borderRadius: 2,
-          bgcolor: '#090E1F',
+          bgcolor: cardBg,
           border: `1.5px solid ${statusBorder}`,
           boxShadow: glowShadow,
           p: { xs: 1.75, sm: 2 },
           display: 'flex',
           flexDirection: 'column',
           gap: 1.15,
-          color: '#F8FAFC',
+          color: 'common.white',
           fontFamily: 'sans-serif',
           transition: 'all 0.3s ease',
         },
@@ -173,8 +176,8 @@ export function BlockMiningCard({
               width: 26,
               height: 26,
               borderRadius: 0.75,
-              bgcolor: 'rgba(0, 255, 240, 0.14)',
-              color: '#00FFF0',
+              bgcolor: alpha(theme.palette.info.main, 0.14),
+              color: 'info.light',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -188,7 +191,7 @@ export function BlockMiningCard({
               sx={{
                 fontWeight: 800,
                 fontSize: '0.9rem',
-                color: '#FFFFFF',
+                color: 'common.white',
                 letterSpacing: '-0.01em',
               }}
             >
@@ -199,7 +202,7 @@ export function BlockMiningCard({
               sx={{
                 fontWeight: 700,
                 fontSize: '0.7rem',
-                color: '#EAB308',
+                color: 'primary.main',
               }}
             >
               {blockTag}
@@ -239,17 +242,17 @@ export function BlockMiningCard({
           alignItems: 'center',
           justifyContent: 'space-between',
           fontSize: '0.68rem',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+          borderBottom: `1px solid ${subtleBorder}`,
           pb: 0.75,
         }}
       >
-        <Typography sx={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 600 }}>
+        <Typography sx={{ fontSize: '0.68rem', color: 'grey.500', fontWeight: 600 }}>
           Timestamp:
         </Typography>
         <Typography
           sx={{
             fontSize: '0.68rem',
-            color: '#38BDF8',
+            color: 'info.light',
             fontFamily: 'monospace',
             fontWeight: 700,
           }}
@@ -261,8 +264,8 @@ export function BlockMiningCard({
       {/* 3. Campo: Data (Conteúdo) */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.4 }}>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-          <Iconify icon="solar:database-bold-duotone" width={12} sx={{ color: '#64748B' }} />
-          <Typography sx={{ fontSize: '0.68rem', color: '#94A3B8', fontWeight: 600 }}>
+          <Iconify icon="solar:database-bold-duotone" width={12} sx={{ color: 'grey.500' }} />
+          <Typography sx={{ fontSize: '0.68rem', color: 'grey.400', fontWeight: 600 }}>
             Data (Conteúdo):
           </Typography>
         </Stack>
@@ -272,9 +275,9 @@ export function BlockMiningCard({
             px: 1,
             py: 0.65,
             borderRadius: 1,
-            bgcolor: '#040711',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            color: '#E2E8F0',
+            bgcolor: fieldBg,
+            border: `1px solid ${subtleBorder}`,
+            color: 'grey.200',
             fontFamily: 'monospace',
             fontSize: '0.7rem',
             lineHeight: 1.35,
@@ -289,8 +292,8 @@ export function BlockMiningCard({
       {/* 4. Campo: Nonce (Proof of Work) */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.4 }}>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-          <Typography sx={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 800 }}>#</Typography>
-          <Typography sx={{ fontSize: '0.68rem', color: '#94A3B8', fontWeight: 600 }}>
+          <Typography sx={{ fontSize: '0.68rem', color: 'grey.500', fontWeight: 800 }}>#</Typography>
+          <Typography sx={{ fontSize: '0.68rem', color: 'grey.400', fontWeight: 600 }}>
             Nonce (Proof of Work):
           </Typography>
         </Stack>
@@ -300,9 +303,9 @@ export function BlockMiningCard({
             px: 1,
             py: 0.5,
             borderRadius: 1,
-            bgcolor: '#040711',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            color: '#EAB308',
+            bgcolor: fieldBg,
+            border: `1px solid ${subtleBorder}`,
+            color: 'primary.main',
             fontFamily: 'monospace',
             fontSize: '0.75rem',
             fontWeight: 800,
@@ -315,8 +318,8 @@ export function BlockMiningCard({
       {/* 5. Campo: Previous Hash */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.4 }}>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-          <Iconify icon="solar:link-bold-duotone" width={12} sx={{ color: '#64748B' }} />
-          <Typography sx={{ fontSize: '0.68rem', color: '#94A3B8', fontWeight: 600 }}>
+          <Iconify icon="solar:link-bold-duotone" width={12} sx={{ color: 'grey.500' }} />
+          <Typography sx={{ fontSize: '0.68rem', color: 'grey.400', fontWeight: 600 }}>
             Previous Hash:
           </Typography>
         </Stack>
@@ -326,9 +329,9 @@ export function BlockMiningCard({
             px: 1,
             py: 0.5,
             borderRadius: 1,
-            bgcolor: '#040711',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            color: '#475569',
+            bgcolor: fieldBg,
+            border: `1px solid ${subtleBorder}`,
+            color: 'grey.500',
             fontFamily: 'monospace',
             fontSize: '0.62rem',
             wordBreak: 'break-all',
@@ -342,8 +345,8 @@ export function BlockMiningCard({
       {/* 6. Campo: Hash Atual */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.4 }}>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-          <Iconify icon="solar:key-bold-duotone" width={12} sx={{ color: '#64748B' }} />
-          <Typography sx={{ fontSize: '0.68rem', color: '#94A3B8', fontWeight: 600 }}>
+          <Iconify icon="solar:key-bold-duotone" width={12} sx={{ color: 'grey.500' }} />
+          <Typography sx={{ fontSize: '0.68rem', color: 'grey.400', fontWeight: 600 }}>
             Hash Atual:
           </Typography>
         </Stack>
@@ -353,7 +356,7 @@ export function BlockMiningCard({
             px: 1,
             py: 0.55,
             borderRadius: 1,
-            bgcolor: '#040711',
+            bgcolor: fieldBg,
             border: `1.5px solid ${statusBorder}`,
             color: statusColor,
             fontFamily: 'monospace',
@@ -378,17 +381,17 @@ export function BlockMiningCard({
           mt: 0.25,
           py: 0.85,
           borderRadius: 1.25,
-          bgcolor: isValid ? '#00A76F' : '#EAB308',
-          color: isValid ? '#FFFFFF' : '#0B132B',
+          bgcolor: isValid ? 'success.main' : 'primary.main',
+          color: isValid ? 'success.contrastText' : 'primary.contrastText',
           fontWeight: 900,
           fontSize: '0.75rem',
           letterSpacing: '0.04em',
           textTransform: 'uppercase',
           boxShadow: isValid
-            ? '0 3px 12px rgba(0, 167, 111, 0.35)'
-            : '0 3px 12px rgba(234, 179, 8, 0.35)',
+            ? `0 3px 12px ${alpha(theme.palette.success.main, 0.35)}`
+            : `0 3px 12px ${alpha(theme.palette.primary.main, 0.35)}`,
           '&:hover': {
-            bgcolor: isValid ? '#007867' : '#CA8A04',
+            bgcolor: isValid ? 'success.dark' : 'primary.dark',
           },
         }}
       >
