@@ -29,6 +29,8 @@ type DoubleEntryChartCardProps = {
 
 export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCardProps) {
   const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+  const activePalette = theme.colorSchemes?.[isDark ? 'dark' : 'light']?.palette ?? theme.palette;
   const [chartMode, setChartMode] = useState<ChartMode>('flow');
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -93,10 +95,10 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
   }, [analytics, chartMode]);
 
   const chartColors = useMemo(() => {
-    if (chartMode === 'flow') return ['#00A76F'];
-    if (chartMode === 'cumulative') return ['#0284C7'];
-    return ['#6366F1'];
-  }, [chartMode]);
+    if (chartMode === 'flow') return [activePalette.success.main];
+    if (chartMode === 'cumulative') return [activePalette.primary.main];
+    return [activePalette.info.main];
+  }, [activePalette, chartMode]);
 
   const chartOptions = useChart({
     colors: chartColors,
@@ -139,7 +141,7 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
         style: {
           fontSize: '10px',
           fontWeight: 600,
-          colors: theme.palette.text.secondary,
+          colors: activePalette.text.secondary,
         },
       },
       axisBorder: { show: false },
@@ -154,7 +156,7 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
         },
         style: {
           fontSize: '10px',
-          colors: theme.palette.text.secondary,
+          colors: activePalette.text.secondary,
         },
       },
     },
@@ -323,7 +325,7 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
                 <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'text.primary', fontFamily: 'monospace', fontSize: { xs: '1rem', sm: '1.1rem' }, my: 0.25 }}>
                   {fCurrency(analytics.summary.totalInflow || 0)}
                 </Typography>
-                <Typography variant="caption" sx={{ color: 'success.main', fontWeight: 600, fontSize: '0.68rem' }}>
+                <Typography variant="caption" sx={{ color: isDark ? 'success.light' : 'success.dark', fontWeight: 600, fontSize: '0.68rem' }}>
                   ● Consulta Oficial
                 </Typography>
               </Box>
@@ -342,7 +344,7 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
                 <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', fontSize: '0.65rem', display: 'block' }}>
                   Transações Liquidadas
                 </Typography>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'success.main', fontFamily: 'monospace', fontSize: { xs: '1rem', sm: '1.1rem' }, my: 0.25 }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: isDark ? 'success.light' : 'success.dark', fontFamily: 'monospace', fontSize: { xs: '1rem', sm: '1.1rem' }, my: 0.25 }}>
                   {analytics.summary.count || 0}
                 </Typography>
                 <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: '0.68rem' }}>
@@ -386,10 +388,10 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
                 <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', fontSize: '0.65rem', display: 'block' }}>
                   Destinatário Principal
                 </Typography>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'warning.main', fontSize: { xs: '0.85rem', sm: '0.95rem' }, my: 0.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: isDark ? 'warning.light' : 'warning.dark', fontSize: { xs: '0.85rem', sm: '0.95rem' }, my: 0.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {analytics.summary.topRecipient || 'Tesouraria ASPPIBRA'}
                 </Typography>
-                <Typography variant="caption" sx={{ color: 'success.main', fontWeight: 600, fontSize: '0.68rem' }}>
+                <Typography variant="caption" sx={{ color: isDark ? 'success.light' : 'success.dark', fontWeight: 600, fontSize: '0.68rem' }}>
                   ● Conta Verificada
                 </Typography>
               </Box>
