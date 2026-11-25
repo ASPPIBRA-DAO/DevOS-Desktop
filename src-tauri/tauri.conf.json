@@ -36,8 +36,7 @@
         ],
         "style-src": [
           "'self'",
-          "'unsafe-inline'",
-          "https://fonts.googleapis.com"
+          "'unsafe-inline'"
         ],
         "img-src": [
           "'self'",
@@ -46,8 +45,7 @@
         ],
         "font-src": [
           "'self'",
-          "data:",
-          "https://fonts.gstatic.com"
+          "data:"
         ],
         "connect-src": [
           "'self'",
@@ -88,8 +86,7 @@
         ],
         "style-src": [
           "'self'",
-          "'unsafe-inline'",
-          "https://fonts.googleapis.com"
+          "'unsafe-inline'"
         ],
         "img-src": [
           "'self'",
@@ -98,8 +95,7 @@
         ],
         "font-src": [
           "'self'",
-          "data:",
-          "https://fonts.gstatic.com"
+          "data:"
         ],
         "connect-src": [
           "'self'",
