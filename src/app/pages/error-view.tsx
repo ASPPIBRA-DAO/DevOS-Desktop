@@ -7,7 +7,6 @@ import Container from '@mui/material/Container';
 import Typography from '@mui/material/Typography';
 
 import { Iconify } from '../../shared/components/iconify';
-import { CyberButton } from '../../shared/components/cyber-button';
 import { varBounce, MotionContainer } from '../../shared/components/animate';
 import { ServerErrorIllustration } from '../../shared/components/illustrations';
 
@@ -59,14 +58,15 @@ export function ErrorView({ error, resetErrorBoundary }: ErrorViewProps) {
 
       <m.div variants={varBounce('in')}>
         <Box sx={{ mt: 2, display: 'flex', gap: 2, justifyContent: 'center' }}>
-          <CyberButton
-            glowColor="primary"
+          <Button
+            variant="contained"
+            color="primary"
             size="large"
             onClick={handleReset}
             startIcon={<Iconify icon="solar:restart-bold-duotone" />}
           >
             Recuperar Navegação
-          </CyberButton>
+          </Button>
 
           <Button
             variant="outlined"
