@@ -3,11 +3,11 @@ import { m } from 'framer-motion';
 import { useNavigate } from 'react-router';
 
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
 import Typography from '@mui/material/Typography';
 
 import { Iconify } from '../../shared/components/iconify';
-import { CyberButton } from '../../shared/components/cyber-button';
 import { varBounce, MotionContainer } from '../../shared/components/animate';
 import { PageNotFoundIllustration } from '../../shared/components/illustrations';
 
@@ -48,14 +48,15 @@ export function NotFoundView() {
 
       <m.div variants={varBounce('in')}>
         <Box sx={{ mt: 2 }}>
-          <CyberButton
-            glowColor="primary"
+          <Button
+            variant="contained"
+            color="primary"
             size="large"
             onClick={() => navigate('/')}
             startIcon={<Iconify icon="solar:home-2-bold-duotone" />}
           >
             Voltar ao Painel Principal
-          </CyberButton>
+          </Button>
         </Box>
       </m.div>
     </Container>
