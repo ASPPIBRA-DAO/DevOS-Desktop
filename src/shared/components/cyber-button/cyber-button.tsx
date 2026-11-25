@@ -47,7 +47,7 @@ export function CyberButton({ glowColor = 'primary', sx, children, ...other }: C
           color: 'common.white',
           border: 'none',
           position: 'relative',
-          bgcolor: alpha('#020817', 0.7),
+          bgcolor: alpha(theme.palette.grey[900], 0.78),
           backdropFilter: 'blur(8px)',
           WebkitBackdropFilter: 'blur(8px)',
           transition: theme.transitions.create(['all']),
