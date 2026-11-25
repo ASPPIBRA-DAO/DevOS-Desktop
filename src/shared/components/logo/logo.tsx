@@ -29,6 +29,7 @@ export function Logo({
   const theme = useTheme();
 
   const PRIMARY_MAIN = theme.vars?.palette.primary.main ?? theme.palette.primary.main;
+  const TEXT_PRIMARY = theme.vars?.palette.text.primary ?? theme.palette.text.primary;
 
   /*
     * OR using local (public folder)
@@ -77,7 +78,7 @@ export function Logo({
           fontWeight: 800,
           fontSize: '1.25rem',
           letterSpacing: '-0.02em',
-          background: `linear-gradient(135deg, #ffffff 40%, ${PRIMARY_MAIN} 100%)`,
+          background: `linear-gradient(135deg, ${TEXT_PRIMARY} 40%, ${PRIMARY_MAIN} 100%)`,
           WebkitBackgroundClip: 'text',
           WebkitTextFillColor: 'transparent',
           lineHeight: 1,
