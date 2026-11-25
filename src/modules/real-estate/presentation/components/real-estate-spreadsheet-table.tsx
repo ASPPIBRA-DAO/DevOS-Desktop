@@ -1,3 +1,4 @@
+import { varAlpha } from 'minimal-shared/utils';
 import React, { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
@@ -18,11 +19,10 @@ import InputLabel from '@mui/material/InputLabel';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
 import FormControl from '@mui/material/FormControl';
+import { alpha, useTheme } from '@mui/material/styles';
 import TableContainer from '@mui/material/TableContainer';
 import InputAdornment from '@mui/material/InputAdornment';
 import CircularProgress from '@mui/material/CircularProgress';
-
-import { colors } from 'src/theme';
 
 import { Iconify } from '../../../../shared/components/iconify';
 import {
@@ -80,6 +80,15 @@ export function RealEstateSpreadsheetTable({
   onTriggerPreview,
   onTriggerPilot,
 }: RealEstateSpreadsheetTableProps) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+  const primaryText = isDark ? 'primary.light' : 'primary.dark';
+  const primaryTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.primary.mainChannel, opacity)
+      : alpha(theme.palette.primary.main, opacity);
+  const subtleBorder = theme.vars?.borders.subtle ?? theme.palette.divider;
+
   // Filtros de Planilha (suporta modo controlado pelo pai ou interno)
   const [internalSearch, setInternalSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -210,9 +219,9 @@ export function RealEstateSpreadsheetTable({
       sx={{
         borderRadius: 2.5,
         overflow: 'hidden',
-        border: '1px solid rgba(145, 158, 171, 0.2)',
+        border: `1px solid ${subtleBorder}`,
         bgcolor: 'background.paper',
-        boxShadow: '0 4px 20px -2px rgba(15, 23, 42, 0.06)',
+        boxShadow: theme.vars?.customShadows.card ?? theme.shadows[2],
         width: '100%',
         maxWidth: '100%',
         boxSizing: 'border-box',
@@ -222,13 +231,13 @@ export function RealEstateSpreadsheetTable({
       <Box
         sx={{
           p: 2.5,
-          borderBottom: '1px solid rgba(145, 158, 171, 0.16)',
+          borderBottom: `1px solid ${subtleBorder}`,
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 2,
-          bgcolor: 'rgba(0, 167, 111, 0.03)',
+          bgcolor: primaryTint(0.03),
           width: '100%',
           boxSizing: 'border-box',
         }}
@@ -239,8 +248,8 @@ export function RealEstateSpreadsheetTable({
               width: 42,
               height: 42,
               borderRadius: 2,
-              bgcolor: 'rgba(0, 167, 111, 0.12)',
-              color: colors.primary.main,
+              bgcolor: primaryTint(0.12),
+              color: primaryText,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -280,11 +289,11 @@ export function RealEstateSpreadsheetTable({
               sx={{
                 fontWeight: 700,
                 fontSize: '0.75rem',
-                borderColor: 'rgba(0, 167, 111, 0.4)',
-                color: colors.primary.main,
+                borderColor: theme.vars?.borders.institutional ?? 'primary.main',
+                color: primaryText,
                 '&:hover': {
-                  bgcolor: 'rgba(0, 167, 111, 0.08)',
-                  borderColor: colors.primary.main,
+                  bgcolor: primaryTint(0.08),
+                  borderColor: 'primary.main',
                 },
               }}
             >
@@ -306,8 +315,8 @@ export function RealEstateSpreadsheetTable({
       <Box
         sx={{
           p: 2,
-          bgcolor: 'rgba(145, 158, 171, 0.04)',
-          borderBottom: '1px solid rgba(145, 158, 171, 0.12)',
+          bgcolor: 'background.neutral',
+          borderBottom: `1px solid ${subtleBorder}`,
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
@@ -349,15 +358,15 @@ export function RealEstateSpreadsheetTable({
                 borderRadius: 1.5,
                 transition: 'all 0.2s ease-in-out',
                 '& fieldset': {
-                  borderColor: 'rgba(145, 158, 171, 0.24)',
+                  borderColor: subtleBorder,
                 },
                 '&:hover fieldset': {
-                  borderColor: 'rgba(0, 167, 111, 0.4)',
+                  borderColor: theme.vars?.borders.institutional ?? 'primary.main',
                 },
                 '&.Mui-focused fieldset': {
-                  borderColor: colors.primary.main,
+                  borderColor: 'primary.main',
                   borderWidth: 1.5,
-                  boxShadow: '0 0 0 3px rgba(0, 167, 111, 0.12)',
+                  boxShadow: `0 0 0 3px ${primaryTint(0.12)}`,
                 },
               },
               '& .MuiInputBase-input': {
@@ -380,15 +389,15 @@ export function RealEstateSpreadsheetTable({
                 borderRadius: 1.5,
                 transition: 'all 0.2s ease-in-out',
                 '& fieldset': {
-                  borderColor: 'rgba(145, 158, 171, 0.24)',
+                  borderColor: subtleBorder,
                 },
                 '&:hover fieldset': {
-                  borderColor: 'rgba(0, 167, 111, 0.4)',
+                  borderColor: theme.vars?.borders.institutional ?? 'primary.main',
                 },
                 '&.Mui-focused fieldset': {
-                  borderColor: colors.primary.main,
+                  borderColor: 'primary.main',
                   borderWidth: 1.5,
-                  boxShadow: '0 0 0 3px rgba(0, 167, 111, 0.12)',
+                  boxShadow: `0 0 0 3px ${primaryTint(0.12)}`,
                 },
               },
             }}
@@ -444,12 +453,12 @@ export function RealEstateSpreadsheetTable({
             <TableRow
               sx={{
                 '& th': {
-                  bgcolor: 'rgba(15, 23, 42, 0.04)',
+                  bgcolor: 'background.neutral',
                   fontWeight: 800,
                   fontSize: '0.78rem',
                   letterSpacing: 0.3,
                   py: 1.5,
-                  borderBottom: '2px solid rgba(145, 158, 171, 0.24)',
+                  borderBottom: `2px solid ${subtleBorder}`,
                   whiteSpace: 'nowrap',
                 },
               }}
@@ -477,8 +486,8 @@ export function RealEstateSpreadsheetTable({
                         width: 64,
                         height: 64,
                         borderRadius: 3,
-                        bgcolor: 'rgba(0, 167, 111, 0.1)',
-                        color: colors.primary.main,
+                        bgcolor: primaryTint(0.1),
+                        color: primaryText,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -492,7 +501,7 @@ export function RealEstateSpreadsheetTable({
                     <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 0.75 }}>
                       O Banco de Dados Territorial de Maricá está Pronto
                     </Typography>
-                    <Typography variant="body2" sx={{ color: colors.text.secondary, mb: onTriggerPreview || onTriggerPilot ? 3 : 0 }}>
+                    <Typography variant="body2" sx={{ color: 'text.secondary', mb: onTriggerPreview || onTriggerPilot ? 3 : 0 }}>
                       A base territorial <strong>real_estate.sqlite (WAL)</strong> está estruturada e pronta para consulta e auditoria de <strong>Maricá - RJ</strong>.
                     </Typography>
 
@@ -510,10 +519,10 @@ export function RealEstateSpreadsheetTable({
                       {onTriggerPilot && (
                         <Button
                           variant="contained"
+                          color="primary"
                           size="small"
                           onClick={onTriggerPilot}
                           startIcon={<Iconify icon="solar:play-bold-duotone" />}
-                          sx={{ bgcolor: colors.primary.main }}
                         >
                           2. Executar Piloto (50 Linhas)
                         </Button>
@@ -528,14 +537,14 @@ export function RealEstateSpreadsheetTable({
                           p: 2,
                           borderRadius: 2,
                           bgcolor: 'background.neutral',
-                          border: '1px dashed rgba(145, 158, 171, 0.3)',
+                          border: `1px dashed ${subtleBorder}`,
                           textAlign: 'left',
                         }}
                       >
-                        <Typography variant="caption" sx={{ fontWeight: 800, color: colors.primary.main, display: 'block', mb: 1 }}>
+                        <Typography variant="caption" sx={{ fontWeight: 800, color: primaryText, display: 'block', mb: 1 }}>
                           ℹ️ PRÉVIA DETECTADA NA PLANILHA: {preview.sample_rows.length} LINHAS PRONTAS PARA CARGA
                         </Typography>
-                        <Typography variant="caption" sx={{ color: colors.text.secondary }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                           Headers identificados:{' '}
                           <strong>{preview.recognized_headers.join(', ')}</strong>
                         </Typography>
@@ -549,8 +558,8 @@ export function RealEstateSpreadsheetTable({
               <TableRow>
                 <TableCell colSpan={9} align="center" sx={{ py: 6 }}>
                   <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5 }}>
-                    <CircularProgress size={28} sx={{ color: colors.primary.main }} />
-                    <Typography variant="body2" sx={{ color: colors.text.secondary }}>
+                    <CircularProgress size={28} sx={{ color: 'primary.main' }} />
+                    <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                       Consultando base cadastral de Maricá no SQLite WAL...
                     </Typography>
                   </Box>
@@ -560,7 +569,7 @@ export function RealEstateSpreadsheetTable({
               /* CASO 2: NENHUM REGISTRO ENCONTRADO PELOS FILTROS */
               <TableRow>
                 <TableCell colSpan={9} align="center" sx={{ py: 5 }}>
-                  <Typography variant="body2" sx={{ color: colors.text.secondary, mb: 1.5 }}>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1.5 }}>
                     Nenhum imóvel corresponde aos critérios de pesquisa selecionados.
                   </Typography>
                   <Button size="small" variant="outlined" onClick={handleResetFilters}>
@@ -589,10 +598,10 @@ export function RealEstateSpreadsheetTable({
                       hover
                       sx={{
                         '&:hover': {
-                          bgcolor: 'rgba(0, 167, 111, 0.04)',
+                          bgcolor: primaryTint(0.04),
                         },
                         borderLeft: isConflict
-                          ? '3px solid #FFAB00'
+                          ? `3px solid ${theme.vars?.palette.warning.main ?? theme.palette.warning.main}`
                           : '3px solid transparent',
                       }}
                     >
@@ -611,7 +620,7 @@ export function RealEstateSpreadsheetTable({
                             sx={{
                               fontWeight: 400,
                               fontSize: '0.82rem',
-                              color: colors.primary.main,
+                              color: primaryText,
                             }}
                           >
                             {matriculaDisplay}
@@ -621,7 +630,7 @@ export function RealEstateSpreadsheetTable({
                             size="small"
                             label="SEM MATRÍCULA"
                             variant="outlined"
-                            sx={{ fontSize: '0.65rem', color: colors.text.secondary }}
+                            sx={{ fontSize: '0.65rem', color: 'text.secondary' }}
                           />
                         )}
                       </TableCell>
@@ -706,8 +715,8 @@ export function RealEstateSpreadsheetTable({
 
                 {isLoadingMore && (
                   <TableRow>
-                    <TableCell colSpan={9} align="center" sx={{ py: 2, bgcolor: 'rgba(0, 167, 111, 0.04)' }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, color: colors.primary.main }}>
+                    <TableCell colSpan={9} align="center" sx={{ py: 2, bgcolor: primaryTint(0.04) }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, color: primaryText }}>
                         <CircularProgress size={16} color="inherit" thickness={4} />
                         <Typography variant="caption" sx={{ fontWeight: 600 }}>
                           Carregando mais cadastros...
@@ -726,23 +735,23 @@ export function RealEstateSpreadsheetTable({
       <Box
         sx={{
           p: 2,
-          borderTop: '1px solid rgba(145, 158, 171, 0.16)',
+          borderTop: `1px solid ${subtleBorder}`,
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 2,
-          bgcolor: 'rgba(145, 158, 171, 0.03)',
+          bgcolor: 'background.neutral',
         }}
       >
-        <Typography variant="caption" sx={{ color: colors.text.secondary, display: 'flex', alignItems: 'center', gap: 0.75 }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <Iconify icon="solar:shield-check-bold-duotone" width={14} color="primary.main" />
           Base Territorial Municipal: <strong>{totalCount.toLocaleString('pt-BR')} Imóveis</strong> | Maricá - RJ
         </Typography>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           {isLoadingMore && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, color: colors.primary.main }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, color: primaryText }}>
               <CircularProgress size={14} color="inherit" thickness={4} />
               <Typography variant="caption" sx={{ fontWeight: 600 }}>
                 Carregando...
@@ -750,7 +759,7 @@ export function RealEstateSpreadsheetTable({
             </Box>
           )}
 
-          <Typography variant="caption" sx={{ color: colors.text.secondary, fontWeight: 600 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
             {selectedNeighborhood === 'ALL' && !debouncedSearch
               ? `Exibindo ${items.length.toLocaleString('pt-BR')} de ${totalCount.toLocaleString('pt-BR')} registros (Rolagem Direta)`
               : `Exibindo ${items.length.toLocaleString('pt-BR')} registros filtrados (Rolagem Direta)`}
@@ -763,9 +772,9 @@ export function RealEstateSpreadsheetTable({
               onClick={() => tableContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
               sx={{
                 p: 0.5,
-                color: colors.primary.main,
-                bgcolor: 'rgba(0, 167, 111, 0.08)',
-                '&:hover': { bgcolor: 'rgba(0, 167, 111, 0.18)' },
+                color: primaryText,
+                bgcolor: primaryTint(0.08),
+                '&:hover': { bgcolor: primaryTint(0.18) },
               }}
             >
               <Iconify icon="solar:double-alt-arrow-up-bold-duotone" width={16} />
