@@ -1,13 +1,22 @@
 import type { Theme, ThemeProviderProps as MuiThemeProviderProps } from '@mui/material/styles';
 import type {} from './extend-theme-types';
 import type { ThemeOptions } from './types';
+import type { SettingsState } from 'src/components/settings';
+
+import { useMemo, useState } from 'react';
 
 import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider as ThemeVarsProvider } from '@mui/material/styles';
 
 import { useTranslate } from 'src/locales';
-import { useSettingsContext } from 'src/components/settings';
+import {
+  omitColorScheme,
+  useSettingsContext,
+  SettingsThemeBridge,
+  defaultSettingsState,
+} from 'src/components/settings';
 
+import { themeConfig } from './theme-config';
 import { createTheme } from './create-theme';
 import { Rtl } from './with-settings/right-to-left';
 
@@ -18,19 +27,41 @@ export type ThemeProviderProps = Partial<MuiThemeProviderProps<Theme>> & {
 };
 
 export function ThemeProvider({ themeOverrides, children, ...other }: ThemeProviderProps) {
-  const settings = useSettingsContext();
+  const outerSettings = useSettingsContext();
   const { currentLang } = useTranslate();
 
-  const theme = createTheme({
-    settingsState: settings.state,
-    localeComponents: currentLang?.systemValue,
-    themeOverrides,
-  });
+  const [structuralState, setStructuralState] = useState<Omit<SettingsState, 'colorScheme'>>(() =>
+    omitColorScheme({
+      ...defaultSettingsState,
+      ...outerSettings.state,
+    })
+  );
+
+  const theme = useMemo(
+    () =>
+      createTheme({
+        settingsState: structuralState,
+        localeComponents: currentLang?.systemValue,
+        themeOverrides,
+      }),
+    [structuralState, currentLang?.systemValue, themeOverrides]
+  );
 
   return (
-    <ThemeVarsProvider disableTransitionOnChange theme={theme} {...other}>
+    <ThemeVarsProvider
+      disableTransitionOnChange
+      theme={theme}
+      defaultMode={themeConfig.defaultMode}
+      modeStorageKey={themeConfig.modeStorageKey}
+      {...other}
+    >
       <CssBaseline />
-      <Rtl direction={settings.state.direction || 'ltr'}>{children}</Rtl>
+      <SettingsThemeBridge
+        structuralState={structuralState}
+        onUpdateStructuralState={setStructuralState}
+      >
+        <Rtl direction={structuralState.direction || themeConfig.direction}>{children}</Rtl>
+      </SettingsThemeBridge>
     </ThemeVarsProvider>
   );
 }
