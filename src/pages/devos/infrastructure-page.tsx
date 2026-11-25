@@ -1,18 +1,19 @@
 import React, { useState } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
-import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
+import { alpha, useTheme } from '@mui/material/styles';
 
 import { IpfsCube } from 'src/shared/components/ipfs-cube';
 import { PowerButton } from 'src/shared/components/power-button';
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
-import { colors } from 'src/theme';
 import { CONFIG } from 'src/global-config';
 import { Iconify } from 'src/components/iconify';
+import { themeConfig } from 'src/theme/theme-config';
 
 import { useIpfsDaemon, IPFSBandwidthChart } from 'src/modules/ipfs';
 
@@ -119,6 +120,11 @@ export function InfrastructurePage() {
   const [isNodeActive, setIsNodeActive] = useState<boolean>(true);
 
   const effectiveOnline = isNodeActive && isOnline;
+  const primaryText = isDark ? 'primary.light' : 'primary.dark';
+  const primaryTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.primary.mainChannel, opacity)
+      : alpha(theme.palette.primary.main, opacity);
 
   return (
     <>
@@ -152,8 +158,8 @@ export function InfrastructurePage() {
                 fontSize: '0.65rem',
                 fontWeight: 800,
                 letterSpacing: '0.06em',
-                bgcolor: 'rgba(0, 167, 111, 0.08)',
-                color: colors.primary.main,
+                bgcolor: primaryTint(0.12),
+                color: primaryText,
                 borderRadius: 0.75,
               }}
             />
@@ -164,7 +170,7 @@ export function InfrastructurePage() {
                 sx={{
                   fontWeight: 700,
                   fontSize: '0.75rem',
-                  color: isNodeActive ? colors.primary.main : 'text.disabled',
+                  color: isNodeActive ? (isDark ? 'success.light' : 'success.dark') : 'text.disabled',
                 }}
               >
                 {isNodeActive ? 'Nó Ativo' : 'Nó Desligado'}
@@ -209,8 +215,8 @@ export function InfrastructurePage() {
               fontSize: '0.65rem',
               fontWeight: 800,
               letterSpacing: '0.06em',
-              bgcolor: 'rgba(0, 167, 111, 0.08)',
-              color: colors.primary.main,
+              bgcolor: primaryTint(0.12),
+              color: primaryText,
               borderRadius: 0.75,
             }}
           />
@@ -221,15 +227,25 @@ export function InfrastructurePage() {
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                bgcolor: isNodeActive ? colors.primary.main : colors.warning.main,
-                boxShadow: isNodeActive ? '0 0 8px #00A76F' : '0 0 8px #FFAB00',
+                bgcolor: isNodeActive ? 'success.main' : 'warning.main',
+                boxShadow: `0 0 8px ${
+                  isNodeActive
+                    ? (theme.vars?.palette.success.main ?? theme.palette.success.main)
+                    : (theme.vars?.palette.warning.main ?? theme.palette.warning.main)
+                }`,
               }}
             />
             <Typography
               variant="caption"
               sx={{
                 fontWeight: 700,
-                color: isNodeActive ? colors.primary.main : colors.warning.main,
+                color: isNodeActive
+                  ? isDark
+                    ? 'success.light'
+                    : 'success.dark'
+                  : isDark
+                    ? 'warning.light'
+                    : 'warning.dark',
                 fontSize: '0.78rem',
               }}
             >
@@ -253,7 +269,7 @@ export function InfrastructurePage() {
         >
           {PINNING_NODES.map((node) => {
             const isWarningLoad = node.operationalLoad > 40;
-            const progressColor = isWarningLoad ? colors.warning.main : colors.primary.main;
+            const progressColor = isWarningLoad ? 'warning.main' : 'primary.main';
 
             return (
               <Box
@@ -268,7 +284,7 @@ export function InfrastructurePage() {
                 {/* Cabeçalho do Card: ID do Nó + APY */}
                 <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                    <Iconify icon="solar:server-square-bold-duotone" width={18} sx={{ color: colors.primary.main }} />
+                    <Iconify icon="solar:server-square-bold-duotone" width={18} sx={{ color: 'primary.main' }} />
                     <Typography
                       variant="caption"
                       sx={{
@@ -289,8 +305,8 @@ export function InfrastructurePage() {
                       height: 20,
                       fontSize: '0.65rem',
                       fontWeight: 800,
-                      bgcolor: colors.primary.main,
-                      color: '#FFFFFF',
+                      bgcolor: 'primary.main',
+                      color: 'primary.contrastText',
                       borderRadius: 1,
                       px: 0.5,
                     }}
@@ -319,8 +335,10 @@ export function InfrastructurePage() {
                       height: 18,
                       fontSize: '0.62rem',
                       fontWeight: 800,
-                      bgcolor: 'rgba(0, 167, 111, 0.12)',
-                      color: colors.primary.main,
+                      bgcolor: theme.vars
+                        ? varAlpha(theme.vars.palette.success.mainChannel, 0.14)
+                        : alpha(theme.palette.success.main, 0.14),
+                      color: isDark ? 'success.light' : 'success.dark',
                       borderRadius: 0.75,
                     }}
                   />
@@ -335,7 +353,7 @@ export function InfrastructurePage() {
                     variant="caption"
                     sx={{
                       fontWeight: 800,
-                      color: colors.primary.main,
+                      color: primaryText,
                       fontSize: '0.82rem',
                       fontFamily: 'monospace',
                     }}
@@ -345,7 +363,7 @@ export function InfrastructurePage() {
                 </Stack>
 
                 {/* Divisor sutil */}
-                <Box sx={{ borderBottom: '1px solid rgba(145, 158, 171, 0.15)', mb: 1.75 }} />
+                <Box sx={{ borderBottom: `1px solid ${theme.vars?.borders.subtle ?? theme.palette.divider}`, mb: 1.75 }} />
 
                 {/* Linha 3: Recompensa do Mês */}
                 <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
@@ -356,7 +374,7 @@ export function InfrastructurePage() {
                     variant="body2"
                     sx={{
                       fontWeight: 800,
-                      color: colors.primary.main,
+                      color: primaryText,
                       fontSize: '1rem',
                     }}
                   >
@@ -404,7 +422,9 @@ export function InfrastructurePage() {
                   sx={{
                     width: '100%',
                     height: 5,
-                    bgcolor: 'rgba(145, 158, 171, 0.16)',
+                    bgcolor: theme.vars
+                      ? varAlpha(theme.vars.palette.grey['500Channel'], 0.16)
+                      : alpha(theme.palette.grey[500], 0.16),
                     borderRadius: 3,
                     overflow: 'hidden',
                   }}
@@ -461,9 +481,15 @@ export function InfrastructurePage() {
                 fontSize: '0.7rem',
                 fontWeight: 800,
                 letterSpacing: '0.04em',
-                bgcolor: 'rgba(0, 184, 217, 0.14)',
-                color: colors.info.darker || '#006C9C',
-                border: '1px solid rgba(0, 184, 217, 0.35)',
+                bgcolor: theme.vars
+                  ? varAlpha(theme.vars.palette.info.mainChannel, 0.14)
+                  : alpha(theme.palette.info.main, 0.14),
+                color: isDark ? 'info.light' : 'info.dark',
+                border: `1px solid ${
+                  theme.vars
+                    ? varAlpha(theme.vars.palette.info.mainChannel, 0.35)
+                    : alpha(theme.palette.info.main, 0.35)
+                }`,
                 borderRadius: 1,
                 px: 0.5,
               }}
@@ -478,8 +504,8 @@ export function InfrastructurePage() {
                 sx={{
                   p: 2,
                   borderRadius: 1.75,
-                  bgcolor: 'rgba(255, 255, 255, 0.65)',
-                  border: '1px solid rgba(0, 167, 111, 0.28)',
+                  bgcolor: theme.vars?.surfaces.translucent ?? 'background.paper',
+                  border: `1px solid ${theme.vars?.borders.institutional ?? theme.palette.divider}`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -487,9 +513,9 @@ export function InfrastructurePage() {
                   gap: 1.5,
                   transition: 'all 0.2s ease',
                   '&:hover': {
-                    bgcolor: 'rgba(255, 255, 255, 0.95)',
-                    borderColor: colors.primary.main,
-                    boxShadow: '0 4px 16px -2px rgba(0, 167, 111, 0.12)',
+                    bgcolor: theme.vars?.surfaces.primary ?? 'background.paper',
+                    borderColor: 'primary.main',
+                    boxShadow: theme.vars?.customShadows.primary ?? theme.shadows[4],
                   },
                 }}
               >
@@ -497,13 +523,13 @@ export function InfrastructurePage() {
                 <Stack direction="row" spacing={1.75} sx={{ alignItems: 'center' }}>
                   <IpfsCube
                     size={42}
-                    color={colors.primary.main}
-                    colorLight={colors.primary.light}
+                    color={themeConfig.palette.primary.main}
+                    colorLight={themeConfig.palette.primary.light}
                     animated
                     sx={{
-                      bgcolor: 'rgba(0, 167, 111, 0.12)',
-                      border: '1px solid rgba(0, 167, 111, 0.25)',
-                      boxShadow: 'inset 0 0 10px rgba(0, 167, 111, 0.08)',
+                      bgcolor: primaryTint(0.12),
+                      border: `1px solid ${theme.vars?.borders.institutional ?? alpha(theme.palette.primary.main, 0.28)}`,
+                      boxShadow: `inset 0 0 10px ${primaryTint(0.08)}`,
                     }}
                   />
 
@@ -528,8 +554,8 @@ export function InfrastructurePage() {
                           height: 18,
                           fontSize: '0.62rem',
                           fontWeight: 700,
-                          bgcolor: 'rgba(0, 167, 111, 0.1)',
-                          color: colors.primary.main,
+                          bgcolor: primaryTint(0.12),
+                          color: primaryText,
                           borderRadius: 0.5,
                         }}
                       />
