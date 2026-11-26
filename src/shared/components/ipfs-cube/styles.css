@@ -1,9 +1,10 @@
+.scene-wrapper,
 .ipfs-cube-loader {
   --duration: 3s;
-  --primary: #10b981;
-  --primary-light: #34d399;
-  --primary-rgba: rgba(16, 185, 129, 0);
-  --mask-bg: #ffffff;
+  --primary: var(--palette-success-main);
+  --primary-light: var(--palette-success-light);
+  --primary-rgba: rgba(14, 203, 129, 0);
+  --mask-bg: var(--palette-background-paper);
   width: 200px;
   height: 320px;
   position: relative;
@@ -19,7 +20,7 @@
   position: absolute;
   right: 32%;
   bottom: -11px;
-  background: var(--mask-bg, #ffffff);
+  background: var(--mask-bg, var(--palette-background-paper));
   transform: translateZ(200px) rotate(var(--r));
   -webkit-animation: ipfs-mask var(--duration) linear forwards infinite;
   animation: ipfs-mask var(--duration) linear forwards infinite;
@@ -843,5 +844,18 @@
   66%,
   100% {
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-wrapper,
+  .ipfs-cube-loader,
+  .ipfs-cube-loader *,
+  .ipfs-cube-loader:before,
+  .ipfs-cube-loader:after,
+  .ipfs-cube-loader *:before,
+  .ipfs-cube-loader *:after {
+    -webkit-animation-play-state: paused !important;
+    animation-play-state: paused !important;
   }
 }

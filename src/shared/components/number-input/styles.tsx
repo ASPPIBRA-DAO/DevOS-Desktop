@@ -9,17 +9,17 @@ export const NumberInputRoot = styled('div')(({ theme }) => ({
   display: 'flex',
   overflow: 'hidden',
   borderRadius: theme.shape.borderRadius,
-  border: 'solid 1px var(--border-color)',
+  border: `solid 1px var(--border-color, ${theme.vars.borders.subtle})`,
 }));
 
-export const InputContainer = styled('div')(() => ({
+export const InputContainer = styled('div')(({ theme }) => ({
   display: 'flex',
   alignItems: 'center',
   flexDirection: 'column',
   justifyContent: 'center',
-  backgroundColor: 'var(--input-background)',
-  borderLeft: 'solid 1px var(--divider-vertical-color)',
-  borderRight: 'solid 1px var(--divider-vertical-color)',
+  backgroundColor: `var(--input-background, ${theme.vars.palette.background.neutral})`,
+  borderLeft: `solid 1px var(--divider-vertical-color, ${theme.vars.palette.divider})`,
+  borderRight: `solid 1px var(--divider-vertical-color, ${theme.vars.palette.divider})`,
 }));
 
 export const CenteredInput = styled(InputBase)(({ theme }) => ({
@@ -29,6 +29,7 @@ export const CenteredInput = styled(InputBase)(({ theme }) => ({
     textAlign: 'center',
     padding: theme.spacing(0.5, 0),
     fontWeight: theme.typography.fontWeightMedium,
+    color: theme.vars.palette.text.primary,
   },
 }));
 
@@ -57,7 +58,7 @@ export const CaptionText = styled('span')(({ theme }) => ({
   gap: theme.spacing(0.5),
   justifyContent: 'center',
   marginTop: theme.spacing(-0.25),
-  color: theme.palette.text.disabled,
+  color: theme.vars.palette.text.secondary,
   padding: theme.spacing(0, 0.5, 0.5, 0.5),
 }));
 

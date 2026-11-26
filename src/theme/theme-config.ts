@@ -84,7 +84,7 @@ export const themeConfig: ThemeConfig = {
     secondary: 'Barlow',
     display: 'Orbitron',
     monospace:
-      'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+      '"Liberation Mono", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace',
   },
   typography: {
     fontFamilies: {
@@ -92,7 +92,7 @@ export const themeConfig: ThemeConfig = {
       secondary: 'Barlow',
       display: 'Orbitron',
       monospace:
-        'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+        '"Liberation Mono", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace',
     },
     fontWeights: {
       light: 300,

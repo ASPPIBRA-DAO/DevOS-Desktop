@@ -4,9 +4,9 @@ import type { ButtonBaseProps } from '@mui/material/ButtonBase';
 import type { FormHelperTextProps } from '@mui/material/FormHelperText';
 
 import { useId, useCallback } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
-import { alpha } from '@mui/material/styles';
 
 import { Iconify } from '../iconify';
 import {
@@ -102,14 +102,14 @@ export function NumberInput({
       <NumberInputRoot
         sx={[
           (theme) => ({
-            '--border-color': alpha(theme.palette.grey?.[500] ?? '#9CA3AF', 0.2),
-            '--vertical-divider-color': hideDivider
+            '--border-color': theme.vars.borders.subtle,
+            '--divider-vertical-color': hideDivider
               ? 'transparent'
-              : alpha(theme.palette.grey?.[500] ?? '#9CA3AF', 0.2),
+              : theme.vars.palette.divider,
             '--input-background':
               !disabled && error
-                ? alpha(theme.palette.error.main, 0.08)
-                : alpha(theme.palette.grey?.[500] ?? '#9CA3AF', 0.08),
+                ? varAlpha(theme.vars.palette.error.mainChannel, 0.08)
+                : varAlpha(theme.vars.palette.grey['500Channel'], 0.08),
           }),
           ...(Array.isArray(sx) ? sx : [sx]),
         ]}

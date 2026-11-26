@@ -18,10 +18,12 @@ import { AuthCenteredContent } from 'src/app/layouts/authentication/auth-centere
 import { AuthGlobeBackground } from 'src/app/layouts/authentication/auth-centered/globe-background';
 
 import { useChart } from 'src/shared/components/chart';
+import { NumberInput } from 'src/shared/components/number-input';
 import { TableSelectedAction } from 'src/shared/components/table';
 import { EmptyContent } from 'src/shared/components/empty-content';
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 import { HUBS, ThreeSplashView } from 'src/shared/components/three-splash';
+import { allIconNames } from 'src/shared/components/iconify/register-icons';
 import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
 
 import { Label } from 'src/components/label';
@@ -956,6 +958,125 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(globeSceneSource).toContain("document.addEventListener('visibilitychange'");
       expect(globeSceneSource).toContain("frameloop={isDocumentHidden ? 'never' : 'always'}");
       expect(globeSceneSource).toContain('disposeThreeObject(instance)');
+    });
+  });
+
+  // =========================================================================
+  // 10. FASE 2 (ETAPA D) — Isolamento CSS 3D, Fontes Físicas Offline, Catálogo Iconify e NumberInput
+  // =========================================================================
+  describe('10. FASE 2 (ETAPA D) — Isolamento CSS 3D (.scene-wrapper), Fontes Físicas public/fonts/, Catálogo 100% Offline Iconify e NumberInput', () => {
+    it('D.1 & G.4: deve isolar variáveis CSS de ipfs-cube/styles.css em .scene-wrapper/.ipfs-cube-loader sem :root, sem hexadecimais e com prefers-reduced-motion', () => {
+      const ipfsCssPath = path.join(process.cwd(), 'src/shared/components/ipfs-cube/styles.css');
+      const ipfsCss = fs.readFileSync(ipfsCssPath, 'utf-8');
+
+      expect(ipfsCss).not.toContain(':root');
+      expect(ipfsCss).toContain('.scene-wrapper');
+      expect(ipfsCss).toContain('var(--palette-success-main)');
+      expect(ipfsCss).toContain('@media (prefers-reduced-motion: reduce)');
+      expect(ipfsCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    });
+
+    it('D.2 & G.11: deve possuir os arquivos físicos versionados em public/fonts/ (orbitron, LiberationMono-Regular, LiberationMono-Bold e LICENSE_FONTS.md) e @font-face locais', () => {
+      const rootDir = process.cwd();
+      for (const fontFile of [
+        'public/fonts/orbitron-latin-800-normal.woff2',
+        'public/fonts/LiberationMono-Regular.ttf',
+        'public/fonts/LiberationMono-Bold.ttf',
+        'public/fonts/LICENSE_FONTS.md',
+      ]) {
+        const absPath = path.join(rootDir, fontFile);
+        expect(fs.existsSync(absPath), `Arquivo obrigatório ausente: ${fontFile}`).toBe(true);
+        expect(fs.statSync(absPath).size).toBeGreaterThan(100);
+      }
+
+      const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf-8');
+      expect(indexHtml).toContain("font-family: 'Liberation Mono'");
+      expect(indexHtml).toContain("url('/fonts/LiberationMono-Regular.ttf')");
+      expect(indexHtml).toContain("url('/fonts/LiberationMono-Bold.ttf')");
+
+      expect(themeConfig.fontFamily.monospace.startsWith('"Liberation Mono"')).toBe(true);
+      expect(
+        themeConfig.typography.fontFamilies.monospace.startsWith('"Liberation Mono"')
+      ).toBe(true);
+    });
+
+    it('D.3 & G.5: deve registrar 100% dos ícones literais e dinâmicos do sistema no catálogo offline icon-sets.ts (zero ícones ausentes)', () => {
+      const registeredSet = new Set<string>(allIconNames);
+
+      expect(registeredSet.has('mdi:qrcode')).toBe(true);
+      expect(registeredSet.has('solar:sun-bold-duotone')).toBe(true);
+      expect(registeredSet.has('solar:moon-bold-duotone')).toBe(true);
+      expect(registeredSet.has('solar:shield-check-bold-duotone')).toBe(true);
+
+      // Varredura completa em src/ para comprovar que todo ícone literal/dinâmico referenciado está registrado offline
+      const srcDir = path.join(process.cwd(), 'src');
+      const allowedPrefixes = new Set([
+        'solar',
+        'eva',
+        'mingcute',
+        'carbon',
+        'ic',
+        'custom',
+        'socials',
+        'flagpack',
+        'mdi',
+        'logos',
+      ]);
+
+      function walkFiles(dir: string): string[] {
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        const files: string[] = [];
+        for (const entry of entries) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            files.push(...walkFiles(full));
+          } else if (
+            (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) &&
+            !entry.name.includes('.spec.') &&
+            !full.endsWith('icon-sets.ts')
+          ) {
+            files.push(full);
+          }
+        }
+        return files;
+      }
+
+      const iconRegex = /['"]([a-z0-9-]+:[a-z0-9-]+)['"]/g;
+      for (const file of walkFiles(srcDir)) {
+        const content = fs.readFileSync(file, 'utf-8');
+        let match: RegExpExecArray | null;
+        while ((match = iconRegex.exec(content)) !== null) {
+          const iconName = match[1]!;
+          const prefix = iconName.split(':')[0]!;
+          if (allowedPrefixes.has(prefix)) {
+            expect(
+              registeredSet.has(iconName),
+              `Ícone "${iconName}" usado em ${path.relative(process.cwd(), file)} não está registrado em icon-sets.ts`
+            ).toBe(true);
+          }
+        }
+      }
+    });
+
+    it('D.4: deve renderizar NumberInput conectado a theme.vars.borders.subtle, theme.vars.palette.divider e varAlpha sem hexadecimais ou variáveis órfãs', () => {
+      const htmlNumberInput = renderToString(
+        <ThemeProvider>
+          <NumberInput value={5} captionText="Quantidade" helperText="Ajuste o valor" />
+        </ThemeProvider>
+      );
+
+      expect(htmlNumberInput).toContain('--border-color:var(--borders-subtle)');
+      expect(htmlNumberInput).toContain('--divider-vertical-color:var(--palette-divider)');
+      expect(htmlNumberInput).toContain('rgba(var(--palette-grey-500Channel) / 8%)');
+
+      for (const relFile of [
+        'src/shared/components/number-input/styles.tsx',
+        'src/shared/components/number-input/number-input.tsx',
+      ]) {
+        const content = fs.readFileSync(path.join(process.cwd(), relFile), 'utf-8');
+        expect(content, `Hex residual em ${relFile}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+        expect(content).not.toContain('--vertical-divider-color');
+      }
     });
   });
 });
