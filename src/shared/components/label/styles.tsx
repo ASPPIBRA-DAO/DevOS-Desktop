@@ -1,32 +1,74 @@
+import type { CSSObject } from '@mui/material/styles';
 import type { LabelColor, LabelVariant } from './types';
 
-import { alpha, styled } from '@mui/material/styles';
+import { varAlpha } from 'minimal-shared/utils';
+
+import { styled } from '@mui/material/styles';
 
 export const LabelRoot = styled('span', {
   shouldForwardProp: (prop: string) => !['color', 'variant', 'disabled', 'sx'].includes(prop),
-})<{ variant?: LabelVariant; color?: LabelColor; disabled?: boolean }>(({ theme, variant = 'soft', color = 'default', disabled }) => {
+})<{ variant?: LabelVariant; color?: LabelColor; disabled?: boolean }>(({
+  theme,
+  variant = 'soft',
+  color = 'default',
+  disabled,
+}) => {
   const isDefault = color === 'default';
-  const paletteColor = isDefault ? null : theme.palette[color];
+  const varsPalette = theme.vars.palette;
 
-  const getStyles = () => {
+  const getStyles = (): CSSObject => {
     if (variant === 'filled') {
+      if (isDefault) {
+        return {
+          color: varsPalette.common.white,
+          backgroundColor: varsPalette.grey[800],
+          ...theme.applyStyles('dark', {
+            color: varsPalette.grey[900],
+            backgroundColor: varsPalette.common.white,
+          }),
+        };
+      }
+      const token = varsPalette[color];
       return {
-        color: isDefault ? theme.palette.common.white : paletteColor?.contrastText,
-        backgroundColor: isDefault ? theme.palette.grey[700] : paletteColor?.main,
+        color: token.contrastText,
+        backgroundColor: token.main,
       };
     }
 
     if (variant === 'outlined') {
+      if (isDefault) {
+        return {
+          color: varsPalette.text.primary,
+          border: `1px solid ${varsPalette.grey[500]}`,
+        };
+      }
+      const token = varsPalette[color];
       return {
-        color: isDefault ? theme.palette.text.primary : paletteColor?.main,
-        border: `1px solid ${isDefault ? theme.palette.grey[700] : paletteColor?.main}`,
+        color: token.darker,
+        border: `1px solid ${token.dark}`,
+        ...theme.applyStyles('dark', {
+          color: token.light,
+          borderColor: token.main,
+        }),
       };
     }
 
-    // Default: 'soft'
+    // Default: 'soft' — Contraste WCAG 2.2 AA (>= 4.5:1) em Light Mode (token.darker) e Dark Mode (token.light)
+    if (isDefault) {
+      return {
+        color: varsPalette.text.secondary,
+        backgroundColor: varAlpha(varsPalette.grey['500Channel'], 0.16),
+      };
+    }
+
+    const token = varsPalette[color];
     return {
-      color: isDefault ? theme.palette.text.secondary : paletteColor?.light ?? paletteColor?.main,
-      backgroundColor: isDefault ? alpha(theme.palette.grey[500], 0.16) : alpha(paletteColor?.main ?? '#000', 0.16),
+      color: token.darker,
+      backgroundColor: varAlpha(token.mainChannel, 0.16),
+      ...theme.applyStyles('dark', {
+        color: token.light,
+        backgroundColor: varAlpha(token.mainChannel, 0.2),
+      }),
     };
   };
 

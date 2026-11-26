@@ -28,6 +28,7 @@ import { NavSectionMini, NavSectionVertical } from 'src/components/nav-section';
 
 import { MenuButton } from '../components/menu-button';
 import { AccountDrawer } from '../components/account-drawer';
+import { SettingsButton } from '../components/settings-button';
 import { NavToggleButton } from '../components/nav-toggle-button';
 import { MainSection, layoutClasses, HeaderSection, LayoutSection } from '../core';
 
@@ -213,6 +214,8 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
             >
               <Iconify icon="solar:lock-keyhole-bold-duotone" width={18} />
             </IconButton>
+
+            <SettingsButton />
 
             <WindowModeToggle />
 

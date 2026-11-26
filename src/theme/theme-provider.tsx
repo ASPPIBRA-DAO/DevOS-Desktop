@@ -14,6 +14,7 @@ import {
   useSettingsContext,
   SettingsThemeBridge,
   defaultSettingsState,
+  readPersistedSettings,
 } from 'src/components/settings';
 
 import { themeConfig } from './theme-config';
@@ -30,28 +31,38 @@ export function ThemeProvider({ themeOverrides, children, ...other }: ThemeProvi
   const outerSettings = useSettingsContext();
   const { currentLang } = useTranslate();
 
-  const [structuralState, setStructuralState] = useState<Omit<SettingsState, 'colorScheme'>>(() =>
-    omitColorScheme({
+  const [structuralState, setStructuralState] = useState<Omit<SettingsState, 'colorScheme'>>(() => {
+    const persisted = readPersistedSettings();
+    return omitColorScheme({
       ...defaultSettingsState,
+      ...persisted,
       ...outerSettings.state,
-    })
-  );
+    });
+  });
+
+  const initialColorScheme =
+    outerSettings.state.colorScheme === 'dark' || outerSettings.state.colorScheme === 'light'
+      ? outerSettings.state.colorScheme
+      : themeConfig.defaultMode;
 
   const theme = useMemo(
     () =>
       createTheme({
-        settingsState: structuralState,
+        settingsState: {
+          ...structuralState,
+          colorScheme: initialColorScheme,
+        },
         localeComponents: currentLang?.systemValue,
         themeOverrides,
       }),
-    [structuralState, currentLang?.systemValue, themeOverrides]
+    [structuralState, initialColorScheme, currentLang?.systemValue, themeOverrides]
   );
 
   return (
     <ThemeVarsProvider
       disableTransitionOnChange
       theme={theme}
-      defaultMode={themeConfig.defaultMode}
+      defaultMode={initialColorScheme}
       modeStorageKey={themeConfig.modeStorageKey}
       {...other}
     >

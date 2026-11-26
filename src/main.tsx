@@ -15,7 +15,18 @@ import './global.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 
+import {
+  ensureSplashFontReady,
+  initializeThemeBeforeBoot,
+  initNativeSplashController,
+} from 'src/shared/components/settings';
+
 import { App } from './app/app';
+
+// 1. Hidratação síncrona do esquema de cor ('light' | 'dark') antes do fade-out do splash nativo
+initializeThemeBeforeBoot();
+initNativeSplashController();
+void ensureSplashFontReady(150);
 
 const rootElement = document.getElementById('root');
 

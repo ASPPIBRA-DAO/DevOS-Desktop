@@ -12,10 +12,12 @@ import Alert from '@mui/material/Alert';
 import Badge from '@mui/material/Badge';
 import Button from '@mui/material/Button';
 
+import { SettingsButton } from 'src/app/layouts/components/settings-button';
+
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
 
-import { useSettingsContext } from 'src/components/settings';
+import { Label } from 'src/components/label';
 import {
   borders,
   surfaces,
@@ -26,6 +28,17 @@ import {
   ThemeProvider,
   typographyCssVars,
 } from 'src/theme';
+import {
+  useSettingsContext,
+  SETTINGS_STORAGE_KEY,
+  readPersistedSettings,
+  ensureSplashFontReady,
+  writePersistedSettings,
+  SETTINGS_STORAGE_VERSION,
+  parseAndValidateSettings,
+  initializeThemeBeforeBoot,
+  initNativeSplashController,
+} from 'src/components/settings';
 
 // ----------------------------------------------------------------------
 // Helper Oficial W3C WCAG 2.1 — Luminância Relativa e Razão de Contraste
@@ -442,6 +455,236 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       );
       expect(reloadedHtml).toContain('data-scheme="dark"');
       expect(capturedStates[1]?.scheme).toBe('dark');
+    });
+  });
+
+  describe('7. FASE 2 (ETAPA A) — Persistência Versionada (v1), Boot Nativo sem FOUC/FOUT, SettingsButton Light/Dark e Label WCAG 2.2 AA', () => {
+    it('A.1 & G.8: deve validar contrato devos-settings-v1, normalizar presets legados para "default", rejeitar "system" e recuperar de JSON corrompido', () => {
+      // 1. Normalização de presets legados (preset1..preset5 -> default) e typo hight -> high
+      const normalized = parseAndValidateSettings({
+        colorScheme: 'dark',
+        primaryColor: 'preset3',
+        contrast: 'hight',
+        fontSize: 18,
+        direction: 'rtl',
+        compactLayout: true,
+      });
+
+      expect(normalized.colorScheme).toBe('dark');
+      expect(normalized.primaryColor).toBe('default');
+      expect(normalized.contrast).toBe('high');
+      expect(normalized.fontSize).toBe(18);
+      expect(normalized.direction).toBe('rtl');
+      expect(normalized.compactLayout).toBe(true);
+
+      // 2. Rejeição de modo 'system' ou valores inválidos (opera estritamente com 'light' | 'dark')
+      const rejectedSystem = parseAndValidateSettings({
+        colorScheme: 'system',
+        fontSize: 999,
+      });
+      expect(rejectedSystem.colorScheme).toBe(themeConfig.defaultMode);
+      expect(rejectedSystem.fontSize).toBe(16);
+
+      // 3. Persistência estruturada em devos-settings-v1 e sincronização com modeStorageKey ('theme-mode')
+      writePersistedSettings({
+        colorScheme: 'dark',
+        contrast: 'high',
+        primaryColor: 'preset5',
+        compactLayout: true,
+      });
+
+      const rawEnvelope = globalThis.localStorage.getItem(SETTINGS_STORAGE_KEY);
+      expect(rawEnvelope).not.toBeNull();
+      const parsedEnvelope = JSON.parse(rawEnvelope!);
+      expect(parsedEnvelope.version).toBe(SETTINGS_STORAGE_VERSION);
+      expect(parsedEnvelope.state.colorScheme).toBe('dark');
+      expect(parsedEnvelope.state.primaryColor).toBe('default');
+      expect(parsedEnvelope.state.contrast).toBe('high');
+      expect(globalThis.localStorage.getItem(themeConfig.modeStorageKey)).toBe('dark');
+      expect(globalThis.document.documentElement.getAttribute('data-color-scheme')).toBe('dark');
+
+      // 4. Recuperação resiliente quando o JSON em localStorage está corrompido
+      globalThis.localStorage.setItem(SETTINGS_STORAGE_KEY, '{json-corrompido');
+      globalThis.localStorage.setItem(themeConfig.modeStorageKey, 'dark');
+
+      const recovered = readPersistedSettings();
+      expect(recovered.colorScheme).toBe('dark');
+      expect(recovered.primaryColor).toBe('default');
+      expect(recovered.contrast).toBe('default');
+      expect(() => JSON.parse(globalThis.localStorage.getItem(SETTINGS_STORAGE_KEY)!)).not.toThrow();
+    });
+
+    it('A.1 & G.1: deve renderizar SettingsButton acessível e alternar entre Light e Dark Mode via onToggleColorScheme', () => {
+      let toggleFn: (() => void) | undefined;
+
+      function ToggleProbe() {
+        const settings = useSettingsContext();
+        toggleFn = settings.onToggleColorScheme;
+        return <SettingsButton />;
+      }
+
+      const htmlLight = renderToString(
+        <ThemeProvider>
+          <ToggleProbe />
+        </ThemeProvider>
+      );
+
+      expect(htmlLight).toContain('data-testid="theme-mode-toggle"');
+      expect(htmlLight).toContain('data-current-mode="light"');
+      expect(htmlLight).toContain('aria-label="Ativar modo escuro"');
+
+      // Aciona toggle Light -> Dark
+      toggleFn?.();
+      expect(globalThis.localStorage.getItem(themeConfig.modeStorageKey)).toBe('dark');
+      expect(globalThis.document.documentElement.getAttribute('data-color-scheme')).toBe('dark');
+
+      const htmlDark = renderToString(
+        <ThemeProvider>
+          <ToggleProbe />
+        </ThemeProvider>
+      );
+
+      expect(htmlDark).toContain('data-current-mode="dark"');
+      expect(htmlDark).toContain('aria-label="Ativar modo claro"');
+    });
+
+    it('A.2 & G.9: deve garantir paridade #0B0E11 nas 3 configs Tauri e index.html compatível com CSP script-src "self" sem cores legadas Navy/Cyan', () => {
+      const rootDir = process.cwd();
+      const tauriConfigs = [
+        'src-tauri/tauri.conf.json',
+        'src-tauri/tauri.node.conf.json',
+        'src-tauri/tauri.cockpit.conf.json',
+      ];
+
+      for (const relPath of tauriConfigs) {
+        const raw = fs.readFileSync(path.join(rootDir, relPath), 'utf-8');
+        const cfg = JSON.parse(raw);
+        expect(cfg.app.windows[0].backgroundColor).toBe('#0B0E11');
+        expect(raw.toLowerCase()).not.toContain('#0b0f19');
+      }
+
+      const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf-8');
+
+      // Zero cores legadas Navy/Cyan no index.html
+      expect(indexHtml.toLowerCase()).not.toContain('#0b0f19');
+      expect(indexHtml.toLowerCase()).not.toContain('#00b8d9');
+      expect(indexHtml.toLowerCase()).not.toContain('#0c68e9');
+      expect(indexHtml.toLowerCase()).not.toContain('#00f2fe');
+
+      // Presença da identidade Binance Gold & Carbon e preload físico de Orbitron
+      expect(indexHtml).toContain('#0B0E11');
+      expect(indexHtml).toContain('#F0B90B');
+      expect(indexHtml).toContain('#FCD535');
+      expect(indexHtml).toContain('href="/fonts/orbitron-latin-800-normal.woff2"');
+      expect(
+        fs.existsSync(path.join(rootDir, 'public/fonts/orbitron-latin-800-normal.woff2'))
+      ).toBe(true);
+
+      // Conformidade estrita com CSP script-src 'self': apenas <script type="module" src="/src/main.tsx"></script>, sem scripts inline nem handlers onclick/onmouseover
+      const scriptTags = indexHtml.match(/<script\b[^>]*>([\s\S]*?)<\/script>/gi) ?? [];
+      expect(scriptTags).toHaveLength(1);
+      expect(scriptTags[0]).toContain('src="/src/main.tsx"');
+      expect(indexHtml).not.toMatch(/\bon(click|mouseover|mouseout)=/i);
+    });
+
+    it('A.2, A.3 & G.9: deve aplicar data-color-scheme antes do fade-out do splash e tratar os 2 cenários de carregamento da fonte Orbitron (loaded vs timeout)', async () => {
+      // 1. Verifica que initializeThemeBeforeBoot e o controlador do splash aplicam data-color-scheme ANTES do fade-out (opacity: 0)
+      globalThis.localStorage.setItem(themeConfig.modeStorageKey, 'dark');
+      expect(initializeThemeBeforeBoot()).toBe('dark');
+      expect(globalThis.document.documentElement.getAttribute('data-color-scheme')).toBe('dark');
+      const splashMock = {
+        style: { opacity: '1', pointerEvents: 'auto' },
+        attributes: new Map<string, string>(),
+        setAttribute(k: string, v: string) {
+          this.attributes.set(k, v);
+        },
+        getAttribute(k: string) {
+          return this.attributes.get(k) ?? null;
+        },
+      };
+
+      Object.defineProperty(globalThis, 'document', {
+        value: {
+          documentElement: {
+            setAttribute: (name: string, val: string) => rootAttributes.set(name, val),
+            getAttribute: (name: string) => rootAttributes.get(name) ?? null,
+            removeAttribute: (name: string) => rootAttributes.delete(name),
+          },
+          getElementById: (id: string) => (id === 'devos-initial-splash' ? splashMock : null),
+          fonts: {
+            load: () => Promise.resolve([]),
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+
+      const controller = initNativeSplashController();
+      expect(globalThis.document.documentElement.getAttribute('data-color-scheme')).toBe('dark');
+      expect(splashMock.style.opacity).toBe('1');
+
+      controller.dismiss();
+      expect(globalThis.document.documentElement.getAttribute('data-color-scheme')).toBe('dark');
+      expect(splashMock.style.opacity).toBe('0');
+
+      // 2. Cenário 1 de Orbitron: fonte carrega dentro do limite (<= 150ms)
+      const statusLoaded = await ensureSplashFontReady(150);
+      expect(statusLoaded).toBe('loaded');
+      expect(splashMock.getAttribute('data-splash-font-state')).toBe('loaded');
+
+      // 3. Cenário 2 de Orbitron: fonte excede timeout (> 150ms) -> fallback controlado sem travar abertura
+      (globalThis.document as unknown as { fonts: { load: () => Promise<unknown[]> } }).fonts = {
+        load: () => new Promise((resolve) => setTimeout(() => resolve([]), 500)),
+      };
+      const statusTimeout = await ensureSplashFontReady(20);
+      expect(statusTimeout).toBe('timeout');
+      expect(splashMock.getAttribute('data-splash-font-state')).toBe('fallback');
+    });
+
+    it('A.4 & G.12: deve garantir contraste WCAG 2.2 AA (>= 4.5:1) no componente Label em todas as variantes (soft, filled, outlined) nos modos Light e Dark', () => {
+      // Verifica matematicamente que os tokens darker sobre lighter (Light Mode) e light sobre paper (Dark Mode) cumprem >= 4.5:1
+      const colors = ['primary', 'secondary', 'info', 'success', 'warning', 'error'] as const;
+      for (const c of colors) {
+        const lightRatio = getContrastRatio(
+          themeConfig.palette[c].darker,
+          themeConfig.palette[c].lighter
+        );
+        const darkRatio = getContrastRatio(
+          themeConfig.palette[c].light,
+          themeConfig.palette.background.dark.paper
+        );
+        expect(lightRatio, `Label soft Light (${c})`).toBeGreaterThanOrEqual(4.5);
+        expect(darkRatio, `Label soft Dark (${c})`).toBeGreaterThanOrEqual(4.5);
+      }
+
+      const htmlLabels = renderToString(
+        <ThemeProvider>
+          <div>
+            <Label variant="soft" color="primary">
+              Soft Primary
+            </Label>
+            <Label variant="outlined" color="warning">
+              Outlined Warning
+            </Label>
+            <Label variant="filled" color="success">
+              Filled Success
+            </Label>
+          </div>
+        </ThemeProvider>
+      );
+
+      // Comprova uso de tokens CSS reativos (--palette-primary-darker no modo claro e --palette-primary-light no modo escuro)
+      expect(htmlLabels).toContain('var(--palette-primary-darker)');
+      expect(htmlLabels).toContain('var(--palette-primary-light)');
+      expect(htmlLabels).toContain('var(--palette-warning-darker)');
+      expect(htmlLabels).toContain('var(--palette-success-contrastText)');
+
+      // Comprova ausência de hexadecimais hardcoded em src/shared/components/label/styles.tsx
+      const labelStylesSource = fs.readFileSync(
+        path.join(process.cwd(), 'src/shared/components/label/styles.tsx'),
+        'utf-8'
+      );
+      expect(labelStylesSource).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     });
   });
 });
