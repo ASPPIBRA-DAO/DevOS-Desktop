@@ -62,7 +62,7 @@ export function TableSelectedAction({
         slotProps={{
           input: {
             id: 'deselect-all-checkbox',
-            'aria-label': 'Deselect all checkbox',
+            'aria-label': 'Desmarcar todas as linhas',
           },
         }}
       />
@@ -79,7 +79,7 @@ export function TableSelectedAction({
           ...(dense && { ml: 3 }),
         })}
       >
-        {numSelected} selected
+        {`${numSelected} selecionado(s)`}
       </Typography>
 
       {action && action}

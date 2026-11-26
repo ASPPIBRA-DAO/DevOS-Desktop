@@ -27,7 +27,7 @@ export function FiltersResult({
     <ResultRoot sx={sx} {...other}>
       <ResultLabel>
         <strong>{totalResults}</strong>
-        <span> results found</span>
+        <span> resultados encontrados</span>
       </ResultLabel>
 
       <ResultContent>
@@ -38,7 +38,7 @@ export function FiltersResult({
           onClick={onReset}
           startIcon={<Iconify icon="solar:trash-bin-trash-bold-duotone" />}
         >
-          Clear
+          Limpar
         </Button>
       </ResultContent>
     </ResultRoot>
@@ -52,7 +52,7 @@ const ResultRoot = styled('div')``;
 const ResultLabel = styled('div')(({ theme }) => ({
   ...theme.typography.body2,
   marginBottom: theme.spacing(1.5),
-  '& span': { color: theme.palette.text.secondary },
+  '& span': { color: theme.vars.palette.text.secondary },
 }));
 
 const ResultContent = styled('div')(({ theme }) => ({

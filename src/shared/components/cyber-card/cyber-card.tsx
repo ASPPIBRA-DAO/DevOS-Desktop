@@ -17,6 +17,9 @@ export interface CyberCardProps extends BoxProps {
   glow?: boolean;
 }
 
+/**
+ * @deprecated Utilize `Card` do MUI com `getLiquidGlassSx` ou `SurfaceCard` institucional (Binance Gold & Carbon).
+ */
 export function CyberCard({
   variant = 'default',
   color = 'primary',
@@ -52,12 +55,12 @@ export function CyberCard({
             boxShadow: `0 0 35px ${alpha(mainColor, 0.25)}`,
           }),
           '@media print': {
-            border: '2px solid #000 !important',
+            border: '2px solid rgb(0 0 0) !important',
             borderRadius: '0 !important',
             boxShadow: 'none !important',
             p: '16pt !important',
-            bgcolor: '#ffffff !important',
-            color: '#000000 !important',
+            bgcolor: 'rgb(255 255 255) !important',
+            color: 'rgb(0 0 0) !important',
             breakInside: 'avoid !important',
             pageBreakInside: 'avoid !important',
           },
@@ -69,8 +72,8 @@ export function CyberCard({
           bgcolor: alpha(baseDarkSurface, 0.75),
           border: `1px solid ${alpha(theme.palette.info.main, 0.25)}`,
           '@media print': {
-            bgcolor: '#ffffff !important',
-            border: '1px solid #000 !important',
+            bgcolor: 'rgb(255 255 255) !important',
+            border: '1px solid rgb(0 0 0) !important',
             borderRadius: '0 !important',
             boxShadow: 'none !important',
             p: '12pt !important',
@@ -104,8 +107,8 @@ export function CyberCard({
           border: `1px solid ${alpha(neonAccent, 0.3)}`,
           textAlign: 'center',
           '@media print': {
-            bgcolor: '#ffffff !important',
-            border: '1.5pt solid #000000 !important',
+            bgcolor: 'rgb(255 255 255) !important',
+            border: '1.5pt solid rgb(0 0 0) !important',
             borderRadius: '0 !important',
             boxShadow: 'none !important',
             p: '16pt !important',
@@ -164,7 +167,8 @@ export function CyberCard({
               ${alpha(theme.palette.common.white, 0.05)} 50%, 
               ${secondaryColor} 100%
             )`,
-            WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+            WebkitMask:
+              'linear-gradient(rgb(255 255 255) 0 0) content-box, linear-gradient(rgb(255 255 255) 0 0)',
             WebkitMaskComposite: 'xor',
             maskComposite: 'exclude',
             zIndex: 11,

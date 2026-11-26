@@ -23,7 +23,6 @@ export function EdgerButton({
   sx,
 }: EdgerButtonProps) {
   const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
   const token = EDGER_TOKENS[variant];
 
   // Size scales
@@ -71,9 +70,9 @@ export function EdgerButton({
         fontSize: sizeStyles.fontSize,
         borderRadius: sizeStyles.borderRadius,
         gap: sizeStyles.gap,
-        color: isDark ? token.textDark : token.text,
-        bgcolor: alpha(token.accent, isDark ? 0.22 : 0.14),
-        border: `1px solid ${alpha(token.accent, isDark ? 0.35 : 0.28)}`,
+        color: token.text,
+        bgcolor: alpha(token.accent, 0.14),
+        border: `1px solid ${alpha(token.accent, 0.28)}`,
         boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.6)',
         cursor: disabled ? 'not-allowed' : 'pointer',
         opacity: disabled ? 0.45 : 1,
@@ -84,23 +83,34 @@ export function EdgerButton({
 
         // Estilo no Hover (sem movimento de transform)
         '&:hover:not(:disabled)': {
-          bgcolor: alpha(token.accent, isDark ? 0.30 : 0.22),
+          bgcolor: alpha(token.accent, 0.22),
           boxShadow: `0 4px 10px ${alpha(token.accent, 0.25)}, inset 0 1px 0 rgba(255, 255, 255, 0.7)`,
         },
 
         // Feedback de Clique (sem movimento de transform)
         '&:active:not(:disabled)': {
-          boxShadow: isDark
-            ? `0 1px 3px rgba(0, 0, 0, 0.5)`
-            : `0 1px 2px rgba(0, 0, 0, 0.06)`,
+          boxShadow: '0 1px 2px rgba(0, 0, 0, 0.06)',
         },
+
+        ...theme.applyStyles('dark', {
+          color: token.textDark,
+          bgcolor: alpha(token.accent, 0.22),
+          border: `1px solid ${alpha(token.accent, 0.35)}`,
+          '&:hover:not(:disabled)': {
+            bgcolor: alpha(token.accent, 0.3),
+            boxShadow: `0 4px 10px ${alpha(token.accent, 0.25)}, inset 0 1px 0 rgba(255, 255, 255, 0.7)`,
+          },
+          '&:active:not(:disabled)': {
+            boxShadow: '0 1px 3px rgba(0, 0, 0, 0.5)',
+          },
+        }),
 
         ...sx,
       }}
     >
       {icon && iconPosition === 'start' && (
         typeof icon === 'string' ? (
-          <Iconify icon={icon as any} width={sizeStyles.iconSize} sx={{ color: isDark ? token.accent : token.accent }} />
+          <Iconify icon={icon as any} width={sizeStyles.iconSize} sx={{ color: token.accent }} />
         ) : (
           icon
         )
@@ -110,7 +120,7 @@ export function EdgerButton({
 
       {icon && iconPosition === 'end' && (
         typeof icon === 'string' ? (
-          <Iconify icon={icon as any} width={sizeStyles.iconSize} sx={{ color: isDark ? token.accent : token.accent }} />
+          <Iconify icon={icon as any} width={sizeStyles.iconSize} sx={{ color: token.accent }} />
         ) : (
           icon
         )

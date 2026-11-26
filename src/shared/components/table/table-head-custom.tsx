@@ -66,7 +66,7 @@ export function TableHeadCustom({
               slotProps={{
                 input: {
                   id: `all-row-checkbox`,
-                  'aria-label': `All row Checkbox`,
+                  'aria-label': `Selecionar todas as linhas`,
                 },
               }}
             />
@@ -94,7 +94,7 @@ export function TableHeadCustom({
 
                 {orderBy === headCell.id ? (
                   <Box component="span" sx={visuallyHidden}>
-                    {order === 'desc' ? 'sorted descending' : 'sorted ascending'}
+                    {order === 'desc' ? 'ordenado decrescente' : 'ordenado crescente'}
                   </Box>
                 ) : null}
               </TableSortLabel>

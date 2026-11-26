@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
+import { themeConfig } from 'src/theme/theme-config';
+
 // ----------------------------------------------------------------------
-// Motor de Renderização Three.js — Cena Gamer Futurista de Inicialização
+// Motor de Renderização Three.js — Cena Institucional de Inicialização
 // ----------------------------------------------------------------------
 
 export interface SceneHandle {
@@ -9,6 +11,9 @@ export interface SceneHandle {
   resize: () => void;
 }
 
+/**
+ * @deprecated Utilize `ThreeSplashView` e `Web3GlobeScene` alinhados à identidade Binance Gold & Carbon.
+ */
 export function createGamerIntroScene(
   container: HTMLElement,
   options: {
@@ -23,12 +28,19 @@ export function createGamerIntroScene(
   let isDisposed = false;
   let hasTriggeredFinish = false;
 
+  const carbonBg = new THREE.Color(themeConfig.palette.grey[900]);
+  const carbonSurface = new THREE.Color(themeConfig.palette.grey[800]);
+  const goldMain = new THREE.Color(themeConfig.palette.primary.main);
+  const goldLight = new THREE.Color(themeConfig.palette.primary.light);
+  const goldDark = new THREE.Color(themeConfig.palette.primary.dark);
+  const emeraldMain = new THREE.Color(themeConfig.palette.success.main);
+
   // 1. Configuração do Cenário e Câmera
   const width = container.clientWidth || window.innerWidth;
   const height = container.clientHeight || window.innerHeight;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x0b0f19, 0.02);
+  scene.fog = new THREE.FogExp2(carbonBg, 0.02);
 
   const camera = new THREE.PerspectiveCamera(55, width / height, 0.1, 1000);
   camera.position.set(0, 0, 32);
@@ -41,7 +53,7 @@ export function createGamerIntroScene(
   });
   renderer.setSize(width, height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setClearColor(0x0b0f19, 1);
+  renderer.setClearColor(carbonBg, 1);
   container.appendChild(renderer.domElement);
 
   // 3. Campo de Partículas Estelares e Neon (1200 pontos de poeira cósmica)
@@ -51,10 +63,10 @@ export function createGamerIntroScene(
   const particleColors = new Float32Array(particleCount * 3);
 
   const brandColors = [
-    new THREE.Color(0x00b8d9), // Ciano DevOS
-    new THREE.Color(0x0c68e9), // Azul Royal
-    new THREE.Color(0x7928ca), // Roxo Cyberpunk
-    new THREE.Color(0x22c55e), // Verde Operador
+    goldMain, // Ouro Binance
+    goldLight, // Ouro Radiante
+    goldDark, // Ouro Escuro
+    emeraldMain, // Verde Esmeralda Institucional
   ];
 
   for (let i = 0; i < particleCount; i += 1) {
@@ -93,7 +105,7 @@ export function createGamerIntroScene(
   // 4.1 Aramado Externo
   const outerGeo = new THREE.IcosahedronGeometry(4.2, 1);
   const outerMat = new THREE.MeshBasicMaterial({
-    color: 0x00d2ff,
+    color: goldLight,
     wireframe: true,
     transparent: true,
     opacity: 0.3,
@@ -104,10 +116,10 @@ export function createGamerIntroScene(
   // 4.2 Cristal Central
   const innerGeo = new THREE.OctahedronGeometry(2.3, 0);
   const innerMat = new THREE.MeshStandardMaterial({
-    color: 0x0c68e9,
+    color: goldMain,
     roughness: 0.15,
     metalness: 0.85,
-    emissive: 0x0033aa,
+    emissive: goldDark,
     emissiveIntensity: 0.6,
   });
   const innerMesh = new THREE.Mesh(innerGeo, innerMat);
@@ -116,7 +128,7 @@ export function createGamerIntroScene(
   // 4.3 Anéis Orbitais de Conexão Criptográfica
   const ringGeo1 = new THREE.TorusGeometry(6.5, 0.04, 16, 100);
   const ringMat1 = new THREE.MeshBasicMaterial({
-    color: 0x00b8d9,
+    color: goldMain,
     transparent: true,
     opacity: 0.5,
   });
@@ -126,7 +138,7 @@ export function createGamerIntroScene(
 
   const ringGeo2 = new THREE.TorusGeometry(7.8, 0.03, 16, 100);
   const ringMat2 = new THREE.MeshBasicMaterial({
-    color: 0x7928ca,
+    color: emeraldMain,
     transparent: true,
     opacity: 0.45,
   });
@@ -137,16 +149,16 @@ export function createGamerIntroScene(
   scene.add(coreGroup);
 
   // 5. Iluminação Dinâmica
-  const ambientLight = new THREE.AmbientLight(0x0f172a, 2.5);
+  const ambientLight = new THREE.AmbientLight(carbonSurface, 2.5);
   scene.add(ambientLight);
 
-  const cyanLight = new THREE.PointLight(0x00b8d9, 3.5, 60);
-  cyanLight.position.set(12, 10, 15);
-  scene.add(cyanLight);
+  const goldPointLight = new THREE.PointLight(goldMain, 3.5, 60);
+  goldPointLight.position.set(12, 10, 15);
+  scene.add(goldPointLight);
 
-  const violetLight = new THREE.PointLight(0x7928ca, 3.0, 60);
-  violetLight.position.set(-12, -10, 15);
-  scene.add(violetLight);
+  const emeraldPointLight = new THREE.PointLight(emeraldMain, 3.0, 60);
+  emeraldPointLight.position.set(-12, -10, 15);
+  scene.add(emeraldPointLight);
 
   // 6. Loop de Renderização e Animação Temporal
   const startTime = performance.now();

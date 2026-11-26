@@ -34,15 +34,17 @@ const STATUS_META: Record<string, { tone: StatusTone; defaultLabel: string }> = 
 
 export function StatusBadge({ status, label, pulse = true }: StatusBadgeProps) {
   const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
   const norm = status.toUpperCase();
   const meta = STATUS_META[norm] ?? { tone: 'neutral' as const, defaultLabel: status };
 
   const resolveColors = (tone: StatusTone) => {
     if (tone === 'neutral') {
+      const textSecondary =
+        theme.vars?.palette.text.secondary ?? theme.palette.text.secondary;
       return {
         dotColor: theme.vars?.palette.text.disabled ?? theme.palette.text.disabled,
-        textColor: theme.vars?.palette.text.secondary ?? theme.palette.text.secondary,
+        lightTextColor: textSecondary,
+        darkTextColor: textSecondary,
         bg: theme.vars
           ? varAlpha(theme.vars.palette.grey['500Channel'], 0.16)
           : alpha(theme.palette.grey[500], 0.16),
@@ -56,9 +58,8 @@ export function StatusBadge({ status, label, pulse = true }: StatusBadgeProps) {
     const palChannel = theme.palette[tone];
     return {
       dotColor: varsChannel?.main ?? palChannel.main,
-      textColor: isDark
-        ? (varsChannel?.light ?? palChannel.light)
-        : (varsChannel?.dark ?? palChannel.dark),
+      lightTextColor: varsChannel?.dark ?? palChannel.dark,
+      darkTextColor: varsChannel?.light ?? palChannel.light,
       bg: varsChannel
         ? varAlpha(varsChannel.mainChannel, 0.12)
         : alpha(palChannel.main, 0.12),
@@ -103,11 +104,14 @@ export function StatusBadge({ status, label, pulse = true }: StatusBadgeProps) {
       <Typography
         variant="caption"
         sx={{
-          color: cfg.textColor,
+          color: cfg.lightTextColor,
           fontWeight: 700,
           letterSpacing: '0.04em',
           textTransform: 'uppercase',
           fontSize: '0.6875rem',
+          ...theme.applyStyles('dark', {
+            color: cfg.darkTextColor,
+          }),
         }}
       >
         {label || meta.defaultLabel}

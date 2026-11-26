@@ -19,12 +19,17 @@ export function TablePaginationCustom({
   dense,
   onChangeDense,
   rowsPerPageOptions = [5, 10, 25],
+  labelRowsPerPage = 'Linhas por página:',
+  labelDisplayedRows = ({ from, to, count }) =>
+    `${from}–${to} de ${count !== -1 ? count : `mais de ${to}`}`,
   ...other
 }: TablePaginationCustomProps) {
   return (
     <Box sx={[{ position: 'relative' }, ...(Array.isArray(sx) ? sx : [sx])]}>
       <TablePagination
         rowsPerPageOptions={rowsPerPageOptions}
+        labelRowsPerPage={labelRowsPerPage}
+        labelDisplayedRows={labelDisplayedRows}
         component="div"
         {...other}
         sx={{ borderTopColor: 'transparent' }}
@@ -32,7 +37,7 @@ export function TablePaginationCustom({
 
       {onChangeDense && (
         <FormControlLabel
-          label="Dense"
+          label="Compacto"
           control={
             <Switch
               checked={dense}

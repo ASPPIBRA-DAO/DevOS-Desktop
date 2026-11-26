@@ -1,5 +1,7 @@
+import { varAlpha } from 'minimal-shared/utils';
+
+import { styled } from '@mui/material/styles';
 import IconButton from '@mui/material/IconButton';
-import { alpha, styled } from '@mui/material/styles';
 
 import { uploadClasses } from '../classes';
 
@@ -21,11 +23,15 @@ export const UploadArea = styled('div')(({ theme }) => ({
   justifyContent: 'center',
   padding: theme.spacing(3),
   borderRadius: theme.shape.borderRadius,
-  transition: theme.transitions.create(['opacity']),
-  backgroundColor: alpha(theme.palette.grey[500], 0.08),
-  border: `1px dashed ${alpha(theme.palette.grey[500], 0.2)}`,
+  transition: theme.transitions.create(['opacity', 'border-color']),
+  backgroundColor: varAlpha(theme.vars.palette.grey['500Channel'], 0.08),
+  border: `1px dashed ${varAlpha(theme.vars.palette.grey['500Channel'], 0.2)}`,
   '&:hover': {
     opacity: 0.72,
+  },
+  '&:focus-visible': {
+    outline: '2px solid var(--borders-focus)',
+    outlineOffset: 2,
   },
   [`&.${uploadClasses.state.dragActive}`]: {
     opacity: 0.72,
@@ -35,9 +41,9 @@ export const UploadArea = styled('div')(({ theme }) => ({
     pointerEvents: 'none',
   },
   [`&.${uploadClasses.state.error}`]: {
-    color: theme.palette.error.main,
-    borderColor: theme.palette.error.main,
-    backgroundColor: alpha(theme.palette.error.main, 0.08),
+    color: theme.vars.palette.error.main,
+    borderColor: theme.vars.palette.error.main,
+    backgroundColor: varAlpha(theme.vars.palette.error.mainChannel, 0.08),
   },
 }));
 
@@ -58,10 +64,10 @@ export const PlaceholderContainer = styled('div')(({ theme }) => ({
   },
   [`& .${uploadClasses.placeholder.description}`]: {
     ...theme.typography.body2,
-    color: theme.palette.text.secondary,
+    color: theme.vars.palette.text.secondary,
     '& span': {
       textDecoration: 'underline',
-      color: theme.palette.primary.main,
+      color: theme.vars.palette.primary.main,
     },
   },
 }));
@@ -71,9 +77,9 @@ export const DeleteButton = styled(IconButton)(({ theme }) => ({
   right: 16,
   zIndex: 9,
   position: 'absolute',
-  color: alpha(theme.palette.common.white, 0.8),
-  backgroundColor: alpha(theme.palette.grey[900], 0.72),
+  color: varAlpha(theme.vars.palette.common.whiteChannel, 0.8),
+  backgroundColor: varAlpha(theme.vars.palette.grey['900Channel'], 0.72),
   '&:hover': {
-    backgroundColor: alpha(theme.palette.grey[900], 0.48),
+    backgroundColor: varAlpha(theme.vars.palette.grey['900Channel'], 0.48),
   },
 }));

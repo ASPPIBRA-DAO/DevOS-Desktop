@@ -19,14 +19,27 @@ import { AuthGlobeBackground } from 'src/app/layouts/authentication/auth-centere
 
 import { useChart } from 'src/shared/components/chart';
 import { NumberInput } from 'src/shared/components/number-input';
-import { TableSelectedAction } from 'src/shared/components/table';
 import { EmptyContent } from 'src/shared/components/empty-content';
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
+import { UploadArea } from 'src/shared/components/upload/default/styles';
 import { HUBS, ThreeSplashView } from 'src/shared/components/three-splash';
 import { allIconNames } from 'src/shared/components/iconify/register-icons';
 import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
+import { ConfirmDialog } from 'src/shared/components/custom-dialog/confirm-dialog';
+import { FiltersResult } from 'src/shared/components/filters-result/filters-result';
+import {
+  TableHeadCustom,
+  TableSelectedAction,
+  TablePaginationCustom,
+} from 'src/shared/components/table';
 
 import { Label } from 'src/components/label';
+import {
+  softStyles,
+  paperStyles,
+  filledStyles,
+  menuItemStyles,
+} from 'src/theme/core/mixins/global-styles-components';
 import {
   borders,
   surfaces,
@@ -1183,6 +1196,164 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(pdfPageCanvas).toContain("bgcolor: 'rgb(255 255 255)'");
       expect(pdfPageCanvas).toContain("color: 'var(--palette-success-main)'");
       expect(pdfPageCanvas).toContain("color: 'var(--palette-error-main)'");
+    });
+  });
+
+  // =========================================================================
+  // 12. FASE 2 (ETAPA F) — Cobertura dos 31 Overrides MUI, i18n pt-BR, Foco Acessível UploadArea e Mixins/Legados
+  // =========================================================================
+  describe('12. FASE 2 (ETAPA F) — Cobertura dos 31 Overrides MUI, Internacionalização pt-BR, Foco Acessível em UploadArea e Mixins/Legados', () => {
+    it('F.1 & G.6: deve cobrir integralmente os 31 componentes MUI especificados (7 Base/Superfícies + 10 Controles/Formulários + 5 Navegação/Feedback + 9 Tabelas/Exibição)', () => {
+      const theme = createTheme();
+      const expected31Components = [
+        // 1. Base & Superfícies (7)
+        'MuiCssBaseline',
+        'MuiPaper',
+        'MuiCard',
+        'MuiDialog',
+        'MuiDrawer',
+        'MuiPopover',
+        'MuiMenu',
+        // 2. Controles & Formulários (10)
+        'MuiButton',
+        'MuiIconButton',
+        'MuiFab',
+        'MuiTextField',
+        'MuiInput',
+        'MuiOutlinedInput',
+        'MuiInputLabel',
+        'MuiSelect',
+        'MuiCheckbox',
+        'MuiSwitch',
+        // 3. Navegação & Feedback (5)
+        'MuiTabs',
+        'MuiTab',
+        'MuiMenuItem',
+        'MuiTooltip',
+        'MuiAlert',
+        // 4. Tabelas & Exibição de Dados (9)
+        'MuiTable',
+        'MuiTableHead',
+        'MuiTableRow',
+        'MuiTableCell',
+        'MuiChip',
+        'MuiBadge',
+        'MuiAvatar',
+        'MuiSkeleton',
+        'MuiLinearProgress',
+      ];
+
+      expect(expected31Components).toHaveLength(31);
+      for (const compName of expected31Components) {
+        expect(
+          theme.components?.[compName as keyof typeof theme.components],
+          `Override MUI ausente para ${compName}`
+        ).toBeDefined();
+      }
+    });
+
+    it('F.2 & G.7: deve renderizar os componentes compartilhados (ConfirmDialog, TablePaginationCustom, TableSelectedAction, TableHeadCustom, FiltersResult) 100% traduzidos em pt-BR', () => {
+      const htmlShared = renderToString(
+        <ThemeProvider>
+          <TablePaginationCustom
+            count={25}
+            page={0}
+            rowsPerPage={10}
+            onPageChange={() => {}}
+            onChangeDense={() => {}}
+          />
+          <TableSelectedAction numSelected={3} rowCount={10} onSelectAllRows={() => {}} />
+          <table>
+            <TableHeadCustom
+              order="desc"
+              orderBy="nome"
+              rowCount={10}
+              numSelected={2}
+              onSort={() => {}}
+              onSelectAllRows={() => {}}
+              headCells={[{ id: 'nome', label: 'Nome' }]}
+            />
+          </table>
+          <FiltersResult totalResults={7} onReset={() => {}}>
+            <span>Filtro Ativo</span>
+          </FiltersResult>
+        </ThemeProvider>
+      );
+
+      expect(htmlShared).toContain('Compacto');
+      expect(htmlShared).toContain('Linhas por página:');
+      expect(htmlShared).toContain('1–10 de 25');
+      expect(htmlShared).toContain('3 selecionado(s)');
+      expect(htmlShared).toContain('Desmarcar todas as linhas');
+      expect(htmlShared).toContain('Selecionar todas as linhas');
+      expect(htmlShared).toContain('ordenado decrescente');
+      expect(htmlShared).toContain('resultados encontrados');
+      expect(htmlShared).toContain('Limpar');
+
+      const confirmDialogSrc = fs.readFileSync(
+        path.join(process.cwd(), 'src/shared/components/custom-dialog/confirm-dialog.tsx'),
+        'utf-8'
+      );
+      expect(confirmDialogSrc).toContain('Cancelar');
+      expect(confirmDialogSrc).not.toContain('>Cancel<');
+      expect(ConfirmDialog).toBeDefined();
+    });
+
+    it('F.3 & G.19: deve incluir anel de foco acessível (:focus-visible) em UploadArea e usar tokens CSS vars em mini/nav-item.tsx', () => {
+      const htmlUpload = renderToString(
+        <ThemeProvider>
+          <UploadArea tabIndex={0}>Upload</UploadArea>
+        </ThemeProvider>
+      );
+      expect(htmlUpload).toContain('var(--borders-focus)');
+
+      const miniNavItemSrc = fs.readFileSync(
+        path.join(process.cwd(), 'src/shared/components/nav-section/mini/nav-item.tsx'),
+        'utf-8'
+      );
+      expect(miniNavItemSrc).toContain('theme.vars.palette.primary.mainChannel');
+      expect(miniNavItemSrc).toContain('theme.vars.palette.text.secondary');
+    });
+
+    it('F.4 & G.15: deve implementar softStyles, paperStyles, filledStyles e menuItemStyles em global-styles-components.ts e ter eliminado hexadecimais e palette.mode === "dark" de cyber-*, edger-lights/*, data-display/* e gamer-intro-scene.ts', () => {
+      const theme = createTheme();
+      const soft = softStyles({ color: 'primary', theme, hover: true });
+      const paper = paperStyles(theme, { dropdown: true, blur: true });
+      const filled = filledStyles(theme, { color: 'success' });
+      const menuItem = menuItemStyles(theme);
+
+      expect(soft.backgroundColor).toContain('16%');
+      expect(paper.backdropFilter).toBe('var(--liquidGlass-blur)');
+      expect(filled.fontWeight).toBe(700);
+      expect(menuItem.borderRadius).toBe(8);
+
+      const rootDir = process.cwd();
+      const f4NoHexFiles = [
+        'src/shared/components/cyber-card/cyber-card.tsx',
+        'src/shared/components/cyber-button/cyber-button.tsx',
+        'src/shared/components/edger-lights/edger-badge.tsx',
+        'src/shared/components/edger-lights/edger-button.tsx',
+        'src/shared/components/edger-lights/edger-inline-notification.tsx',
+        'src/shared/components/edger-lights/edger-card.tsx',
+        'src/shared/components/data-display/status-badge.tsx',
+        'src/shared/components/data-display/card.tsx',
+        'src/shared/components/three-splash/gamer-intro-scene.ts',
+      ];
+
+      for (const relFile of f4NoHexFiles) {
+        const content = fs.readFileSync(path.join(rootDir, relFile), 'utf-8');
+        expect(content, `Hex residual em ${relFile}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+        expect(content, `palette.mode === 'dark' residual em ${relFile}`).not.toMatch(
+          /palette\.mode\s*===\s*['"]dark['"]/
+        );
+      }
+
+      const gamerIntroSrc = fs.readFileSync(
+        path.join(rootDir, 'src/shared/components/three-splash/gamer-intro-scene.ts'),
+        'utf-8'
+      );
+      expect(gamerIntroSrc).not.toMatch(/0x[0-9a-fA-F]{6}/);
+      expect(gamerIntroSrc).toContain('@deprecated');
     });
   });
 });

@@ -32,12 +32,8 @@ export function EdgerInlineNotification({
   sx,
 }: EdgerInlineNotificationProps) {
   const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
   const token = EDGER_TOKENS[variant];
 
-  // Cálculo da elevação e borda 3D conforme o modelo oficial:
-  // - 'lateral': borderLeft 5px sólido + sombra difusa e insets de vidro líquido
-  // - 'bottom': borderBottom 5px sólido + sombra difusa e insets de vidro líquido
   const getElevationStyles = () => {
     const border3D = elevation3D
       ? edgeStyle === 'lateral'
@@ -47,9 +43,10 @@ export function EdgerInlineNotification({
 
     const shadowStyles = elevation3D
       ? {
-          boxShadow: isDark
-            ? `0 8px 28px -4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.15)`
-            : `0 8px 24px -4px ${alpha(token.accent, 0.15)}, inset 0 1.5px 0 rgba(255, 255, 255, 0.8), inset 0 -1px 0 rgba(0, 0, 0, 0.03)`,
+          boxShadow: `0 8px 24px -4px ${alpha(token.accent, 0.15)}, inset 0 1.5px 0 rgba(255, 255, 255, 0.8), inset 0 -1px 0 rgba(0, 0, 0, 0.03)`,
+          ...theme.applyStyles('dark', {
+            boxShadow: '0 8px 28px -4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.15)',
+          }),
         }
       : {};
 
@@ -66,12 +63,14 @@ export function EdgerInlineNotification({
         width: 1,
         borderRadius: '16px',
         overflow: 'hidden',
-        background: isDark
-          ? `linear-gradient(135deg, ${alpha(token.accent, 0.18)} 0%, ${alpha(theme.palette.grey[900], 0.90)} 100%)`
-          : `linear-gradient(135deg, ${alpha(token.accent, 0.12)} 0%, ${alpha(token.accent, 0.05)} 100%)`,
-        border: `1px solid ${isDark ? alpha(token.accent, 0.35) : alpha(token.accent, 0.30)}`,
+        background: `linear-gradient(135deg, ${alpha(token.accent, 0.12)} 0%, ${alpha(token.accent, 0.05)} 100%)`,
+        border: `1px solid ${alpha(token.accent, 0.3)}`,
         backdropFilter: 'blur(16px)',
         WebkitBackdropFilter: 'blur(16px)',
+        ...theme.applyStyles('dark', {
+          background: `linear-gradient(135deg, ${alpha(token.accent, 0.18)} 0%, ${alpha(theme.palette.grey[900], 0.9)} 100%)`,
+          border: `1px solid ${alpha(token.accent, 0.35)}`,
+        }),
 
         // Lâmina de Brilho Especular Superior do Vidro Líquido
         '&::before': {
@@ -132,9 +131,10 @@ export function EdgerInlineNotification({
                 fontWeight: 700,
                 fontSize: { xs: '0.88rem', sm: '0.92rem' },
                 lineHeight: 1.3,
-                color: isDark ? token.textDark : token.text,
+                color: token.text,
                 letterSpacing: '-0.01em',
                 mb: 0.35,
+                ...theme.applyStyles('dark', { color: token.textDark }),
               }}
             >
               {title}
@@ -144,10 +144,11 @@ export function EdgerInlineNotification({
             <Typography
               variant="body2"
               sx={{
-                color: isDark ? token.subtextDark : token.subtext,
+                color: token.subtext,
                 fontSize: { xs: '0.78rem', sm: '0.84rem' },
                 lineHeight: 1.45,
                 opacity: 0.9,
+                ...theme.applyStyles('dark', { color: token.subtextDark }),
               }}
             >
               {description}
@@ -172,10 +173,11 @@ export function EdgerInlineNotification({
                 sx={{
                   fontSize: '0.75rem',
                   fontWeight: 500,
-                  color: isDark ? token.subtextDark : token.subtext,
+                  color: token.subtext,
                   opacity: 0.75,
                   whiteSpace: 'nowrap',
                   mr: 0.5,
+                  ...theme.applyStyles('dark', { color: token.subtextDark }),
                 }}
               >
                 {timestamp}
@@ -208,12 +210,19 @@ export function EdgerInlineNotification({
                 onClick={onClose}
                 sx={{
                   p: 0.5,
-                  color: isDark ? token.subtextDark : token.subtext,
+                  color: token.subtext,
                   opacity: 0.7,
                   '&:hover': {
                     opacity: 1,
-                    bgcolor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.04)',
+                    bgcolor: 'rgba(0, 0, 0, 0.04)',
                   },
+                  ...theme.applyStyles('dark', {
+                    color: token.subtextDark,
+                    '&:hover': {
+                      opacity: 1,
+                      bgcolor: 'rgba(255, 255, 255, 0.08)',
+                    },
+                  }),
                 }}
               >
                 <Iconify icon="solar:close-circle-bold-duotone" width={18} />

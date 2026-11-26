@@ -20,7 +20,6 @@ export function Card({
   ...rest
 }: CardProps) {
   const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
   const isGlass = variant === 'glass' || variant === 'interactive';
   const isInteractive = variant === 'interactive';
 
@@ -28,7 +27,7 @@ export function Card({
     <Box
       sx={[
         isGlass
-          ? getLiquidGlassSx({ isDark, borderRadius: 20, borderWidth: 1.5, enableBlur: true })
+          ? getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true })
           : {
               position: 'relative',
               borderRadius: 2.5,

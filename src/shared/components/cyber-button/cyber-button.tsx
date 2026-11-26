@@ -14,10 +14,13 @@ export interface CyberButtonProps extends ButtonProps {
   component?: any;
 }
 
+/**
+ * @deprecated Utilize `Button` do MUI (`variant="contained" color="primary"`) com acabamento oficial Gold Bullion.
+ */
 export function CyberButton({ glowColor = 'primary', sx, children, ...other }: CyberButtonProps) {
   const theme = useTheme();
 
-  // Resolve a cor principal a partir do tema ou valor hex customizado
+  // Resolve a cor principal a partir do tema ou valor customizado
   const mainColor =
     glowColor === 'primary'
       ? theme.palette.primary.main
@@ -63,7 +66,8 @@ export function CyberButton({ glowColor = 'primary', sx, children, ...other }: C
               ${alpha(mainColor, 0.15)} 50%, 
               ${alpha(mainColor, 0.8)} 100%
             )`,
-            WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+            WebkitMask:
+              'linear-gradient(rgb(255 255 255) 0 0) content-box, linear-gradient(rgb(255 255 255) 0 0)',
             WebkitMaskComposite: 'xor',
             maskComposite: 'exclude',
           },

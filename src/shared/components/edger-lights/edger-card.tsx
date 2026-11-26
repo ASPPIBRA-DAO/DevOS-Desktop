@@ -33,39 +33,41 @@ export function EdgerCard({
   sx,
 }: EdgerCardProps) {
   const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
   const token = EDGER_TOKENS[variant];
 
-  // Cálculo da elevação 3D conforme o modelo discriminado:
-  // - 'lateral': Destaque tátil na borda lateral esquerda (sem borda inferior)
-  // - 'bottom': Destaque tátil na borda inferior em camada sólida 3D (sem borda lateral)
   const getElevationStyles = () => {
     if (!elevation3D) return {};
 
     if (edgeStyle === 'lateral') {
       return {
-        boxShadow: isDark
-          ? `-5px 0 0 0 ${token.accent}, -8px 12px 24px -4px rgba(0, 0, 0, 0.6)`
-          : `-4.5px 0 0 0 ${token.accent}, -6px 10px 22px -3px ${token.shadow}`,
+        boxShadow: `-4.5px 0 0 0 ${token.accent}, -6px 10px 22px -3px ${token.shadow}`,
         '&:hover': {
           transform: 'translateX(2px) translateY(-1px)',
-          boxShadow: isDark
-            ? `-7px 0 0 0 ${token.accent}, -12px 16px 28px -4px rgba(0, 0, 0, 0.7)`
-            : `-6.5px 0 0 0 ${token.accent}, -10px 14px 26px -3px ${token.shadow}`,
+          boxShadow: `-6.5px 0 0 0 ${token.accent}, -10px 14px 26px -3px ${token.shadow}`,
         },
+        ...theme.applyStyles('dark', {
+          boxShadow: `-5px 0 0 0 ${token.accent}, -8px 12px 24px -4px rgba(0, 0, 0, 0.6)`,
+          '&:hover': {
+            transform: 'translateX(2px) translateY(-1px)',
+            boxShadow: `-7px 0 0 0 ${token.accent}, -12px 16px 28px -4px rgba(0, 0, 0, 0.7)`,
+          },
+        }),
       };
     }
 
     return {
-      boxShadow: isDark
-        ? `0 5px 0 0 ${token.accent}, 0 12px 24px -4px rgba(0, 0, 0, 0.6)`
-        : `0 4.5px 0 0 ${token.accent}, 0 10px 20px -3px ${token.shadow}`,
+      boxShadow: `0 4.5px 0 0 ${token.accent}, 0 10px 20px -3px ${token.shadow}`,
       '&:hover': {
         transform: 'translateY(-2px)',
-        boxShadow: isDark
-          ? `0 7px 0 0 ${token.accent}, 0 16px 28px -4px rgba(0, 0, 0, 0.7)`
-          : `0 6.5px 0 0 ${token.accent}, 0 14px 24px -3px ${token.shadow}`,
+        boxShadow: `0 6.5px 0 0 ${token.accent}, 0 14px 24px -3px ${token.shadow}`,
       },
+      ...theme.applyStyles('dark', {
+        boxShadow: `0 5px 0 0 ${token.accent}, 0 12px 24px -4px rgba(0, 0, 0, 0.6)`,
+        '&:hover': {
+          transform: 'translateY(-2px)',
+          boxShadow: `0 7px 0 0 ${token.accent}, 0 16px 28px -4px rgba(0, 0, 0, 0.7)`,
+        },
+      }),
     };
   };
 
@@ -75,12 +77,16 @@ export function EdgerCard({
         position: 'relative',
         width: 1,
         borderRadius: '16px',
-        bgcolor: isDark ? token.bgDark : token.bg,
-        border: `1.5px solid ${isDark ? token.borderDark : token.border}`,
+        bgcolor: token.bg,
+        border: `1.5px solid ${token.border}`,
         overflow: 'hidden',
         transition: 'all 0.22s cubic-bezier(0.4, 0, 0.2, 1)',
         backdropFilter: 'blur(10px)',
         WebkitBackdropFilter: 'blur(10px)',
+        ...theme.applyStyles('dark', {
+          bgcolor: token.bgDark,
+          border: `1.5px solid ${token.borderDark}`,
+        }),
         ...getElevationStyles(),
         ...sx,
       }}
@@ -116,8 +122,9 @@ export function EdgerCard({
                   sx={{
                     fontWeight: 700,
                     fontSize: '1rem',
-                    color: isDark ? token.textDark : token.text,
+                    color: token.text,
                     letterSpacing: '-0.01em',
+                    ...theme.applyStyles('dark', { color: token.textDark }),
                   }}
                 >
                   {title}
@@ -132,7 +139,10 @@ export function EdgerCard({
                       minWidth: 8,
                       borderRadius: '50%',
                       bgcolor: token.accent,
-                      boxShadow: `0 0 0 3px ${isDark ? token.borderDark : token.border}`,
+                      boxShadow: `0 0 0 3px ${token.border}`,
+                      ...theme.applyStyles('dark', {
+                        boxShadow: `0 0 0 3px ${token.borderDark}`,
+                      }),
                     }}
                   />
                 )}
@@ -145,9 +155,10 @@ export function EdgerCard({
                     sx={{
                       fontSize: '0.75rem',
                       fontWeight: 500,
-                      color: isDark ? token.subtextDark : token.subtext,
+                      color: token.subtext,
                       opacity: 0.85,
                       whiteSpace: 'nowrap',
+                      ...theme.applyStyles('dark', { color: token.subtextDark }),
                     }}
                   >
                     {timestamp}
@@ -160,12 +171,19 @@ export function EdgerCard({
                     onClick={onClose}
                     sx={{
                       p: 0.5,
-                      color: isDark ? token.subtextDark : token.subtext,
+                      color: token.subtext,
                       opacity: 0.7,
                       '&:hover': {
                         opacity: 1,
-                        bgcolor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.04)',
+                        bgcolor: 'rgba(0, 0, 0, 0.04)',
                       },
+                      ...theme.applyStyles('dark', {
+                        color: token.subtextDark,
+                        '&:hover': {
+                          opacity: 1,
+                          bgcolor: 'rgba(255, 255, 255, 0.08)',
+                        },
+                      }),
                     }}
                   >
                     <Iconify icon="solar:close-circle-bold-duotone" width={18} />
@@ -178,10 +196,11 @@ export function EdgerCard({
             <Typography
               variant="body2"
               sx={{
-                color: isDark ? token.subtextDark : token.subtext,
+                color: token.subtext,
                 fontSize: '0.875rem',
                 lineHeight: 1.55,
                 mb: actionText ? 2 : 0,
+                ...theme.applyStyles('dark', { color: token.subtextDark }),
               }}
             >
               {description}
