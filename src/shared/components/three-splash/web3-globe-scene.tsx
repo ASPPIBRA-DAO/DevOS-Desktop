@@ -6,10 +6,10 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { useRef, useMemo, useState, useEffect } from 'react';
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 
-import countries from './data/world.json';
+import { themeConfig } from 'src/theme/theme-config';
 
 // ----------------------------------------------------------------------
-// Interfaces & Configurações do Globo Web3
+// Interfaces & Configurações do Globo Web3 (Identidade Binance Gold & Carbon)
 // ----------------------------------------------------------------------
 
 interface GeoFeatureCollection {
@@ -20,7 +20,7 @@ const DEFAULT_CONFIG: Required<GlobeConfig> = {
   arcTime: 2000,
   arcLength: 0.4,
   maxRings: 8,
-  globeColor: '#020617',
+  globeColor: themeConfig.palette.grey[900],
   polygonColor: 'rgba(255, 255, 255, 0.7)',
 };
 
@@ -29,27 +29,44 @@ const VISUAL_CONFIG = {
 };
 
 // ----------------------------------------------------------------------
-// HUBS (Nós Globais da Rede DePIN / IPFS)
+// HUBS (Nós Globais da Rede DePIN / IPFS — Binance Gold & Emerald)
 // ----------------------------------------------------------------------
 
 export const HUBS: Hotspot[] = [
-  { lat: -23.5505, lng: -46.6333, size: 1.4, color: '#00b8d9' }, // São Paulo (Hub América Latina)
-  { lat: 40.7128, lng: -74.006, size: 1.3, color: '#60a5fa' },   // Nova York
-  { lat: 51.5072, lng: -0.1276, size: 1.2, color: '#60a5fa' },   // Londres
-  { lat: 48.8566, lng: 2.3522, size: 1.1, color: '#60a5fa' },    // Paris
-  { lat: 35.6762, lng: 139.6503, size: 1.3, color: '#22c55e' },  // Tóquio
-  { lat: 1.3521, lng: 103.8198, size: 1.2, color: '#22c55e' },   // Singapura
-  { lat: 31.2304, lng: 121.4737, size: 1.2, color: '#00b8d9' },  // Xangai
-  { lat: 28.6139, lng: 77.209, size: 1.2, color: '#60a5fa' },    // Nova Déli
+  { lat: -23.5505, lng: -46.6333, size: 1.4, color: themeConfig.palette.primary.main }, // São Paulo (Hub América Latina)
+  { lat: 40.7128, lng: -74.006, size: 1.3, color: themeConfig.palette.primary.light },   // Nova York
+  { lat: 51.5072, lng: -0.1276, size: 1.2, color: themeConfig.palette.primary.light },   // Londres
+  { lat: 48.8566, lng: 2.3522, size: 1.1, color: themeConfig.palette.primary.dark },     // Paris
+  { lat: 35.6762, lng: 139.6503, size: 1.3, color: themeConfig.palette.success.main },   // Tóquio
+  { lat: 1.3521, lng: 103.8198, size: 1.2, color: themeConfig.palette.success.main },    // Singapura
+  { lat: 31.2304, lng: 121.4737, size: 1.2, color: themeConfig.palette.primary.main },   // Xangai
+  { lat: 28.6139, lng: 77.209, size: 1.2, color: themeConfig.palette.primary.light },    // Nova Déli
 ];
 
 // ----------------------------------------------------------------------
-// Utilitários de Dispersão e Marcadores Hexagonais HUD
+// Utilitários de Dispersão, Descarte WebGL e Marcadores Hexagonais HUD
 // ----------------------------------------------------------------------
 
 const seededRandom = (seed: number): number => {
   const x = Math.sin(seed) * 10000;
   return x - Math.floor(x);
+};
+
+const disposeThreeObject = (root: THREE.Object3D | null) => {
+  if (!root) return;
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) {
+      mesh.geometry.dispose();
+    }
+    if (mesh.material) {
+      if (Array.isArray(mesh.material)) {
+        mesh.material.forEach((m) => m.dispose());
+      } else {
+        mesh.material.dispose();
+      }
+    }
+  });
 };
 
 const createHexNode = (color: string): HTMLDivElement => {
@@ -64,6 +81,7 @@ const createHexNode = (color: string): HTMLDivElement => {
     display:flex;
     align-items:center;
     justify-content:center;
+    pointer-events:none;
   `;
 
   const hex = document.createElement('div');
@@ -100,12 +118,14 @@ const createHexNode = (color: string): HTMLDivElement => {
 // ----------------------------------------------------------------------
 
 function GlobeAnimator({
-  globe,
+  material,
+  isPaused,
   durationMs,
   onProgress,
   onFinished,
 }: {
-  globe: any;
+  material: THREE.MeshPhongMaterial;
+  isPaused: boolean;
   durationMs?: number;
   onProgress?: (progress: number) => void;
   onFinished?: () => void;
@@ -113,15 +133,15 @@ function GlobeAnimator({
   const hasTriggeredRef = useRef(false);
 
   useFrame(({ clock }) => {
-    if (!globe) return;
-    const material = globe.globeMaterial() as THREE.MeshPhongMaterial | null;
-    if (material) {
-      const t = clock.getElapsedTime();
-      material.emissiveIntensity = 0.85 + Math.sin(t * 1.4) * 0.1;
+    if (isPaused) {
+      return;
     }
 
+    const t = clock.getElapsedTime();
+    material.emissiveIntensity = 0.85 + Math.sin(t * 1.4) * 0.1;
+
     if (durationMs && onProgress) {
-      const elapsed = clock.getElapsedTime() * 1000;
+      const elapsed = t * 1000;
       const progress = Math.min(elapsed / durationMs, 1.0);
       onProgress(progress);
 
@@ -139,12 +159,17 @@ function GlobeAnimator({
 // Hook de Inicialização e Descarte do ThreeGlobe
 // ----------------------------------------------------------------------
 
-function useGlobeLogic(globe: any, hotspots: Hotspot[], config: Required<GlobeConfig>) {
+function useGlobeLogic(
+  globe: any,
+  geoData: GeoFeatureCollection | null,
+  hotspots: Hotspot[],
+  config: Required<GlobeConfig>
+) {
   const material = useMemo(
     () =>
       new THREE.MeshPhongMaterial({
         color: new THREE.Color(config.globeColor),
-        emissive: new THREE.Color('#0f172a'),
+        emissive: new THREE.Color(themeConfig.palette.grey[800]),
         shininess: 40,
         transparent: true,
         opacity: 0.96,
@@ -153,7 +178,7 @@ function useGlobeLogic(globe: any, hotspots: Hotspot[], config: Required<GlobeCo
   );
 
   useEffect(() => {
-    if (!globe) return () => {};
+    if (!globe) return () => { };
     globe.globeMaterial(material);
     return () => {
       material.dispose();
@@ -161,12 +186,10 @@ function useGlobeLogic(globe: any, hotspots: Hotspot[], config: Required<GlobeCo
   }, [globe, material]);
 
   useEffect(() => {
-    if (!globe) return () => {};
-
-    const geo = countries as unknown as GeoFeatureCollection;
+    if (!globe || !geoData) return () => { };
 
     globe
-      .hexPolygonsData(geo.features)
+      .hexPolygonsData(geoData.features)
       .hexPolygonResolution(3)
       .hexPolygonMargin(0.6)
       .hexPolygonColor(() => config.polygonColor);
@@ -176,13 +199,15 @@ function useGlobeLogic(globe: any, hotspots: Hotspot[], config: Required<GlobeCo
       .htmlLat((d: object) => (d as Hotspot).lat)
       .htmlLng((d: object) => (d as Hotspot).lng)
       .htmlAltitude(0.02)
-      .htmlElement((d: object) => createHexNode((d as Hotspot).color ?? '#60a5fa'));
+      .htmlElement((d: object) =>
+        createHexNode((d as Hotspot).color ?? themeConfig.palette.primary.light)
+      );
 
     globe
       .ringsData(hotspots)
       .ringLat((d: object) => (d as Hotspot).lat)
       .ringLng((d: object) => (d as Hotspot).lng)
-      .ringColor(() => (t: number) => `rgba(96,165,250,${1 - t})`)
+      .ringColor(() => (t: number) => `rgba(240,185,11,${1 - t})`)
       .ringMaxRadius(config.maxRings)
       .ringPropagationSpeed(VISUAL_CONFIG.ringSpeed)
       .ringRepeatPeriod((d: object) => 1200 + seededRandom((d as Hotspot).lat) * 800);
@@ -190,7 +215,9 @@ function useGlobeLogic(globe: any, hotspots: Hotspot[], config: Required<GlobeCo
     return () => {
       globe.ringsData([]).hexPolygonsData([]).htmlElementsData([]);
     };
-  }, [globe, hotspots, config]);
+  }, [globe, geoData, hotspots, config]);
+
+  return material;
 }
 
 // ----------------------------------------------------------------------
@@ -199,7 +226,7 @@ function useGlobeLogic(globe: any, hotspots: Hotspot[], config: Required<GlobeCo
 
 export function Web3GlobeScene({
   hotspots = HUBS,
-  globeConfig = {},
+  globeConfig,
   durationMs,
   onProgress,
   onFinished,
@@ -208,36 +235,76 @@ export function Web3GlobeScene({
   cameraPosition = [0, 0, 380],
   autoRotateSpeed = 0.6,
 }: Web3GlobeSceneProps) {
-  const config = useMemo(
+  // Estabiliza propriedades primitivas para evitar reconstrução do globo em re-renders do formulário
+  const config = useMemo<Required<GlobeConfig>>(
     () => ({
-      ...DEFAULT_CONFIG,
-      ...globeConfig,
+      arcTime: globeConfig?.arcTime ?? DEFAULT_CONFIG.arcTime,
+      arcLength: globeConfig?.arcLength ?? DEFAULT_CONFIG.arcLength,
+      maxRings: globeConfig?.maxRings ?? DEFAULT_CONFIG.maxRings,
+      globeColor: globeConfig?.globeColor ?? DEFAULT_CONFIG.globeColor,
+      polygonColor: globeConfig?.polygonColor ?? DEFAULT_CONFIG.polygonColor,
     }),
-    [globeConfig]
+    [
+      globeConfig?.arcTime,
+      globeConfig?.arcLength,
+      globeConfig?.maxRings,
+      globeConfig?.globeColor,
+      globeConfig?.polygonColor,
+    ]
   );
 
-  const [globe, setGlobe] = useState<any>(null);
+  const [isDocumentHidden, setIsDocumentHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') {
+      return () => { };
+    }
+
+    const handleVisibilityChange = () => {
+      setIsDocumentHidden(document.hidden || document.visibilityState === 'hidden');
+    };
+
+    handleVisibilityChange();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
+
+  const [sceneAssets, setSceneAssets] = useState<{
+    globe: any;
+    geoData: GeoFeatureCollection;
+  } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
     let instance: any = null;
 
-    import('three-globe').then((mod) => {
-      if (!isMounted) return;
-      const ThreeGlobeClass = mod.default;
-      instance = new ThreeGlobeClass();
-      setGlobe(instance);
-    });
+    Promise.all([import('three-globe'), import('./data/world.json')]).then(
+      ([globeMod, worldMod]) => {
+        if (!isMounted) return;
+        const ThreeGlobeClass = globeMod.default;
+        instance = new ThreeGlobeClass();
+        const geoData = (worldMod.default ?? worldMod) as unknown as GeoFeatureCollection;
+        setSceneAssets({ globe: instance, geoData });
+      }
+    );
 
     return () => {
       isMounted = false;
-      if (instance) {
-        instance.dispose?.();
-      }
+      disposeThreeObject(instance);
     };
   }, []);
 
-  useGlobeLogic(globe, hotspots, config);
+  const material = useGlobeLogic(
+    sceneAssets?.globe ?? null,
+    sceneAssets?.geoData ?? null,
+    hotspots,
+    config
+  );
 
   return (
     <div
@@ -253,26 +320,35 @@ export function Web3GlobeScene({
         ...style,
       }}
     >
-      <Canvas dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
+      <Canvas
+        dpr={[1, 1.5]}
+        frameloop={isDocumentHidden ? 'never' : 'always'}
+        gl={{ antialias: true, alpha: true, powerPreference: 'default' }}
+      >
         <PerspectiveCamera makeDefault position={cameraPosition} fov={50} />
 
         <OrbitControls
           enableZoom={false}
           enablePan={false}
-          autoRotate
-          autoRotateSpeed={autoRotateSpeed}
+          autoRotate={!isDocumentHidden && autoRotateSpeed > 0}
+          autoRotateSpeed={isDocumentHidden ? 0 : autoRotateSpeed}
           minPolarAngle={Math.PI / 2}
           maxPolarAngle={Math.PI / 2}
         />
 
         <ambientLight intensity={1.2} />
         <directionalLight position={[-300, 200, 300]} intensity={1.8} />
-        <pointLight position={[200, 300, 200]} intensity={1.5} color="#60a5fa" />
+        <pointLight
+          position={[200, 300, 200]}
+          intensity={1.5}
+          color={themeConfig.palette.primary.light}
+        />
 
-        {globe && <primitive object={globe} />}
-        {globe && (
+        {sceneAssets?.globe && <primitive object={sceneAssets.globe} />}
+        {sceneAssets?.globe && (
           <GlobeAnimator
-            globe={globe}
+            material={material}
+            isPaused={isDocumentHidden}
             durationMs={durationMs}
             onProgress={onProgress}
             onFinished={onFinished}

@@ -1,7 +1,8 @@
 import type { BoxProps } from '@mui/material/Box';
 
+import { varAlpha } from 'minimal-shared/utils';
+
 import Box from '@mui/material/Box';
-import { alpha } from '@mui/material/styles';
 import IconButton from '@mui/material/IconButton';
 
 import { Iconify } from 'src/shared/components/iconify';
@@ -40,14 +41,14 @@ export function FormSocials({
           color="inherit"
           onClick={signInWithGoogle}
           title="Entrar com Google"
-          sx={{
-            border: (theme) => `1px solid ${alpha(theme.palette.info.main, 0.2)}`,
+          sx={(theme) => ({
+            border: `1px solid ${theme.vars.borders.institutional}`,
             '&:hover': {
-              bgcolor: (theme) => alpha(theme.palette.info.main, 0.1),
+              bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.1),
               transform: 'scale(1.1)',
-              boxShadow: (theme) => `0 0 15px ${alpha(theme.palette.info.main, 0.3)}`,
+              boxShadow: `0 0 15px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.3)}`,
             },
-          }}
+          })}
         >
           <Iconify width={22} icon="logos:google-icon" />
         </IconButton>
@@ -58,14 +59,14 @@ export function FormSocials({
           color="inherit"
           onClick={singInWithGithub}
           title="Entrar com GitHub"
-          sx={{
-            border: (theme) => `1px solid ${alpha(theme.palette.info.main, 0.2)}`,
+          sx={(theme) => ({
+            border: `1px solid ${theme.vars.borders.institutional}`,
             '&:hover': {
-              bgcolor: (theme) => alpha(theme.palette.info.main, 0.1),
+              bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.1),
               transform: 'scale(1.1)',
-              boxShadow: (theme) => `0 0 15px ${alpha(theme.palette.info.main, 0.3)}`,
+              boxShadow: `0 0 15px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.3)}`,
             },
-          }}
+          })}
         >
           <Iconify width={22} icon="logos:github-icon" />
         </IconButton>
@@ -76,14 +77,14 @@ export function FormSocials({
           color="inherit"
           onClick={signInWithWeb3}
           title="Entrar com Web3 / MetaMask"
-          sx={{
-            border: (theme) => `1px solid ${alpha(theme.palette.info.main, 0.2)}`,
+          sx={(theme) => ({
+            border: `1px solid ${theme.vars.borders.institutional}`,
             '&:hover': {
-              bgcolor: (theme) => alpha(theme.palette.info.main, 0.1),
+              bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.1),
               transform: 'scale(1.1)',
-              boxShadow: (theme) => `0 0 15px ${alpha(theme.palette.info.main, 0.3)}`,
+              boxShadow: `0 0 15px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.3)}`,
             },
-          }}
+          })}
         >
           <Iconify width={22} icon="logos:metamask-icon" />
         </IconButton>
@@ -94,14 +95,14 @@ export function FormSocials({
           color="inherit"
           onClick={signInWithTwitter}
           title="Entrar com Twitter"
-          sx={{
-            border: (theme) => `1px solid ${alpha(theme.palette.info.main, 0.2)}`,
+          sx={(theme) => ({
+            border: `1px solid ${theme.vars.borders.institutional}`,
             '&:hover': {
-              bgcolor: (theme) => alpha(theme.palette.info.main, 0.1),
+              bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.1),
               transform: 'scale(1.1)',
-              boxShadow: (theme) => `0 0 15px ${alpha(theme.palette.info.main, 0.3)}`,
+              boxShadow: `0 0 15px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.3)}`,
             },
-          }}
+          })}
         >
           <Iconify width={22} icon={'logos:twitter' as any} />
         </IconButton>

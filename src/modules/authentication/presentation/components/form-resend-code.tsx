@@ -38,10 +38,10 @@ export function FormResendCode({
           cursor: 'pointer',
           fontFamily: 'var(--font-orbitron), sans-serif',
           fontWeight: 700,
-          color: 'info.main',
+          color: 'var(--palette-primary-main)',
           textDecoration: 'none',
           '&:hover': { textDecoration: 'underline' },
-          ...(disabled && { color: 'text.disabled', pointerEvents: 'none' }),
+          ...(disabled && { color: 'var(--palette-text-disabled)', pointerEvents: 'none' }),
         }}
       >
         Reenviar {disabled && value && value > 0 && `(${value}s)`}

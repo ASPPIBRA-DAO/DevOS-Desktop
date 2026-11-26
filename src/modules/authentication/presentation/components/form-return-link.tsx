@@ -30,7 +30,7 @@ export function FormReturnLink({ sx, href, label, icon, children, ...other }: Fo
           display: 'inline-flex',
           fontFamily: 'var(--font-orbitron), sans-serif',
           fontWeight: 700,
-          color: 'info.main',
+          color: 'var(--palette-primary-main)',
           textDecoration: 'none',
           '&:hover': { textDecoration: 'underline' },
         },

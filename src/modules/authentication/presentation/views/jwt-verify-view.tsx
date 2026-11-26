@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Button from '@mui/material/Button';
+import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
-import { alpha, useTheme } from '@mui/material/styles';
 
 import { paths } from 'src/app/router/paths';
 import { RouterLink } from 'src/app/router/components';
@@ -69,15 +70,15 @@ export function JwtVerifyView() {
             sx={{
               width: 96,
               height: 96,
-              color: 'primary.main',
-              filter: `drop-shadow(0 0 20px ${alpha(theme.palette.primary.main, 0.4)})`,
+              color: 'var(--palette-primary-main)',
+              filter: `drop-shadow(0 0 20px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.4)})`,
             }}
           />
         </Box>
         <Typography
           variant="h5"
           sx={{
-            color: 'primary.main',
+            color: 'var(--palette-primary-main)',
             mb: 1,
             fontWeight: 900,
             fontFamily: 'var(--font-orbitron), sans-serif',
@@ -85,7 +86,7 @@ export function JwtVerifyView() {
         >
           VERIFIQUE SEU E-MAIL
         </Typography>
-        <Typography variant="body2" sx={{ color: 'grey.500', fontSize: 13 }}>
+        <Typography variant="body2" sx={{ color: 'var(--palette-text-secondary)', fontSize: 13 }}>
           Enviamos um link de confirmação para o seu endereço de e-mail. Por favor, siga as
           instruções para ativar sua conta.
         </Typography>
@@ -104,8 +105,8 @@ export function JwtVerifyView() {
           fontWeight: 900,
           letterSpacing: '0.15em',
           textTransform: 'uppercase',
-          bgcolor: alpha(theme.palette.grey[900], 0.9),
-          color: 'common.white',
+          bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.9),
+          color: 'var(--palette-text-primary)',
           position: 'relative',
           border: 'none',
           '&::before': {
@@ -115,20 +116,21 @@ export function JwtVerifyView() {
             borderRadius: 'inherit',
             padding: '1.5px',
             background: `linear-gradient(180deg, 
-              ${alpha(theme.palette.primary.main, 1)} 0%, 
-              ${alpha(theme.palette.common.white, 0.05)} 50%, 
-              ${alpha(theme.palette.primary.dark, 1)} 100%
+              ${theme.vars.palette.primary.main} 0%, 
+              ${varAlpha(theme.vars.palette.common.whiteChannel, 0.05)} 50%, 
+              ${theme.vars.palette.primary.dark} 100%
             )`,
-            WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+            WebkitMask:
+              'linear-gradient(rgb(255 255 255) 0 0) content-box, linear-gradient(rgb(255 255 255) 0 0)',
             WebkitMaskComposite: 'xor',
             maskComposite: 'exclude',
             pointerEvents: 'none',
           },
           transition: theme.transitions.create(['all']),
           '&:hover': {
-            bgcolor: alpha(theme.palette.primary.main, 0.12),
+            bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.12),
             transform: 'scale(1.03)',
-            boxShadow: `0 0 25px ${alpha(theme.palette.primary.main, 0.4)}`,
+            boxShadow: `0 0 25px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.4)}`,
           },
         }}
       >

@@ -4,6 +4,8 @@ import { mergeClasses } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 
+import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
+
 import { layoutClasses } from '../../core';
 
 // ----------------------------------------------------------------------
@@ -28,8 +30,13 @@ export function AuthCenteredContent({
       className={mergeClasses([layoutClasses.content, className])}
       sx={[
         {
-          py: { xs: 2, sm: 3 },
-          px: { xs: 2, sm: 3 },
+          ...getLiquidGlassSx({
+            borderRadius: 20,
+            borderWidth: 1.5,
+            enableBlur: true,
+          }),
+          py: { xs: 3, sm: 4 },
+          px: { xs: 2.5, sm: 3.5 },
           my: 'auto',
           width: 1,
           zIndex: 2,
@@ -37,10 +44,7 @@ export function AuthCenteredContent({
           flexDirection: 'column',
           maxWidth: { xs: '100%', sm: 480, md: 520 },
           position: 'relative',
-
-          // Fundo radial translúcido integrado ao globo 3D.
-          background:
-            'radial-gradient(ellipse at center, rgba(2, 8, 23, 0.7) 0%, rgba(2, 8, 23, 0.35) 75%, transparent 100%)',
+          color: 'var(--palette-text-primary)',
         },
         ...customSx,
       ]}

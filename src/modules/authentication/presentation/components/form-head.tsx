@@ -61,7 +61,7 @@ export function FormHead({
           sx={{
             fontFamily: 'var(--font-orbitron), sans-serif',
             fontWeight: 900,
-            color: 'info.main',
+            color: 'var(--palette-primary-main)',
           }}
         >
           {title}
@@ -71,7 +71,7 @@ export function FormHead({
           <Typography
             variant="body2"
             sx={{
-              color: 'text.secondary',
+              color: 'var(--palette-text-secondary)',
             }}
           >
             {description}

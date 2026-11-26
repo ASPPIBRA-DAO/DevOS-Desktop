@@ -1,14 +1,15 @@
 import * as z from 'zod';
 import { useForm } from 'react-hook-form';
+import { varAlpha } from 'minimal-shared/utils';
 import { useBoolean } from 'minimal-shared/hooks';
 import { zodResolver } from '@hookform/resolvers/zod';
 
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Button from '@mui/material/Button';
+import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
-import { alpha, useTheme } from '@mui/material/styles';
 import InputAdornment from '@mui/material/InputAdornment';
 
 import { paths } from 'src/app/router/paths';
@@ -85,6 +86,23 @@ export function JwtUpdatePasswordView() {
     }
   });
 
+  const fieldInputSx = {
+    borderRadius: 1,
+    bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.72),
+    '& input': {
+      fontFamily: 'var(--font-orbitron), sans-serif',
+      color: theme.vars.palette.text.primary,
+      '&:-webkit-autofill': {
+        WebkitBoxShadow: `0 0 0 100px ${theme.vars.palette.background.paper} inset`,
+        WebkitTextFillColor: theme.vars.palette.text.primary,
+        transition: 'background-color 5000s ease-in-out 0s',
+      },
+    },
+    '& fieldset': { borderColor: theme.vars.borders.institutional },
+    '&:hover fieldset': { borderColor: `${theme.vars.palette.primary.main} !important` },
+    '&.Mui-focused fieldset': { borderColor: `${theme.vars.palette.primary.main} !important` },
+  };
+
   const renderForm = () => (
     <Box sx={{ gap: 3, display: 'flex', flexDirection: 'column' }}>
       <Field.Text
@@ -97,36 +115,26 @@ export function JwtUpdatePasswordView() {
             sx: {
               fontFamily: 'var(--font-orbitron), sans-serif',
               fontWeight: 600,
-              color: 'primary.main',
+              color: 'var(--palette-primary-main)',
             },
           },
           input: {
-            sx: {
-              borderRadius: 1,
-              '& input': {
-                fontFamily: 'var(--font-orbitron), sans-serif',
-                color: 'primary.light',
-                '&:-webkit-autofill': {
-                  WebkitBoxShadow: `0 0 0 100px ${theme.palette.grey[900]} inset`,
-                  WebkitTextFillColor: theme.palette.primary.light,
-                  transition: 'background-color 5000s ease-in-out 0s',
-                },
-              },
-              '& fieldset': { borderColor: alpha(theme.palette.primary.main, 0.24) },
-              '&:hover fieldset': { borderColor: `${theme.palette.primary.main} !important` },
-              '&.Mui-focused fieldset': { borderColor: `${theme.palette.primary.main} !important` },
-            },
+            sx: fieldInputSx,
           },
         }}
       />
 
       <Box
-        sx={{ p: 2, border: `1px dashed ${alpha(theme.palette.primary.main, 0.24)}`, borderRadius: 1 }}
+        sx={{
+          p: 2,
+          border: `1px dashed ${theme.vars.borders.institutional}`,
+          borderRadius: 1,
+        }}
       >
         <Typography
           variant="caption"
           sx={{
-            color: 'primary.main',
+            color: 'var(--palette-primary-main)',
             mb: 1,
             display: 'block',
             fontFamily: 'var(--font-orbitron), sans-serif',
@@ -148,28 +156,14 @@ export function JwtUpdatePasswordView() {
             sx: {
               fontFamily: 'var(--font-orbitron), sans-serif',
               fontWeight: 600,
-              color: 'primary.main',
+              color: 'var(--palette-primary-main)',
             },
           },
           input: {
-            sx: {
-              borderRadius: 1,
-              '& input': {
-                fontFamily: 'var(--font-orbitron), sans-serif',
-                color: 'primary.light',
-                '&:-webkit-autofill': {
-                  WebkitBoxShadow: `0 0 0 100px ${theme.palette.grey[900]} inset`,
-                  WebkitTextFillColor: theme.palette.primary.light,
-                  transition: 'background-color 5000s ease-in-out 0s',
-                },
-              },
-              '& fieldset': { borderColor: alpha(theme.palette.primary.main, 0.24) },
-              '&:hover fieldset': { borderColor: `${theme.palette.primary.main} !important` },
-              '&.Mui-focused fieldset': { borderColor: `${theme.palette.primary.main} !important` },
-            },
+            sx: fieldInputSx,
             endAdornment: (
               <InputAdornment position="end">
-                <IconButton onClick={showPassword.onToggle} edge="end" sx={{ color: 'primary.main' }}>
+                <IconButton onClick={showPassword.onToggle} edge="end" sx={{ color: 'var(--palette-primary-main)' }}>
                   <Iconify icon={showPassword.value ? 'solar:eye-bold' : 'solar:eye-closed-bold'} />
                 </IconButton>
               </InputAdornment>
@@ -188,28 +182,14 @@ export function JwtUpdatePasswordView() {
             sx: {
               fontFamily: 'var(--font-orbitron), sans-serif',
               fontWeight: 600,
-              color: 'primary.main',
+              color: 'var(--palette-primary-main)',
             },
           },
           input: {
-            sx: {
-              borderRadius: 1,
-              '& input': {
-                fontFamily: 'var(--font-orbitron), sans-serif',
-                color: 'primary.light',
-                '&:-webkit-autofill': {
-                  WebkitBoxShadow: `0 0 0 100px ${theme.palette.grey[900]} inset`,
-                  WebkitTextFillColor: theme.palette.primary.light,
-                  transition: 'background-color 5000s ease-in-out 0s',
-                },
-              },
-              '& fieldset': { borderColor: alpha(theme.palette.primary.main, 0.24) },
-              '&:hover fieldset': { borderColor: `${theme.palette.primary.main} !important` },
-              '&.Mui-focused fieldset': { borderColor: `${theme.palette.primary.main} !important` },
-            },
+            sx: fieldInputSx,
             endAdornment: (
               <InputAdornment position="end">
-                <IconButton onClick={showPassword.onToggle} edge="end" sx={{ color: 'primary.main' }}>
+                <IconButton onClick={showPassword.onToggle} edge="end" sx={{ color: 'var(--palette-primary-main)' }}>
                   <Iconify icon={showPassword.value ? 'solar:eye-bold' : 'solar:eye-closed-bold'} />
                 </IconButton>
               </InputAdornment>
@@ -231,8 +211,8 @@ export function JwtUpdatePasswordView() {
           fontWeight: 900,
           letterSpacing: '0.15em',
           textTransform: 'uppercase',
-          bgcolor: alpha(theme.palette.grey[900], 0.9),
-          color: 'common.white',
+          bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.9),
+          color: 'var(--palette-text-primary)',
           position: 'relative',
           border: 'none',
           '&::before': {
@@ -242,20 +222,21 @@ export function JwtUpdatePasswordView() {
             borderRadius: 'inherit',
             padding: '1.5px',
             background: `linear-gradient(180deg, 
-              ${alpha(theme.palette.primary.main, 1)} 0%, 
-              ${alpha(theme.palette.common.white, 0.05)} 50%, 
-              ${alpha(theme.palette.primary.dark, 1)} 100%
+              ${theme.vars.palette.primary.main} 0%, 
+              ${varAlpha(theme.vars.palette.common.whiteChannel, 0.05)} 50%, 
+              ${theme.vars.palette.primary.dark} 100%
             )`,
-            WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+            WebkitMask:
+              'linear-gradient(rgb(255 255 255) 0 0) content-box, linear-gradient(rgb(255 255 255) 0 0)',
             WebkitMaskComposite: 'xor',
             maskComposite: 'exclude',
             pointerEvents: 'none',
           },
           transition: theme.transitions.create(['all']),
           '&:hover': {
-            bgcolor: alpha(theme.palette.primary.main, 0.12),
+            bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.12),
             transform: 'scale(1.03)',
-            boxShadow: `0 0 25px ${alpha(theme.palette.primary.main, 0.4)}`,
+            boxShadow: `0 0 25px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.4)}`,
           },
         }}
       >
@@ -279,15 +260,15 @@ export function JwtUpdatePasswordView() {
             sx={{
               width: 64,
               height: 64,
-              color: 'primary.main',
-              filter: `drop-shadow(0 0 15px ${alpha(theme.palette.primary.main, 0.4)})`,
+              color: 'var(--palette-primary-main)',
+              filter: `drop-shadow(0 0 15px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.4)})`,
             }}
           />
         </Box>
         <Typography
           variant="h5"
           sx={{
-            color: 'primary.main',
+            color: 'var(--palette-primary-main)',
             mb: 1,
             fontWeight: 900,
             fontFamily: 'var(--font-orbitron), sans-serif',
@@ -295,7 +276,7 @@ export function JwtUpdatePasswordView() {
         >
           SOLICITAÇÃO ENVIADA!
         </Typography>
-        <Typography variant="body2" sx={{ color: 'grey.500', fontSize: 13 }}>
+        <Typography variant="body2" sx={{ color: 'var(--palette-text-secondary)', fontSize: 13 }}>
           Enviamos um código de confirmação de 6 dígitos para o seu e-mail. Por favor, insira o
           código abaixo para redefinir sua senha.
         </Typography>

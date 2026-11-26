@@ -14,11 +14,14 @@ import Button from '@mui/material/Button';
 
 import { SettingsButton } from 'src/app/layouts/components/settings-button';
 import { ErrorBoundary, GlobalErrorBoundary } from 'src/app/providers/error-boundary';
+import { AuthCenteredContent } from 'src/app/layouts/authentication/auth-centered/content';
+import { AuthGlobeBackground } from 'src/app/layouts/authentication/auth-centered/globe-background';
 
 import { useChart } from 'src/shared/components/chart';
 import { TableSelectedAction } from 'src/shared/components/table';
 import { EmptyContent } from 'src/shared/components/empty-content';
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
+import { HUBS, ThreeSplashView } from 'src/shared/components/three-splash';
 import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
 
 import { Label } from 'src/components/label';
@@ -43,6 +46,10 @@ import {
   initializeThemeBeforeBoot,
   initNativeSplashController,
 } from 'src/components/settings';
+
+import { FormHead } from 'src/modules/authentication/presentation/components/form-head';
+import { FormSocials } from 'src/modules/authentication/presentation/components/form-socials';
+import { FormResendCode } from 'src/modules/authentication/presentation/components/form-resend-code';
 
 // ----------------------------------------------------------------------
 // Helper Oficial W3C WCAG 2.1 — Luminância Relativa e Razão de Contraste
@@ -866,6 +873,89 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
 
       // Verifica que ErrorBoundary interno continua funcional dentro do ThemeProvider
       expect(ErrorBoundary).toBeDefined();
+    });
+  });
+
+  // =========================================================================
+  // 9. FASE 2 (ETAPA C) — Autenticação Light/Dark Global, Cenas 3D/WebGL Binance Gold e Ciclo WebGL
+  // =========================================================================
+  describe('9. FASE 2 (ETAPA C) — Autenticação Light/Dark Global, ThreeSplash Binance Gold & Carbon e Ciclo WebGL', () => {
+    it('C.1 & G.10: deve renderizar AuthCenteredContent e componentes de autenticação acompanhando o tema Light/Dark via CSS Variables e Liquid Glass reativo', () => {
+      const htmlAuth = renderToString(
+        <ThemeProvider>
+          <AuthCenteredContent>
+            <FormHead title="Acesso Institucional" description="Ambiente protegido por hardware" />
+            <FormResendCode value={30} disabled />
+            <FormSocials signInWithGoogle={() => {}} signInWithWeb3={() => {}} />
+          </AuthCenteredContent>
+        </ThemeProvider>
+      );
+
+      expect(htmlAuth).toContain('var(--liquidGlass-background)');
+      expect(htmlAuth).toContain('var(--palette-primary-main)');
+      expect(htmlAuth).toContain('var(--palette-text-secondary)');
+      expect(htmlAuth).toContain('var(--borders-institutional)');
+    });
+
+    it('C.2, C.3 & G.15: deve ter eliminado 100% dos hexadecimais e cores legadas Navy/Cyan (#0b0f19, #00b8d9, #0c68e9, #60a5fa, #020617) dos 15 arquivos da Etapa C', () => {
+      const rootDir = process.cwd();
+      const stageCFiles = [
+        'src/app/layouts/authentication/auth-centered/layout.tsx',
+        'src/app/layouts/authentication/auth-centered/content.tsx',
+        'src/app/layouts/authentication/auth-centered/globe-background.tsx',
+        'src/modules/authentication/presentation/views/jwt-sign-in-view.tsx',
+        'src/modules/authentication/presentation/views/jwt-sign-up-view.tsx',
+        'src/modules/authentication/presentation/views/jwt-verify-view.tsx',
+        'src/modules/authentication/presentation/views/jwt-update-password-view.tsx',
+        'src/modules/authentication/presentation/views/jwt-reset-password-view.tsx',
+        'src/modules/authentication/presentation/components/form-head.tsx',
+        'src/modules/authentication/presentation/components/form-return-link.tsx',
+        'src/modules/authentication/presentation/components/form-resend-code.tsx',
+        'src/modules/authentication/presentation/components/form-socials.tsx',
+        'src/shared/components/window-mode-toggle/window-mode-toggle.tsx',
+        'src/shared/components/three-splash/three-splash-view.tsx',
+        'src/shared/components/three-splash/web3-globe-scene.tsx',
+      ];
+
+      for (const relFile of stageCFiles) {
+        const content = fs.readFileSync(path.join(rootDir, relFile), 'utf-8');
+        expect(content, `Hex residual em ${relFile}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      }
+
+      // Verifica que os HUBS 3D da rede DePIN usam tokens de themeConfig (Binance Gold & Emerald)
+      expect(HUBS.length).toBeGreaterThanOrEqual(8);
+      expect(HUBS[0]?.color).toBe(themeConfig.palette.primary.main);
+      expect(
+        HUBS.every((hub) =>
+          [
+            themeConfig.palette.primary.main,
+            themeConfig.palette.primary.light,
+            themeConfig.palette.primary.dark,
+            themeConfig.palette.success.main,
+          ].includes(hub.color ?? '')
+        )
+      ).toBe(true);
+    });
+
+    it('C.3 & G.14: deve respeitar prefers-reduced-motion e WebGL fallback em ThreeSplashView e AuthGlobeBackground e pausar loop WebGL em visibilitychange (document.hidden)', () => {
+      const htmlSplashFallback = renderToString(
+        <ThemeProvider>
+          <ThreeSplashView durationMs={1500} />
+          <AuthGlobeBackground disabled />
+        </ThemeProvider>
+      );
+
+      expect(htmlSplashFallback).toContain(themeConfig.palette.grey[900]);
+      expect(htmlSplashFallback).not.toContain('data-testid="auth-globe-background"');
+
+      // Verifica no código-fonte de Web3GlobeScene o listener de visibilitychange, frameloop pausado e disposeThreeObject
+      const globeSceneSource = fs.readFileSync(
+        path.join(process.cwd(), 'src/shared/components/three-splash/web3-globe-scene.tsx'),
+        'utf-8'
+      );
+      expect(globeSceneSource).toContain("document.addEventListener('visibilitychange'");
+      expect(globeSceneSource).toContain("frameloop={isDocumentHidden ? 'never' : 'always'}");
+      expect(globeSceneSource).toContain('disposeThreeObject(instance)');
     });
   });
 });

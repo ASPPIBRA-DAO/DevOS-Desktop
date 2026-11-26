@@ -3,6 +3,7 @@ import type { TextFieldProps } from '@mui/material/TextField';
 import * as z from 'zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { varAlpha } from 'minimal-shared/utils';
 import { useBoolean } from 'minimal-shared/hooks';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -10,9 +11,9 @@ import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
+import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
-import { alpha, useTheme } from '@mui/material/styles';
 import InputAdornment from '@mui/material/InputAdornment';
 
 import { paths } from 'src/app/router/paths';
@@ -130,29 +131,29 @@ export function JwtSignUpView({
 
   const fieldInputSx = {
     borderRadius: 1,
-    bgcolor: alpha(theme.palette.grey[900], 0.72),
+    bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.72),
 
     '& input': {
       fontFamily: 'var(--font-orbitron), sans-serif',
-      color: theme.palette.primary.light,
+      color: theme.vars.palette.text.primary,
 
       '&:-webkit-autofill': {
-        WebkitBoxShadow: `0 0 0 100px ${theme.palette.grey[900]} inset`,
-        WebkitTextFillColor: theme.palette.primary.light,
+        WebkitBoxShadow: `0 0 0 100px ${theme.vars.palette.background.paper} inset`,
+        WebkitTextFillColor: theme.vars.palette.text.primary,
         transition: 'background-color 5000s ease-in-out 0s',
       },
     },
 
     '& fieldset': {
-      borderColor: alpha(theme.palette.primary.main, 0.28),
+      borderColor: theme.vars.borders.institutional,
     },
 
     '&:hover fieldset': {
-      borderColor: `${theme.palette.primary.main} !important`,
+      borderColor: `${theme.vars.palette.primary.main} !important`,
     },
 
     '&.Mui-focused fieldset': {
-      borderColor: `${theme.palette.primary.main} !important`,
+      borderColor: `${theme.vars.palette.primary.main} !important`,
     },
   };
 
@@ -162,7 +163,7 @@ export function JwtSignUpView({
       sx: {
         fontFamily: 'var(--font-orbitron), sans-serif',
         fontWeight: 600,
-        color: 'primary.main',
+        color: 'var(--palette-primary-main)',
       },
     },
 
@@ -176,17 +177,17 @@ export function JwtSignUpView({
   // ------------------------------------------------------------
 
   const socialButtonSx = {
-    color: 'common.white',
-    borderColor: alpha(theme.palette.primary.main, 0.24),
+    color: 'var(--palette-text-primary)',
+    borderColor: theme.vars.borders.institutional,
     fontFamily: 'var(--font-orbitron), sans-serif',
     fontWeight: 700,
     fontSize: 13,
 
     '&:hover': {
-      borderColor: 'primary.main',
-      bgcolor: alpha(theme.palette.primary.main, 0.06),
+      borderColor: 'var(--palette-primary-main)',
+      bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.06),
       transform: 'translateY(-2px)',
-      boxShadow: `0 5px 15px ${alpha(theme.palette.primary.main, 0.2)}`,
+      boxShadow: `0 5px 15px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.2)}`,
     },
   };
 
@@ -387,8 +388,8 @@ export function JwtSignUpView({
           fontWeight: 900,
           letterSpacing: '0.12em',
           textTransform: 'uppercase',
-          bgcolor: alpha(theme.palette.grey[900], 0.9),
-          color: 'primary.light',
+          bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.9),
+          color: 'var(--palette-text-primary)',
           position: 'relative',
           border: 'none',
 
@@ -401,13 +402,13 @@ export function JwtSignUpView({
 
             background: `linear-gradient(
               180deg,
-              ${alpha(theme.palette.primary.light, 1)} 0%,
-              ${alpha(theme.palette.common.white, 0.08)} 50%,
-              ${alpha(theme.palette.primary.dark, 1)} 100%
+              ${theme.vars.palette.primary.light} 0%,
+              ${varAlpha(theme.vars.palette.common.whiteChannel, 0.08)} 50%,
+              ${theme.vars.palette.primary.dark} 100%
             )`,
 
             WebkitMask:
-              'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+              'linear-gradient(rgb(255 255 255) 0 0) content-box, linear-gradient(rgb(255 255 255) 0 0)',
 
             WebkitMaskComposite: 'xor',
             maskComposite: 'exclude',
@@ -421,9 +422,9 @@ export function JwtSignUpView({
           ]),
 
           '&:hover': {
-            bgcolor: alpha(theme.palette.primary.main, 0.12),
+            bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.12),
             transform: 'scale(1.02)',
-            boxShadow: `0 0 25px ${alpha(theme.palette.primary.main, 0.45)}`,
+            boxShadow: `0 0 25px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.45)}`,
           },
         }}
       >
@@ -460,12 +461,12 @@ export function JwtSignUpView({
           variant="h5"
           component="h1"
           sx={{
-            color: 'primary.main',
+            color: 'var(--palette-primary-main)',
             mb: 0.5,
             fontWeight: 900,
             fontFamily: 'var(--font-orbitron), sans-serif',
             letterSpacing: '0.06em',
-            textShadow: `0 0 20px ${alpha(theme.palette.primary.main, 0.45)}`,
+            textShadow: `0 0 20px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.45)}`,
           }}
         >
           {isInitVault
@@ -476,7 +477,7 @@ export function JwtSignUpView({
         <Typography
           variant="body2"
           sx={{
-            color: 'grey.500',
+            color: 'var(--palette-text-secondary)',
             fontSize: 13,
           }}
         >
@@ -489,7 +490,7 @@ export function JwtSignUpView({
                 component={RouterLink}
                 href={paths.auth.jwt.signIn}
                 sx={{
-                  color: 'primary.main',
+                  color: 'var(--palette-primary-main)',
                   fontWeight: 800,
                   fontFamily: 'var(--font-orbitron), sans-serif',
                   textDecoration: 'none',
@@ -563,7 +564,7 @@ export function JwtSignUpView({
       {/* Termos existentes */}
       <SignUpTerms
         sx={{
-          color: 'grey.600',
+          color: 'var(--palette-text-secondary)',
           mt: 0.5,
           fontSize: 11,
         }}

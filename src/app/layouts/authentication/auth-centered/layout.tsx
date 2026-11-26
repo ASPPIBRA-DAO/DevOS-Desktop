@@ -6,12 +6,12 @@ import type {
   LayoutSectionProps,
 } from '../../core';
 
-import { useEffect } from 'react';
+import { useMemo, useEffect } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
-import { alpha, useTheme } from '@mui/material/styles';
 
 import { paths } from 'src/app/router/paths';
 import { RouterLink } from 'src/app/router/components';
@@ -65,7 +65,13 @@ export function AuthCenteredLayout({
   disableBackgroundGlobe = false,
   globeProps,
 }: AuthCenteredLayoutProps) {
-  const theme = useTheme();
+  // Estabiliza propriedades do globo caso globeProps seja passado inline pelas rotas
+  const stableGlobeProps = useMemo<Partial<AuthGlobeBackgroundProps> | undefined>(() => {
+    if (!globeProps) return undefined;
+    return {
+      ...globeProps,
+    };
+  }, [globeProps]);
 
   // ------------------------------------------------------------
   // Janela nativa
@@ -142,7 +148,7 @@ export function AuthCenteredLayout({
             <Typography
               variant="overline"
               sx={{
-                color: 'primary.main',
+                color: 'var(--palette-primary-main)',
                 fontFamily: 'var(--font-orbitron), sans-serif',
                 letterSpacing: 2,
                 fontWeight: 700,
@@ -156,7 +162,7 @@ export function AuthCenteredLayout({
             <Typography
               variant="caption"
               sx={{
-                color: 'text.disabled',
+                color: 'var(--palette-text-secondary)',
                 fontSize: '0.65rem',
                 letterSpacing: 1,
               }}
@@ -179,7 +185,7 @@ export function AuthCenteredLayout({
           }}
         >
           <Box
-            sx={{
+            sx={(theme) => ({
               display: {
                 xs: 'none',
                 md: 'flex',
@@ -189,24 +195,24 @@ export function AuthCenteredLayout({
               px: 1.2,
               py: 0.4,
               borderRadius: 1,
-              bgcolor: alpha(theme.palette.success.main, 0.1),
-              border: `1px solid ${alpha(theme.palette.success.main, 0.28)}`,
-            }}
+              bgcolor: varAlpha(theme.vars.palette.success.mainChannel, 0.1),
+              border: `1px solid ${varAlpha(theme.vars.palette.success.mainChannel, 0.28)}`,
+            })}
           >
             <Box
-              sx={{
+              sx={(theme) => ({
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                bgcolor: 'success.main',
-                boxShadow: `0 0 8px ${theme.palette.success.main}`,
-              }}
+                bgcolor: 'var(--palette-success-main)',
+                boxShadow: `0 0 8px ${theme.vars.palette.success.main}`,
+              })}
             />
 
             <Typography
               variant="caption"
               sx={{
-                color: 'success.main',
+                color: 'var(--palette-success-main)',
                 fontFamily: 'var(--font-orbitron), sans-serif',
                 fontWeight: 700,
                 fontSize: '0.68rem',
@@ -221,16 +227,16 @@ export function AuthCenteredLayout({
           <Link
             href={paths.faqs}
             component={RouterLink}
-            sx={{
+            sx={(theme) => ({
               typography: 'subtitle2',
-              color: 'primary.main',
+              color: 'var(--palette-primary-main)',
               fontFamily: 'var(--font-orbitron), sans-serif',
               textDecoration: 'none',
               fontSize: '0.8rem',
               '&:hover': {
-                textShadow: `0 0 8px ${alpha(theme.palette.primary.main, 0.8)}`,
+                textShadow: `0 0 8px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.8)}`,
               },
-            }}
+            })}
           >
             Precisa de ajuda?
           </Link>
@@ -255,6 +261,7 @@ export function AuthCenteredLayout({
         slotProps={mergedHeaderSlotProps}
         sx={[
           {
+            zIndex: 2,
             position: {
               [layoutQuery]: 'fixed',
             },
@@ -292,7 +299,7 @@ export function AuthCenteredLayout({
       <Typography
         variant="caption"
         sx={{
-          color: 'text.disabled',
+          color: 'var(--palette-text-secondary)',
           fontFamily: 'var(--font-orbitron), sans-serif',
           fontSize: '0.68rem',
           letterSpacing: 1,
@@ -304,7 +311,7 @@ export function AuthCenteredLayout({
       <Typography
         variant="caption"
         sx={{
-          color: 'primary.main',
+          color: 'var(--palette-primary-main)',
           fontFamily: 'var(--font-orbitron), sans-serif',
           fontSize: '0.68rem',
           letterSpacing: 1,
@@ -328,6 +335,8 @@ export function AuthCenteredLayout({
         {...slotProps?.main}
         sx={[
           {
+            position: 'relative',
+            zIndex: 1,
             alignItems: 'center',
             justifyContent: 'center',
             flex: '1 1 auto',
@@ -370,11 +379,12 @@ export function AuthCenteredLayout({
         ...cssVars,
       }}
       sx={[
-        {
+        (theme) => ({
           position: 'relative',
           overflowX: 'hidden',
           overflowY: 'auto',
-          bgcolor: 'grey.900',
+          bgcolor: 'var(--palette-background-default)',
+          color: 'var(--palette-text-primary)',
           minHeight: '100vh',
           display: 'flex',
           flexDirection: 'column',
@@ -384,14 +394,14 @@ export function AuthCenteredLayout({
           },
 
           '&::-webkit-scrollbar-thumb': {
-            bgcolor: alpha(theme.palette.primary.main, 0.25),
+            bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.25),
             borderRadius: 3,
 
             '&:hover': {
-              bgcolor: alpha(theme.palette.primary.main, 0.5),
+              bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.5),
             },
           },
-        },
+        }),
         ...(Array.isArray(sx)
           ? sx
           : sx == null
@@ -401,7 +411,7 @@ export function AuthCenteredLayout({
     >
       {/** @slot 3D Web3 Rotating Globe Background */}
       {!disableBackgroundGlobe && (
-        <AuthGlobeBackground {...globeProps} />
+        <AuthGlobeBackground {...stableGlobeProps} />
       )}
 
       {renderMain()}

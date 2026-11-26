@@ -1,11 +1,14 @@
 import type { ThreeSplashProps } from './types';
 
+import { varAlpha } from 'minimal-shared/utils';
 import React, { useState, useEffect, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import LinearProgress from '@mui/material/LinearProgress';
+
+import { themeConfig } from 'src/theme/theme-config';
 
 import { Logo } from '../logo';
 import { Web3GlobeScene } from './web3-globe-scene';
@@ -78,7 +81,7 @@ export function ThreeSplashView({
           position: 'fixed',
           inset: 0,
           zIndex: 9999,
-          bgcolor: '#0b0f19',
+          bgcolor: themeConfig.palette.grey[900],
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -91,7 +94,7 @@ export function ThreeSplashView({
           variant="caption"
           sx={{
             mt: 3,
-            color: 'text.secondary',
+            color: themeConfig.palette.text.dark.secondary,
             letterSpacing: 2,
             textTransform: 'uppercase',
             fontSize: '0.75rem',
@@ -103,14 +106,14 @@ export function ThreeSplashView({
     );
   }
 
-  // 5. Renderização em Tela Cheia da Cena 3D com HUD Gamer Futurista
+  // 5. Renderização em Tela Cheia da Cena 3D com HUD Binance Gold & Carbon
   return (
     <Box
       sx={{
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
-        bgcolor: '#0b0f19',
+        bgcolor: themeConfig.palette.grey[900],
         overflow: 'hidden',
         userSelect: 'none',
       }}
@@ -141,7 +144,7 @@ export function ThreeSplashView({
         <Typography
           variant="overline"
           sx={{
-            color: '#00b8d9',
+            color: themeConfig.palette.primary.main,
             letterSpacing: 3,
             fontWeight: 700,
             fontSize: '0.75rem',
@@ -184,7 +187,7 @@ export function ThreeSplashView({
             </Typography>
             <Typography
               variant="caption"
-              sx={{ color: '#00b8d9', fontWeight: 700, fontSize: '0.7rem' }}
+              sx={{ color: themeConfig.palette.primary.main, fontWeight: 700, fontSize: '0.7rem' }}
             >
               {progress}%
             </Typography>
@@ -197,8 +200,8 @@ export function ThreeSplashView({
               borderRadius: 2,
               bgcolor: 'rgba(255, 255, 255, 0.08)',
               '& .MuiLinearProgress-bar': {
-                bgcolor: '#00b8d9',
-                backgroundImage: 'linear-gradient(90deg, #0c68e9 0%, #00b8d9 100%)',
+                bgcolor: themeConfig.palette.primary.main,
+                backgroundImage: themeConfig.gradients.primary,
               },
             }}
           />
@@ -210,20 +213,20 @@ export function ThreeSplashView({
             size="small"
             onClick={handleComplete}
             data-testid="three-splash-skip-button"
-            sx={{
-              color: 'rgba(255, 255, 255, 0.75)',
-              borderColor: 'rgba(255, 255, 255, 0.2)',
+            sx={(theme) => ({
+              color: themeConfig.palette.text.dark.primary,
+              borderColor: themeConfig.borders.dark.institutional,
               fontSize: '0.75rem',
               letterSpacing: 1,
               px: 2,
               py: 0.5,
-              bgcolor: '#0f172a',
+              bgcolor: themeConfig.surfaces.dark.primary,
               '&:hover': {
-                borderColor: '#00b8d9',
-                color: '#00b8d9',
-                bgcolor: 'rgba(0, 184, 217, 0.12)',
+                borderColor: themeConfig.palette.primary.main,
+                color: themeConfig.palette.primary.main,
+                bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.12),
               },
-            }}
+            })}
           >
             Pular [Esc]
           </Button>

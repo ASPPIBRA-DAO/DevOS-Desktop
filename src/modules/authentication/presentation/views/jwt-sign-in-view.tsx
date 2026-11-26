@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { useForm } from 'react-hook-form';
 import { useState, useEffect } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 import { useBoolean } from 'minimal-shared/hooks';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -8,9 +9,9 @@ import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
+import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
-import { alpha, useTheme } from '@mui/material/styles';
 import InputAdornment from '@mui/material/InputAdornment';
 
 import { paths } from 'src/app/router/paths';
@@ -207,29 +208,29 @@ export function JwtSignInView() {
 
   const fieldInputSx = {
     borderRadius: 1,
-    bgcolor: alpha(theme.palette.grey[900], 0.72),
+    bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.72),
 
     '& input': {
       fontFamily: 'var(--font-orbitron), sans-serif',
-      color: theme.palette.primary.light,
+      color: theme.vars.palette.text.primary,
 
       '&:-webkit-autofill': {
-        WebkitBoxShadow: `0 0 0 100px ${theme.palette.grey[900]} inset`,
-        WebkitTextFillColor: theme.palette.primary.light,
+        WebkitBoxShadow: `0 0 0 100px ${theme.vars.palette.background.paper} inset`,
+        WebkitTextFillColor: theme.vars.palette.text.primary,
         transition: 'background-color 5000s ease-in-out 0s',
       },
     },
 
     '& fieldset': {
-      borderColor: alpha(theme.palette.primary.main, 0.28),
+      borderColor: theme.vars.borders.institutional,
     },
 
     '&:hover fieldset': {
-      borderColor: `${theme.palette.primary.main} !important`,
+      borderColor: `${theme.vars.palette.primary.main} !important`,
     },
 
     '&.Mui-focused fieldset': {
-      borderColor: `${theme.palette.primary.main} !important`,
+      borderColor: `${theme.vars.palette.primary.main} !important`,
     },
   };
 
@@ -239,7 +240,7 @@ export function JwtSignInView() {
       sx: {
         fontFamily: 'var(--font-orbitron), sans-serif',
         fontWeight: 600,
-        color: 'primary.main',
+        color: 'var(--palette-primary-main)',
       },
     },
 
@@ -249,17 +250,17 @@ export function JwtSignInView() {
   };
 
   const socialButtonSx = {
-    color: 'common.white',
-    borderColor: alpha(theme.palette.primary.main, 0.24),
+    color: 'var(--palette-text-primary)',
+    borderColor: theme.vars.borders.institutional,
     fontFamily: 'var(--font-orbitron), sans-serif',
     fontWeight: 700,
     fontSize: 13,
 
     '&:hover': {
-      borderColor: 'primary.main',
-      bgcolor: alpha(theme.palette.primary.main, 0.06),
+      borderColor: 'var(--palette-primary-main)',
+      bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.06),
       transform: 'translateY(-2px)',
-      boxShadow: `0 5px 15px ${alpha(theme.palette.primary.main, 0.2)}`,
+      boxShadow: `0 5px 15px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.2)}`,
     },
   };
 
@@ -609,7 +610,7 @@ export function JwtSignInView() {
         <Typography
           variant="caption"
           sx={{
-            color: 'grey.500',
+            color: 'var(--palette-text-secondary)',
             fontSize: 11,
           }}
         >
@@ -618,7 +619,7 @@ export function JwtSignInView() {
             component={RouterLink}
             href={paths.auth.jwt.signUp}
             sx={{
-              color: 'primary.main',
+              color: 'var(--palette-primary-main)',
               fontFamily: 'var(--font-orbitron), sans-serif',
               fontWeight: 800,
               textDecoration: 'none',
@@ -633,7 +634,7 @@ export function JwtSignInView() {
           href={paths.auth.jwt.resetPassword}
           variant="caption"
           sx={{
-            color: 'primary.main',
+            color: 'var(--palette-primary-main)',
             fontFamily: 'var(--font-orbitron), sans-serif',
             fontWeight: 800,
             textDecoration: 'none',
@@ -657,10 +658,10 @@ export function JwtSignInView() {
           fontWeight: 900,
           letterSpacing: '0.12em',
           textTransform: 'uppercase',
-          bgcolor: alpha(theme.palette.grey[900], 0.85),
-          color: 'primary.light',
-          borderColor: alpha(theme.palette.primary.main, 0.5),
-          boxShadow: `0 0 15px ${alpha(theme.palette.primary.main, 0.2)}`,
+          bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.85),
+          color: 'var(--palette-text-primary)',
+          borderColor: theme.vars.borders.institutionalStrong,
+          boxShadow: `0 0 15px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.2)}`,
 
           transition: theme.transitions.create([
             'background-color',
@@ -670,10 +671,10 @@ export function JwtSignInView() {
           ]),
 
           '&:hover': {
-            bgcolor: alpha(theme.palette.primary.main, 0.15),
-            borderColor: 'primary.main',
+            bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.15),
+            borderColor: 'var(--palette-primary-main)',
             transform: 'translateY(-2px)',
-            boxShadow: `0 5px 25px ${alpha(theme.palette.primary.main, 0.45)}`,
+            boxShadow: `0 5px 25px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.45)}`,
           },
         }}
       >
@@ -695,10 +696,17 @@ export function JwtSignInView() {
 
   const noticeColor =
     authNotice?.type === 'warning'
-      ? theme.palette.warning.main
+      ? theme.vars.palette.warning.main
       : authNotice?.type === 'error'
-        ? theme.palette.error.main
-        : theme.palette.info.main;
+        ? theme.vars.palette.error.main
+        : theme.vars.palette.info.main;
+
+  const noticeChannel =
+    authNotice?.type === 'warning'
+      ? theme.vars.palette.warning.mainChannel
+      : authNotice?.type === 'error'
+        ? theme.vars.palette.error.mainChannel
+        : theme.vars.palette.info.mainChannel;
 
   return (
     <Box
@@ -715,11 +723,11 @@ export function JwtSignInView() {
         sx={{
           textAlign: 'center',
           mb: 1,
-          color: 'primary.main',
+          color: 'var(--palette-primary-main)',
           fontFamily: 'var(--font-orbitron), sans-serif',
           fontWeight: 900,
           letterSpacing: '0.06em',
-          textShadow: `0 0 25px ${alpha(theme.palette.primary.main, 0.45)}`,
+          textShadow: `0 0 25px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.45)}`,
         }}
       >
         ACESSO AO COFRE
@@ -736,12 +744,12 @@ export function JwtSignInView() {
             alignItems: 'flex-start',
             gap: 1.5,
 
-            bgcolor: alpha(noticeColor, 0.08),
+            bgcolor: varAlpha(noticeChannel, 0.08),
 
             border: '1px solid',
-            borderColor: alpha(noticeColor, 0.3),
+            borderColor: varAlpha(noticeChannel, 0.3),
 
-            boxShadow: `0 4px 20px ${alpha(noticeColor, 0.08)}`,
+            boxShadow: `0 4px 20px ${varAlpha(noticeChannel, 0.08)}`,
           }}
         >
           <Iconify
@@ -852,9 +860,9 @@ export function JwtSignInView() {
           fontFamily: 'var(--font-orbitron), sans-serif',
           fontWeight: 900,
           letterSpacing: 1,
-          color: 'primary.light',
-          bgcolor: alpha(theme.palette.grey[900], 0.9),
-          border: `1px solid ${alpha(theme.palette.primary.main, 0.4)}`,
+          color: 'var(--palette-text-primary)',
+          bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.9),
+          border: `1px solid ${theme.vars.borders.institutional}`,
           position: 'relative',
           overflow: 'hidden',
 
@@ -866,9 +874,9 @@ export function JwtSignInView() {
           ]),
 
           '&:hover': {
-            borderColor: 'primary.main',
-            backgroundColor: alpha(theme.palette.grey[900], 0.95),
-            boxShadow: `0 0 30px ${alpha(theme.palette.primary.main, 0.5)}`,
+            borderColor: 'var(--palette-primary-main)',
+            backgroundColor: varAlpha(theme.vars.palette.background.paperChannel, 0.95),
+            boxShadow: `0 0 30px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.5)}`,
             transform: 'scale(1.02)',
           },
         }}

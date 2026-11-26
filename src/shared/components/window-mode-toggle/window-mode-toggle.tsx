@@ -1,3 +1,4 @@
+import { varAlpha } from 'minimal-shared/utils';
 import React, { useState, useEffect, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
@@ -63,26 +64,32 @@ export function WindowModeToggle() {
         variant="outlined"
         onClick={handleToggle}
         data-testid="window-mode-toggle-btn"
-        sx={{
+        sx={(theme) => ({
           py: 0.4,
           px: 1.2,
           fontSize: '0.75rem',
           fontWeight: 600,
           letterSpacing: 0.3,
           textTransform: 'none',
-          color: isFullscreen ? '#00b8d9' : 'text.secondary',
-          borderColor: isFullscreen ? 'rgba(0, 184, 217, 0.4)' : 'rgba(145, 158, 171, 0.24)',
-          bgcolor: isFullscreen ? 'rgba(0, 184, 217, 0.08)' : 'transparent',
+          color: isFullscreen
+            ? theme.vars.palette.primary.main
+            : theme.vars.palette.text.secondary,
+          borderColor: isFullscreen
+            ? theme.vars.borders.institutional
+            : theme.vars.borders.subtle,
+          bgcolor: isFullscreen
+            ? varAlpha(theme.vars.palette.primary.mainChannel, 0.08)
+            : 'transparent',
           borderRadius: 1,
           display: 'inline-flex',
           alignItems: 'center',
           gap: 0.8,
           '&:hover': {
-            borderColor: '#00b8d9',
-            color: '#00b8d9',
-            bgcolor: 'rgba(0, 184, 217, 0.12)',
+            borderColor: theme.vars.palette.primary.main,
+            color: theme.vars.palette.primary.main,
+            bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.12),
           },
-        }}
+        })}
       >
         {isFullscreen ? (
           <>
