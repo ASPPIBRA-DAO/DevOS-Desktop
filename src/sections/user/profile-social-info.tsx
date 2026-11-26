@@ -1,6 +1,7 @@
 import type { UserProfileSocials } from './types';
 
 import React from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
@@ -25,29 +26,29 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
       name: 'Facebook',
       url: socials.facebook,
       icon: 'socials:facebook',
-      color: '#1877F2',
+      color: 'var(--palette-info-dark)',
       bgTint: 'rgba(24, 119, 242, 0.1)',
     },
     {
       name: 'Instagram',
       url: socials.instagram,
       icon: 'socials:instagram',
-      color: '#E1306C',
+      color: 'var(--palette-error-main)',
       bgTint: 'rgba(225, 48, 108, 0.1)',
     },
     {
       name: 'LinkedIn',
       url: socials.linkedin,
       icon: 'socials:linkedin',
-      color: '#0A66C2',
+      color: 'var(--palette-info-main)',
       bgTint: 'rgba(10, 102, 194, 0.1)',
     },
     {
       name: 'X / Twitter',
       url: socials.twitter,
       icon: 'socials:twitter',
-      color: '#1E2329',
-      bgTint: 'rgba(30, 35, 41, 0.08)',
+      color: 'var(--palette-text-primary)',
+      bgTint: 'rgba(145, 158, 171, 0.12)',
     },
   ];
 
@@ -61,41 +62,37 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
         subtitle="Canais Públicos"
         action={
           <Box
-            sx={{
+            sx={(theme) => ({
               px: 1.15,
               py: 0.35,
               borderRadius: '999px',
               bgcolor:
                 activeSocials.length > 0
-                  ? (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(240, 185, 11, 0.14)'
-                        : 'rgba(254, 246, 216, 0.8)'
-                  : (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(255, 255, 255, 0.06)'
-                        : 'rgba(255, 255, 255, 0.5)',
-              border:
+                  ? varAlpha(theme.vars.palette.primary.mainChannel, 0.14)
+                  : theme.vars.surfaces.glassOverlay,
+              border: `1px solid ${
                 activeSocials.length > 0
-                  ? '1px solid rgba(240, 185, 11, 0.35)'
-                  : (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? '1px solid rgba(255, 255, 255, 0.1)'
-                        : '1px solid rgba(30, 35, 41, 0.09)',
-              boxShadow: (theme) =>
-                theme.palette.mode === 'dark' ? 'none' : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
-            }}
+                  ? theme.vars.borders.institutional
+                  : theme.vars.borders.subtle
+              }`,
+            })}
           >
             <Typography
               variant="caption"
-              sx={{
+              sx={(theme) => ({
                 fontSize: '0.68rem',
                 fontWeight: 800,
                 color:
                   activeSocials.length > 0
-                    ? (theme) => (theme.palette.mode === 'dark' ? 'primary.light' : 'primary.dark')
-                    : 'text.secondary',
-              }}
+                    ? theme.vars.palette.primary.dark
+                    : theme.vars.palette.text.secondary,
+                ...theme.applyStyles('dark', {
+                  color:
+                    activeSocials.length > 0
+                      ? theme.vars.palette.primary.light
+                      : theme.vars.palette.text.secondary,
+                }),
+              })}
             >
               {activeSocials.length}/{socialList.length}
             </Typography>
@@ -106,56 +103,36 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
       <Box sx={{ px: 3, py: 2.5 }}>
       {activeSocials.length === 0 ? (
         <Box
-          sx={{
+          sx={(theme) => ({
             p: 2,
             borderRadius: '12px',
-            bgcolor: (theme) =>
-              theme.palette.mode === 'dark'
-                ? 'rgba(11, 14, 17, 0.42)'
-                : 'rgba(255, 255, 255, 0.32)',
-            border: (theme) =>
-              theme.palette.mode === 'dark'
-                ? '1px dashed rgba(255, 255, 255, 0.12)'
-                : '1px dashed rgba(240, 185, 11, 0.36)',
-            boxShadow: (theme) =>
-              theme.palette.mode === 'dark'
-                ? 'none'
-                : 'inset 0 1px 0 rgba(255, 255, 255, 0.72)',
-          }}
+            bgcolor: theme.vars.surfaces.glassOverlay,
+            border: `1px dashed ${theme.vars.borders.institutional}`,
+          })}
         >
           <Stack direction="row" spacing={1} sx={{ mb: 1.5 }}>
             {socialList.map((social) => (
               <Box
                 key={social.name}
-                sx={{
+                sx={(theme) => ({
                   width: 34,
                   height: 34,
                   borderRadius: '9px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  bgcolor: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? 'rgba(255, 255, 255, 0.06)'
-                      : 'rgba(255, 255, 255, 0.5)',
-                  border: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? '1px solid rgba(255, 255, 255, 0.1)'
-                      : '1px solid rgba(30, 35, 41, 0.09)',
-                  boxShadow: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? 'none'
-                      : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
-                  color: 'text.secondary',
+                  bgcolor: theme.vars.surfaces.glassOverlay,
+                  border: `1px solid ${theme.vars.borders.subtle}`,
+                  color: 'var(--palette-text-secondary)',
                   filter: 'grayscale(100%)',
                   opacity: 0.65,
                   transition: 'all 180ms ease',
                   '&:hover': {
                     filter: 'grayscale(0%)',
                     opacity: 1,
-                    borderColor: 'rgba(240, 185, 11, 0.45)',
+                    borderColor: theme.vars.borders.institutional,
                   },
-                }}
+                })}
               >
                 <Iconify icon={social.icon} width={16} />
               </Box>
@@ -165,7 +142,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
           <Typography
             variant="body2"
             sx={{
-              color: 'text.primary',
+              color: 'var(--palette-text-primary)',
               fontWeight: 700,
               fontSize: '0.82rem',
             }}
@@ -175,7 +152,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
           <Typography
             variant="caption"
             sx={{
-              color: 'text.secondary',
+              color: 'var(--palette-text-secondary)',
               display: 'block',
               mt: 0.25,
             }}
@@ -188,35 +165,22 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
               size="small"
               onClick={onConfigure}
               endIcon={<Iconify icon="solar:alt-arrow-right-bold-duotone" width={15} />}
-              sx={{
+              sx={(theme) => ({
                 mt: 1.5,
                 px: 1.35,
                 py: 0.48,
                 borderRadius: '8px',
                 fontSize: '0.75rem',
                 fontWeight: 700,
-                color: (theme) => (theme.palette.mode === 'dark' ? 'primary.light' : 'text.primary'),
-                bgcolor: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? 'rgba(255, 255, 255, 0.06)'
-                    : 'rgba(255, 255, 255, 0.52)',
-                border: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? '1px solid rgba(255, 255, 255, 0.12)'
-                    : '1px solid rgba(30, 35, 41, 0.1)',
-                boxShadow: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? 'none'
-                    : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
-                '& .MuiButton-endIcon': { ml: 0.4, color: 'primary.main' },
+                color: theme.vars.palette.text.primary,
+                bgcolor: theme.vars.surfaces.glassOverlay,
+                border: `1px solid ${theme.vars.borders.subtle}`,
+                '& .MuiButton-endIcon': { ml: 0.4, color: theme.vars.palette.primary.main },
                 '&:hover': {
-                  borderColor: 'primary.main',
-                  bgcolor: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? 'rgba(240, 185, 11, 0.14)'
-                      : 'rgba(254, 246, 216, 0.78)',
+                  borderColor: theme.vars.palette.primary.main,
+                  bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.14),
                 },
-              }}
+              })}
             >
               Vincular redes
             </Button>
@@ -231,31 +195,22 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
               target="_blank"
               rel="noopener noreferrer"
               underline="none"
-              sx={{
+              sx={(theme) => ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: 1.5,
                 p: 1.15,
                 borderRadius: '11px',
-                bgcolor: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? 'rgba(11, 14, 17, 0.42)'
-                    : 'rgba(255, 255, 255, 0.42)',
-                border: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? '1px solid rgba(255, 255, 255, 0.08)'
-                    : '1px solid rgba(30, 35, 41, 0.08)',
+                bgcolor: theme.vars.surfaces.glassOverlay,
+                border: `1px solid ${theme.vars.borders.subtle}`,
                 transition: 'all 200ms cubic-bezier(0.22, 1, 0.36, 1)',
                 '&:hover': {
                   transform: 'translateX(2px)',
-                  bgcolor: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? 'rgba(255, 255, 255, 0.06)'
-                      : 'rgba(255, 255, 255, 0.68)',
-                  borderColor: 'rgba(240, 185, 11, 0.5)',
+                  bgcolor: theme.vars.surfaces.translucent,
+                  borderColor: theme.vars.borders.institutional,
                   boxShadow: '0 6px 16px -8px rgba(30, 35, 41, 0.14)',
                 },
-              }}
+              })}
             >
               <Box
                 sx={{
@@ -267,10 +222,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
                   justifyContent: 'center',
                   flexShrink: 0,
                   bgcolor: social.bgTint,
-                  color: (theme) =>
-                    social.name === 'X / Twitter' && theme.palette.mode === 'dark'
-                      ? 'text.primary'
-                      : social.color,
+                  color: social.color,
                 }}
               >
                 <Iconify icon={social.icon} width={18} />
@@ -282,7 +234,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
                   sx={{
                     display: 'block',
                     fontWeight: 800,
-                    color: 'text.primary',
+                    color: 'var(--palette-text-primary)',
                     lineHeight: 1.2,
                   }}
                 >
@@ -292,7 +244,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
                   variant="caption"
                   noWrap
                   sx={{
-                    color: 'text.secondary',
+                    color: 'var(--palette-text-secondary)',
                     display: 'block',
                     fontSize: '0.76rem',
                   }}
@@ -304,7 +256,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
               <Iconify
                 icon="solar:alt-arrow-right-bold-duotone"
                 width={18}
-                sx={{ color: 'primary.main', flexShrink: 0 }}
+                sx={{ color: 'var(--palette-primary-main)', flexShrink: 0 }}
               />
             </Link>
           ))}

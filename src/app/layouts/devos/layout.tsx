@@ -111,7 +111,7 @@ type NavRootProps = {
 const NavRoot = styled('div', {
   shouldForwardProp: (prop: string) => !['isNavMini', 'layoutQuery', 'sx'].includes(prop),
 })<NavRootProps>(({ isNavMini, layoutQuery = 'md', theme }) => ({
-  ...getLiquidGlassSx({ isDark: false, borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
+  ...getLiquidGlassSx({ borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
   top: 10,
   left: 10,
   height: 'calc(100vh - 20px)',
@@ -122,11 +122,6 @@ const NavRoot = styled('div', {
   width: isNavMini ? 'var(--layout-nav-mini-width)' : 'var(--layout-nav-vertical-width)',
   borderRadius: 14,
   overflow: 'visible',
-
-  ...theme.applyStyles('dark', {
-    ...getLiquidGlassSx({ isDark: true, borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
-    position: 'fixed',
-  }),
 
   transition: theme.transitions.create(
     ['width', 'box-shadow', 'background-color', 'top', 'left', 'height'],
@@ -242,7 +237,7 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
       }}
       sx={[
         {
-          ...getLiquidGlassSx({ isDark: false, borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
+          ...getLiquidGlassSx({ borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
           '--layout-header-desktop-height': '50px',
           '--layout-header-mobile-height': '46px',
           position: 'sticky',
@@ -262,11 +257,6 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
           WebkitBackfaceVisibility: 'hidden',
           willChange: 'transform',
           zIndex: 'var(--layout-header-zIndex)',
-
-          ...theme.applyStyles('dark', {
-            ...getLiquidGlassSx({ isDark: true, borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
-            position: 'sticky',
-          }),
         },
       ]}
     />
@@ -389,7 +379,7 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
                     '0 2px 8px rgba(240, 185, 11, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35)',
                 }),
                 '&:hover': {
-                  background: 'linear-gradient(180deg, #FFE066 0%, #F0B90B 100%)',
+                  background: theme.vars.gradients.primaryHover,
                   boxShadow:
                     '0 0 12px rgba(240, 185, 11, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.8)',
                 },

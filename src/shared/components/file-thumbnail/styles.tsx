@@ -1,6 +1,8 @@
+import { varAlpha } from 'minimal-shared/utils';
+
+import { styled } from '@mui/material/styles';
 import ButtonBase from '@mui/material/ButtonBase';
 import IconButton from '@mui/material/IconButton';
-import { alpha, styled } from '@mui/material/styles';
 
 // ----------------------------------------------------------------------
 
@@ -36,10 +38,10 @@ export const RemoveButton = styled(IconButton)(({ theme }) => ({
   right: 4,
   position: 'absolute',
   padding: theme.spacing(0.5),
-  color: theme.palette.common.white,
-  backgroundColor: alpha('#0d1117', 0.48),
+  color: theme.vars.palette.common.white,
+  backgroundColor: varAlpha(theme.vars.palette.grey['900Channel'], 0.48),
   '&:hover': {
-    backgroundColor: alpha('#0d1117', 0.72),
+    backgroundColor: varAlpha(theme.vars.palette.grey['900Channel'], 0.72),
   },
 }));
 
@@ -53,11 +55,11 @@ export const DownloadButton = styled(ButtonBase)(({ theme }) => ({
   height: '100%',
   position: 'absolute',
   borderRadius: 'inherit',
-  color: theme.palette.common.white,
+  color: theme.vars.palette.common.white,
   transition: theme.transitions.create(['opacity']),
   '&:hover': {
     backdropFilter: 'blur(6px)',
-    backgroundColor: alpha('#0d1117', 0.64),
+    backgroundColor: varAlpha(theme.vars.palette.grey['900Channel'], 0.64),
     opacity: 1,
   },
 }));

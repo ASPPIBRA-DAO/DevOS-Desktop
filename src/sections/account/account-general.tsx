@@ -734,13 +734,8 @@ export function AccountGeneral() {
             <Field.Switch name="isPublic" label="Perfil Público" />
             <Typography
               variant="subtitle2"
-              sx={{
-                color: (theme) =>
-                  completenessScore > 75
-                    ? '#0ECB81'
-                    : theme.palette.mode === 'dark'
-                      ? '#FCD535'
-                      : '#B88600',
+              sx={(theme) => ({
+                color: completenessScore > 75 ? 'success.main' : 'primary.darker',
                 fontWeight: 800,
                 bgcolor:
                   completenessScore > 75
@@ -753,7 +748,10 @@ export function AccountGeneral() {
                 px: 1.5,
                 py: 0.5,
                 borderRadius: 1,
-              }}
+                ...theme.applyStyles('dark', {
+                  color: completenessScore > 75 ? 'success.main' : 'primary.light',
+                }),
+              })}
             >
               {completenessScore}% Completo
             </Typography>

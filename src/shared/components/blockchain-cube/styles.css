@@ -3,14 +3,14 @@
    Aceleração por Composição de Hardware (GPU) • 60 FPS
    ========================================================================== */
 
-:root {
+.bchain-cube-viewport {
   --bchain-cube-size: 140px;
   --bchain-cube-half: 70px;
   --bchain-glow-mult: 1.4;
   --bchain-anim-speed: 4s;
-  --bchain-primary: var(--palette-success-main, #0ECB81);
-  --bchain-secondary: var(--palette-info-light, #61F3F3);
-  --bchain-accent: var(--palette-success-light, #5BE49B);
+  --bchain-primary: var(--palette-success-main);
+  --bchain-secondary: var(--palette-info-light);
+  --bchain-accent: var(--palette-success-light);
 }
 
 /* ----------------------------------------------------------------------
@@ -18,27 +18,27 @@
    ---------------------------------------------------------------------- */
 
 .bchain-theme-emerald {
-  --bchain-primary: var(--palette-success-main, #0ECB81);
-  --bchain-secondary: var(--palette-info-light, #61F3F3);
-  --bchain-accent: var(--palette-success-light, #5BE49B);
+  --bchain-primary: var(--palette-success-main);
+  --bchain-secondary: var(--palette-info-light);
+  --bchain-accent: var(--palette-success-light);
 }
 
 .bchain-theme-teal {
-  --bchain-primary: var(--palette-info-main, #00B8D9);
-  --bchain-secondary: var(--palette-success-light, #5BE49B);
-  --bchain-accent: var(--palette-success-main, #0ECB81);
+  --bchain-primary: var(--palette-info-main);
+  --bchain-secondary: var(--palette-success-light);
+  --bchain-accent: var(--palette-success-main);
 }
 
 .bchain-theme-gold {
-  --bchain-primary: var(--palette-primary-main, #F0B90B);
-  --bchain-secondary: var(--palette-primary-light, #FCD535);
-  --bchain-accent: var(--palette-info-main, #00B8D9);
+  --bchain-primary: var(--palette-primary-main);
+  --bchain-secondary: var(--palette-primary-light);
+  --bchain-accent: var(--palette-info-main);
 }
 
 .bchain-theme-quartz {
-  --bchain-primary: var(--palette-grey-200, #EAECEF);
-  --bchain-secondary: var(--palette-info-main, #00B8D9);
-  --bchain-accent: var(--palette-secondary-light, #C684FF);
+  --bchain-primary: var(--palette-grey-200);
+  --bchain-secondary: var(--palette-info-main);
+  --bchain-accent: var(--palette-secondary-light);
 }
 
 /* ----------------------------------------------------------------------
@@ -222,10 +222,10 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--palette-common-white);
   box-shadow:
     0 0 14px var(--bchain-secondary),
-    0 0 6px #ffffff;
+    0 0 6px var(--palette-common-white);
   top: 50%;
   left: 50%;
   margin-top: -5px;
@@ -281,7 +281,7 @@
   height: var(--bchain-cube-size);
   left: 0;
   top: 0;
-  background: linear-gradient(145deg, var(--palette-grey-800, #1E2329) 0%, var(--palette-grey-900, #0B0E11) 100%);
+  background: linear-gradient(145deg, var(--palette-grey-800) 0%, var(--palette-grey-900) 100%);
   border: 2px solid var(--bchain-primary);
   box-shadow:
     inset 0 0 10px rgba(14, 203, 129, 0.2),
@@ -338,4 +338,14 @@
 .bchain-cube-face.bottom {
   transform: rotateX(-90deg) translateZ(var(--bchain-cube-half));
   filter: brightness(0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bchain-cube-floor-halo,
+  .bchain-cube-container.levitate,
+  .bchain-cube-wave,
+  .bchain-cube-orbit.p1,
+  .bchain-cube-orbit.p2 {
+    animation: none !important;
+  }
 }

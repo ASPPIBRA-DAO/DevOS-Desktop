@@ -150,8 +150,8 @@ export const Arrow = styled('span', {
     borderBottomLeftRadius: isRtl ? 0 : size / 4,
     borderBottomRightRadius: isRtl ? size / 4 : 0,
     clipPath: 'polygon(0% 0%, 100% 100%, 0% 100%)',
-    backgroundColor: palette.background.paper,
-    border: `solid 1px ${alpha(palette.grey?.[500] ?? '#9CA3AF', 0.12)}`,
+    backgroundColor: theme.vars.palette.background.paper,
+    border: `solid 1px ${theme.vars.borders.subtle}`,
   };
 
   const arrowBackgroundStyle: CSSObject = {

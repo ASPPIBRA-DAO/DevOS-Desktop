@@ -1,8 +1,9 @@
 import type { Theme, CSSObject } from '@mui/material/styles';
 
 import { Toaster } from 'sonner';
+import { varAlpha } from 'minimal-shared/utils';
 
-import { alpha, styled } from '@mui/material/styles';
+import { styled } from '@mui/material/styles';
 
 import { snackbarClasses } from './classes';
 
@@ -20,7 +21,7 @@ const loadingIconStyles = (theme: Theme): CSSObject => ({
   position: 'relative',
   borderRadius: 'inherit',
   justifyContent: 'center',
-  background: theme.palette.grey?.[900] ?? '#111827',
+  background: theme.vars.palette.background.neutral,
   [snackbarClasses.loaderVisible]: {
     display: 'inline-flex',
   },
@@ -30,7 +31,7 @@ const loadingIconStyles = (theme: Theme): CSSObject => ({
     height: 24,
     borderRadius: '50%',
     animation: 'rotate 3s infinite linear',
-    background: `conic-gradient(transparent, ${alpha(theme.palette.text.disabled, 0.64)})`,
+    background: `conic-gradient(transparent, ${varAlpha(theme.vars.palette.text.disabledChannel, 0.64)})`,
   },
 });
 
@@ -45,7 +46,7 @@ const iconStyles = (theme: Theme): CSSObject => ({
       width: 48,
       height: 48,
       borderRadius: 'inherit',
-      backgroundColor: alpha(theme.palette.text.primary, 0.08),
+      backgroundColor: varAlpha(theme.vars.palette.text.primaryChannel, 0.08),
       [`& .${snackbarClasses.iconSvg}`]: {
         width: 24,
         height: 24,
@@ -84,11 +85,11 @@ const actionsStyles = (theme: Theme): CSSObject => ({
     display: 'inline-flex',
     justifyContent: 'center',
     backgroundColor: 'transparent',
-    border: `solid 1px ${alpha(theme.palette.text.primary, 0.16)}`,
+    border: `solid 1px ${varAlpha(theme.vars.palette.text.primaryChannel, 0.16)}`,
     transition: theme.transitions.create(['background-color', 'border-color']),
     '&:hover': {
-      borderColor: alpha(theme.palette.text.primary, 0.24),
-      backgroundColor: alpha(theme.palette.text.primary, 0.08),
+      borderColor: varAlpha(theme.vars.palette.text.primaryChannel, 0.24),
+      backgroundColor: varAlpha(theme.vars.palette.text.primaryChannel, 0.08),
     },
   },
   [`& .${snackbarClasses.actionButton}`]: {
@@ -121,26 +122,26 @@ const toastStyles = (theme: Theme): CSSObject => ({
     alignItems: 'center',
     padding: theme.spacing(0.5, 1, 0.5, 0.5),
     boxShadow: '0 8px 16px 0 rgba(0, 0, 0, 0.4)',
-    backgroundColor: theme.palette.background.paper,
+    backgroundColor: theme.vars.palette.background.paper,
     [`&:has(${snackbarClasses.closeBtnVisible})`]: {
       [`& .${snackbarClasses.content}`]: { paddingRight: 24 },
     },
     [snackbarClasses.default]: {
       padding: theme.spacing(1, 1, 1, 1.5),
-      color: theme.palette.background.paper,
-      backgroundColor: theme.palette.text.primary,
+      color: theme.vars.palette.background.paper,
+      backgroundColor: theme.vars.palette.text.primary,
     },
     [`&.${snackbarClasses.info} .${snackbarClasses.icon}`]: {
-      color: theme.palette.info.main,
+      color: theme.vars.palette.info.main,
     },
     [`&.${snackbarClasses.success} .${snackbarClasses.icon}`]: {
-      color: theme.palette.success.main,
+      color: theme.vars.palette.success.main,
     },
     [`&.${snackbarClasses.warning} .${snackbarClasses.icon}`]: {
-      color: theme.palette.warning.main,
+      color: theme.vars.palette.warning.main,
     },
     [`&.${snackbarClasses.error} .${snackbarClasses.icon}`]: {
-      color: theme.palette.error.main,
+      color: theme.vars.palette.error.main,
     },
   },
 });

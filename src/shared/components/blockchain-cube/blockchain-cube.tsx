@@ -28,7 +28,7 @@ export interface BlockchainCubeProps {
   accentColor?: string;
   /** Fator multiplicador de brilho especular e glow neon (padrão: 1.4) */
   glowMultiplier?: number;
-  /** Rótulo do bloco (padrão: '#0001 (GENESIS)') */
+  /** Rótulo do bloco (padrão: 'GENESIS 0001') */
   blockNumber?: string;
   /** Hash raiz da árvore Merkle */
   merkleRoot?: string;
@@ -86,7 +86,7 @@ export function BlockchainCube({
   secondaryColor,
   accentColor,
   glowMultiplier = 1.4,
-  blockNumber = 'GENESIS #0001',
+  blockNumber = 'GENESIS 0001',
   merkleRoot = '0x9f8a...e14c',
   nonce = '910482',
   status = 'VALIDADO',

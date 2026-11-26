@@ -1,5 +1,6 @@
 import type { UserPostItem, UserProfileAbout, UserProfileSocials } from './types';
 
+import { varAlpha } from 'minimal-shared/utils';
 import React, { useRef, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
@@ -151,30 +152,20 @@ export function ProfileHome({ onNavigateTab }: Props) {
                 subtitle="Histórico de Atividade"
                 action={
                   <Box
-                    sx={{
+                    sx={(theme) => ({
                       px: 1.15,
                       py: 0.35,
                       borderRadius: '999px',
-                      bgcolor: (theme) =>
-                        theme.palette.mode === 'dark'
-                          ? 'rgba(255, 255, 255, 0.06)'
-                          : 'rgba(255, 255, 255, 0.5)',
-                      border: (theme) =>
-                        theme.palette.mode === 'dark'
-                          ? '1px solid rgba(255, 255, 255, 0.1)'
-                          : '1px solid rgba(30, 35, 41, 0.09)',
-                      boxShadow: (theme) =>
-                        theme.palette.mode === 'dark'
-                          ? 'none'
-                          : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
-                    }}
+                      bgcolor: theme.vars.surfaces.glassOverlay,
+                      border: `1px solid ${theme.vars.borders.subtle}`,
+                    })}
                   >
                     <Typography
                       variant="caption"
                       sx={{
                         fontSize: '0.68rem',
                         fontWeight: 700,
-                        color: 'text.secondary',
+                        color: 'var(--palette-text-secondary)',
                       }}
                     >
                       0 publicações
@@ -185,7 +176,7 @@ export function ProfileHome({ onNavigateTab }: Props) {
 
               {/* Palco Editorial Centralizado */}
               <Box
-                sx={{
+                sx={(theme) => ({
                   position: 'relative',
                   flex: 1,
                   px: { xs: 3, sm: 5 },
@@ -201,10 +192,7 @@ export function ProfileHome({ onNavigateTab }: Props) {
                     content: '""',
                     position: 'absolute',
                     inset: 0,
-                    backgroundImage: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'radial-gradient(rgba(132, 142, 156, 0.14) 1px, transparent 1px)'
-                        : 'radial-gradient(rgba(30, 35, 41, 0.07) 1px, transparent 1px)',
+                    backgroundImage: `radial-gradient(${varAlpha(theme.vars.palette.grey['500Channel'], 0.14)} 1px, transparent 1px)`,
                     backgroundSize: '20px 20px',
                     maskImage:
                       'radial-gradient(ellipse 68% 68% at 50% 48%, black 22%, transparent 82%)',
@@ -212,7 +200,7 @@ export function ProfileHome({ onNavigateTab }: Props) {
                       'radial-gradient(ellipse 68% 68% at 50% 48%, black 22%, transparent 82%)',
                     pointerEvents: 'none',
                   },
-                }}
+                })}
               >
                 {/* Emblema Orbital Triplo de Precisão (Mostrador Carbono & Ouro 24k) */}
                 <Box
@@ -244,20 +232,19 @@ export function ProfileHome({ onNavigateTab }: Props) {
                     }}
                   >
                     <Box
-                      sx={{
+                      sx={(theme) => ({
                         width: 56,
                         height: 56,
                         borderRadius: '14px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        background:
-                          'linear-gradient(145deg, #090C10 0%, #161A22 60%, #242A36 100%)',
-                        color: '#FCD535',
+                        background: theme.vars.gradients.carbonCapsule,
+                        color: theme.vars.palette.primary.light,
                         border: '1px solid rgba(252, 213, 53, 0.42)',
                         boxShadow:
                           '0 0 0 4px rgba(240, 185, 11, 0.12), 0 16px 30px -8px rgba(9, 12, 16, 0.46), 0 4px 16px -4px rgba(240, 185, 11, 0.3), inset 0 1px 0 rgba(252, 213, 53, 0.34)',
-                      }}
+                      })}
                     >
                       <Iconify icon="solar:notes-bold-duotone" width={26} />
                     </Box>
@@ -269,7 +256,7 @@ export function ProfileHome({ onNavigateTab }: Props) {
                   sx={{
                     position: 'relative',
                     zIndex: 1,
-                    color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
+                    color: 'var(--palette-text-primary)',
                     fontWeight: 800,
                     letterSpacing: '-0.02em',
                   }}
@@ -282,7 +269,7 @@ export function ProfileHome({ onNavigateTab }: Props) {
                   sx={{
                     position: 'relative',
                     zIndex: 1,
-                    color: (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
+                    color: 'var(--palette-text-secondary)',
                     maxWidth: 370,
                     mt: 0.75,
                     mb: 2.75,
@@ -300,10 +287,10 @@ export function ProfileHome({ onNavigateTab }: Props) {
                     <Iconify
                       icon="solar:pen-new-round-bold-duotone"
                       width={16}
-                      sx={{ color: '#F0B90B' }}
+                      sx={{ color: 'var(--palette-primary-main)' }}
                     />
                   }
-                  sx={{
+                  sx={(theme) => ({
                     position: 'relative',
                     zIndex: 1,
                     px: 2,
@@ -311,22 +298,15 @@ export function ProfileHome({ onNavigateTab }: Props) {
                     borderRadius: '8px',
                     fontWeight: 700,
                     fontSize: '0.8rem',
-                    color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
-                    bgcolor: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(24, 26, 32, 0.65)'
-                        : 'rgba(255, 255, 255, 0.45)',
-                    border: (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? '1px solid rgba(255, 255, 255, 0.1)'
-                        : '1px solid rgba(240, 185, 11, 0.32)',
+                    color: theme.vars.palette.text.primary,
+                    bgcolor: theme.vars.surfaces.glassOverlay,
+                    border: `1px solid ${theme.vars.borders.institutional}`,
                     transition: 'all 180ms ease',
                     '&:hover': {
-                      borderColor: '#F0B90B',
-                      bgcolor: (theme) =>
-                        theme.palette.mode === 'dark' ? 'rgba(240, 185, 11, 0.14)' : 'rgba(254, 246, 216, 0.78)',
+                      borderColor: theme.vars.palette.primary.main,
+                      bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.14),
                     },
-                  }}
+                  })}
                 >
                   Escrever primeira atualização
                 </Button>

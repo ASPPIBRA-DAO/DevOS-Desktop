@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Menu from '@mui/material/Menu';
@@ -63,27 +64,27 @@ function GoogleDriveIcon() {
     <svg width="42" height="42" viewBox="0 0 87.3 78" fill="none" aria-hidden="true">
       <path
         d="M6.6 66.85l3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8H0c0 1.55.4 3.1 1.2 4.5l5.4 9.35z"
-        fill="#0066DA"
+        fill="var(--palette-info-dark)"
       />
       <path
         d="M43.65 25L29.9 1.2c-1.35.8-2.5 1.9-3.3 3.3L1.2 48.5C.4 49.9 0 51.45 0 53h27.5l16.15-28z"
-        fill="#00AC47"
+        fill="var(--palette-success-main)"
       />
       <path
         d="M73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5H59.8l5.85 11.5 7.9 12.3z"
-        fill="#EA4335"
+        fill="var(--palette-error-main)"
       />
       <path
         d="M43.65 25L57.4 1.2C56.05.4 54.5 0 52.9 0H34.4c-1.6 0-3.15.45-4.5 1.2L43.65 25z"
-        fill="#00832D"
+        fill="var(--palette-success-dark)"
       />
       <path
         d="M59.8 53H27.5L13.75 76.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2L59.8 53z"
-        fill="#2684FC"
+        fill="var(--palette-info-main)"
       />
       <path
         d="M73.4 26.5l-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3L43.65 25 59.8 53h27.45c0-1.55-.4-3.1-1.2-4.5L73.4 26.5z"
-        fill="#FFBA00"
+        fill="var(--palette-warning-main)"
       />
     </svg>
   );
@@ -94,30 +95,30 @@ function IpfsLogoIcon() {
     <svg width="42" height="42" viewBox="0 0 48 48" fill="none" aria-hidden="true">
       <polygon
         points="24,4 42,14.4 42,33.6 24,44 6,33.6 6,14.4"
-        fill="#469EA2"
+        fill="var(--palette-info-main)"
         fillOpacity="0.14"
-        stroke="#469EA2"
+        stroke="var(--palette-info-main)"
         strokeWidth="2.4"
         strokeLinejoin="round"
       />
       <path
         d="M24 4V24M24 24L42 14.4M24 24L6 14.4M24 24V44"
-        stroke="#469EA2"
+        stroke="var(--palette-info-main)"
         strokeWidth="2.2"
         strokeLinejoin="round"
       />
       <path
         d="M6 33.6L24 24L42 33.6"
-        stroke="#65C2CB"
+        stroke="var(--palette-info-light)"
         strokeWidth="1.6"
         strokeDasharray="3 3"
       />
-      <circle cx="24" cy="4" r="3" fill="#469EA2" />
-      <circle cx="42" cy="14.4" r="3" fill="#469EA2" />
-      <circle cx="42" cy="33.6" r="3" fill="#469EA2" />
-      <circle cx="24" cy="44" r="3" fill="#469EA2" />
-      <circle cx="6" cy="33.6" r="3" fill="#469EA2" />
-      <circle cx="6" cy="14.4" r="3" fill="#469EA2" />
+      <circle cx="24" cy="4" r="3" fill="var(--palette-info-main)" />
+      <circle cx="42" cy="14.4" r="3" fill="var(--palette-info-main)" />
+      <circle cx="42" cy="33.6" r="3" fill="var(--palette-info-main)" />
+      <circle cx="24" cy="44" r="3" fill="var(--palette-info-main)" />
+      <circle cx="6" cy="33.6" r="3" fill="var(--palette-info-main)" />
+      <circle cx="6" cy="14.4" r="3" fill="var(--palette-info-main)" />
       <circle cx="24" cy="24" r="3.4" fill="var(--palette-primary-main)" />
     </svg>
   );
@@ -176,7 +177,6 @@ export function IpfsStorageProviders({
   onSelectProvider,
 }: IpfsStorageProvidersProps) {
   const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
 
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [activeProviderId, setActiveProviderId] = useState<string | null>(null);
@@ -258,7 +258,7 @@ export function IpfsStorageProviders({
                 }
               }}
               sx={[
-                getLiquidGlassSx({ isDark, borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
+                getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
                 {
                   p: 3,
                   cursor: onSelectProvider ? 'pointer' : 'default',
@@ -302,7 +302,7 @@ export function IpfsStorageProviders({
                 sx={{
                   height: 6,
                   borderRadius: 3,
-                  bgcolor: alpha(theme.palette.grey[500], isDark ? 0.2 : 0.24),
+                  bgcolor: varAlpha(theme.vars.palette.grey['500Channel'], 0.2),
                   '& .MuiLinearProgress-bar': {
                     borderRadius: 3,
                     bgcolor: item.barColor ?? 'primary.main',

@@ -214,11 +214,8 @@ export function AccountTwoFA() {
             p: 2,
             mb: 3,
             borderRadius: 1.5,
-            bgcolor: (theme) =>
-              theme.palette.mode === 'dark'
-                ? 'rgba(14, 203, 129, 0.12)'
-                : 'rgba(14, 203, 129, 0.08)',
-            border: (theme) => `solid 1px ${theme.palette.success.main}`,
+            bgcolor: 'rgba(14, 203, 129, 0.12)',
+            border: (theme) => `solid 1px ${theme.vars.palette.success.main}`,
             display: 'flex',
             alignItems: 'center',
             gap: 2,
@@ -237,8 +234,8 @@ export function AccountTwoFA() {
             sx={{
               p: 2.5,
               borderRadius: 2,
-              border: (theme) => `solid 1px ${theme.palette.divider}`,
-              bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'grey.900' : 'grey.50'),
+              border: (theme) => `solid 1px ${theme.vars.palette.divider}`,
+              bgcolor: 'background.neutral',
               display: 'flex',
               flexDirection: { xs: 'column', md: 'row' },
               alignItems: { md: 'center' },
@@ -256,7 +253,7 @@ export function AccountTwoFA() {
                   alignItems: 'center',
                   justifyContent: 'center',
                   bgcolor: 'background.paper',
-                  border: (theme) => `solid 1px ${theme.palette.divider}`,
+                  border: (theme) => `solid 1px ${theme.vars.palette.divider}`,
                 }}
               >
                 <Iconify icon="logos:metamask-icon" width={28} />
@@ -322,8 +319,8 @@ export function AccountTwoFA() {
             sx={{
               p: 2.5,
               borderRadius: 2,
-              border: (theme) => `solid 1px ${theme.palette.divider}`,
-              bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'grey.900' : 'grey.50'),
+              border: (theme) => `solid 1px ${theme.vars.palette.divider}`,
+              bgcolor: 'background.neutral',
               display: 'flex',
               flexDirection: { xs: 'column', md: 'row' },
               alignItems: { md: 'center' },
@@ -341,7 +338,7 @@ export function AccountTwoFA() {
                   alignItems: 'center',
                   justifyContent: 'center',
                   bgcolor: 'background.paper',
-                  border: (theme) => `solid 1px ${theme.palette.divider}`,
+                  border: (theme) => `solid 1px ${theme.vars.palette.divider}`,
                 }}
               >
                 <Iconify icon="logos:google-icon" width={24} />
@@ -405,8 +402,8 @@ export function AccountTwoFA() {
             sx={{
               p: 2.5,
               borderRadius: 2,
-              border: (theme) => `solid 1px ${theme.palette.divider}`,
-              bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'grey.900' : 'grey.50'),
+              border: (theme) => `solid 1px ${theme.vars.palette.divider}`,
+              bgcolor: 'background.neutral',
               display: 'flex',
               flexDirection: { xs: 'column', md: 'row' },
               alignItems: { md: 'center' },

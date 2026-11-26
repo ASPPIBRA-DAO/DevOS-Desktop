@@ -1079,4 +1079,110 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       }
     });
   });
+
+  // =========================================================================
+  // 11. FASE 2 (ETAPA E) — Migração Completa de Tokens em Larga Escala (32 Arquivos)
+  // =========================================================================
+  describe('11. FASE 2 (ETAPA E) — Migração de Tokens em Perfil, Conta/Cofre, IPFS/Infraestrutura, PDF Viewer, Ilustrações e Utilitários', () => {
+    it('E.1: deve ter eliminado 100% dos 150 hexadecimais e 97 ternários theme.palette.mode === "dark" dos 6 arquivos de Perfil (src/sections/user/profile-*.tsx)', () => {
+      const rootDir = process.cwd();
+      const e1Files = [
+        'src/sections/user/profile-about.tsx',
+        'src/sections/user/profile-post-input.tsx',
+        'src/sections/user/profile-cover.tsx',
+        'src/sections/user/profile-post-item.tsx',
+        'src/sections/user/profile-home.tsx',
+        'src/sections/user/profile-social-info.tsx',
+      ];
+
+      for (const relFile of e1Files) {
+        const content = fs.readFileSync(path.join(rootDir, relFile), 'utf-8');
+        expect(content, `Hex residual em ${relFile}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+        expect(content, `palette.mode === 'dark' residual em ${relFile}`).not.toMatch(
+          /palette\.mode\s*===\s*['"]dark['"]/
+        );
+      }
+    });
+
+    it('E.2: deve ter eliminado 100% dos 52 hexadecimais e ternários theme.palette.mode === "dark" dos 6 arquivos de Conta e Cofre (account-drawer, account-button, account-*)', () => {
+      const rootDir = process.cwd();
+      const e2Files = [
+        'src/app/layouts/components/account-drawer.tsx',
+        'src/app/layouts/components/account-button.tsx',
+        'src/sections/account/account-general.tsx',
+        'src/sections/account/account-socials.tsx',
+        'src/sections/account/account-change-password.tsx',
+        'src/sections/account/account-2fa.tsx',
+      ];
+
+      for (const relFile of e2Files) {
+        const content = fs.readFileSync(path.join(rootDir, relFile), 'utf-8');
+        expect(content, `Hex residual em ${relFile}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+        expect(content, `palette.mode === 'dark' residual em ${relFile}`).not.toMatch(
+          /palette\.mode\s*===\s*['"]dark['"]/
+        );
+      }
+    });
+
+    it('E.3: deve ter eliminado 100% dos 23 hexadecimais e ternários theme.palette.mode === "dark" dos 4 arquivos de IPFS e Infraestrutura', () => {
+      const rootDir = process.cwd();
+      const e3Files = [
+        'src/modules/ipfs/presentation/components/ipfs-storage-providers.tsx',
+        'src/modules/ipfs/presentation/components/ipfs-bandwidth-chart.tsx',
+        'src/modules/ipfs/presentation/components/ipfs-storage-overview-card.tsx',
+        'src/pages/devos/infrastructure-page.tsx',
+      ];
+
+      for (const relFile of e3Files) {
+        const content = fs.readFileSync(path.join(rootDir, relFile), 'utf-8');
+        expect(content, `Hex residual em ${relFile}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+        expect(content, `palette.mode === 'dark' residual em ${relFile}`).not.toMatch(
+          /palette\.mode\s*===\s*['"]dark['"]/
+        );
+      }
+    });
+
+    it('E.4 & G.4: deve ter eliminado 100% dos 107 hexadecimais dos 16 arquivos de PDF Viewer, Ilustrações, Blockchain Cube e Utilitários, mantendo folha A4 branca em PdfPageCanvas e escopo .bchain-cube-viewport', () => {
+      const rootDir = process.cwd();
+      const e4Files = [
+        'src/shared/components/pdf-viewer/PdfViewerLayout.tsx',
+        'src/shared/components/pdf-viewer/PdfPageCanvas.tsx',
+        'src/shared/components/illustrations/upload-illustration.tsx',
+        'src/shared/components/illustrations/forbidden-illustration.tsx',
+        'src/shared/components/illustrations/server-error-illustration.tsx',
+        'src/shared/components/illustrations/page-not-found-illustration.tsx',
+        'src/shared/components/illustrations/background-shape.tsx',
+        'src/shared/components/blockchain-cube/styles.css',
+        'src/shared/components/blockchain-cube/blockchain-cube.tsx',
+        'src/shared/components/animate/animate-border.tsx',
+        'src/shared/components/file-thumbnail/styles.tsx',
+        'src/shared/components/nav-section/styles/css-vars.ts',
+        'src/shared/components/nav-section/components/nav-subheader.tsx',
+        'src/app/layouts/devos/layout.tsx',
+        'src/shared/components/custom-popover/styles.tsx',
+        'src/shared/components/snackbar/styles.tsx',
+      ];
+
+      for (const relFile of e4Files) {
+        const content = fs.readFileSync(path.join(rootDir, relFile), 'utf-8');
+        expect(content, `Hex residual em ${relFile}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      }
+
+      const bchainCss = fs.readFileSync(
+        path.join(rootDir, 'src/shared/components/blockchain-cube/styles.css'),
+        'utf-8'
+      );
+      expect(bchainCss).not.toContain(':root');
+      expect(bchainCss).toContain('.bchain-cube-viewport');
+      expect(bchainCss).toContain('@media (prefers-reduced-motion: reduce)');
+
+      const pdfPageCanvas = fs.readFileSync(
+        path.join(rootDir, 'src/shared/components/pdf-viewer/PdfPageCanvas.tsx'),
+        'utf-8'
+      );
+      expect(pdfPageCanvas).toContain("bgcolor: 'rgb(255 255 255)'");
+      expect(pdfPageCanvas).toContain("color: 'var(--palette-success-main)'");
+      expect(pdfPageCanvas).toContain("color: 'var(--palette-error-main)'");
+    });
+  });
 });

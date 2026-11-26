@@ -1,6 +1,7 @@
 import type { UserPostItem } from './types';
 
 import React, { useState } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
@@ -61,8 +62,8 @@ export function ProfilePostItem({
             src={post.author.avatarUrl || '/default-avatar.png'}
             alt={post.author.name}
             sx={{
-              bgcolor: '#181A20',
-              color: '#FCD535',
+              bgcolor: 'var(--palette-grey-800)',
+              color: 'var(--palette-primary-light)',
               fontWeight: 700,
               width: 42,
               height: 42,
@@ -77,7 +78,7 @@ export function ProfilePostItem({
               sx={{
                 fontWeight: 800,
                 letterSpacing: '-0.01em',
-                color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
+                color: 'var(--palette-text-primary)',
               }}
             >
               {post.author.name}
@@ -85,7 +86,7 @@ export function ProfilePostItem({
             <Typography
               variant="caption"
               sx={{
-                color: (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
+                color: 'var(--palette-text-secondary)',
                 fontWeight: 600,
               }}
             >
@@ -96,17 +97,11 @@ export function ProfilePostItem({
 
         <IconButton
           size="small"
-          sx={{
-            border: (theme) =>
-              theme.palette.mode === 'dark'
-                ? '1px solid rgba(255, 255, 255, 0.1)'
-                : '1px solid rgba(30, 35, 41, 0.09)',
-            bgcolor: (theme) =>
-              theme.palette.mode === 'dark'
-                ? 'rgba(255, 255, 255, 0.05)'
-                : 'rgba(255, 255, 255, 0.45)',
+          sx={(theme) => ({
+            border: `1px solid ${theme.vars.borders.subtle}`,
+            bgcolor: theme.vars.surfaces.glassOverlay,
             borderRadius: '10px',
-          }}
+          })}
         >
           <Iconify icon="solar:menu-dots-bold-duotone" />
         </IconButton>
@@ -116,7 +111,7 @@ export function ProfilePostItem({
       <Typography
         variant="body2"
         sx={{
-          color: 'text.primary',
+          color: 'var(--palette-text-primary)',
           mb: 2,
           lineHeight: 1.68,
           fontSize: '0.92rem',
@@ -128,15 +123,12 @@ export function ProfilePostItem({
       {/* Mídia da Postagem */}
       {post.media && (
         <Box
-          sx={{
+          sx={(theme) => ({
             borderRadius: '12px',
             overflow: 'hidden',
             mb: 2,
-            border: (theme) =>
-              theme.palette.mode === 'dark'
-                ? '1px solid rgba(255, 255, 255, 0.09)'
-                : '1px solid rgba(30, 35, 41, 0.08)',
-          }}
+            border: `1px solid ${theme.vars.borders.subtle}`,
+          })}
         >
           <Image
             alt="Post media"
@@ -158,7 +150,7 @@ export function ProfilePostItem({
       >
         <Box
           onClick={handleLike}
-          sx={{
+          sx={(theme) => ({
             display: 'inline-flex',
             alignItems: 'center',
             gap: 0.75,
@@ -167,28 +159,21 @@ export function ProfilePostItem({
             borderRadius: '999px',
             cursor: 'pointer',
             bgcolor: hasLiked
-              ? (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? 'rgba(246, 70, 93, 0.16)'
-                    : 'rgba(254, 236, 239, 0.8)'
-              : (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? 'rgba(255, 255, 255, 0.05)'
-                    : 'rgba(255, 255, 255, 0.45)',
-            border: hasLiked
-              ? '1px solid rgba(246, 70, 93, 0.4)'
-              : (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? '1px solid rgba(255, 255, 255, 0.1)'
-                    : '1px solid rgba(30, 35, 41, 0.09)',
+              ? varAlpha(theme.vars.palette.error.mainChannel, 0.16)
+              : theme.vars.surfaces.glassOverlay,
+            border: `1px solid ${
+              hasLiked
+                ? varAlpha(theme.vars.palette.error.mainChannel, 0.4)
+                : theme.vars.borders.subtle
+            }`,
             transition: 'all 180ms ease',
             '&:hover': {
-              borderColor: 'rgba(246, 70, 93, 0.45)',
+              borderColor: varAlpha(theme.vars.palette.error.mainChannel, 0.45),
             },
-          }}
+          })}
         >
-          <Iconify icon="solar:heart-bold-duotone" width={18} sx={{ color: '#F6465D' }} />
-          <Typography variant="caption" sx={{ fontWeight: 800, color: 'text.primary' }}>
+          <Iconify icon="solar:heart-bold-duotone" width={18} sx={{ color: 'var(--palette-error-main)' }} />
+          <Typography variant="caption" sx={{ fontWeight: 800, color: 'var(--palette-text-primary)' }}>
             {likes}
           </Typography>
         </Box>
@@ -196,35 +181,23 @@ export function ProfilePostItem({
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
           <IconButton
             size="small"
-            sx={{
+            sx={(theme) => ({
               borderRadius: '10px',
-              bgcolor: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? 'rgba(255, 255, 255, 0.05)'
-                  : 'rgba(255, 255, 255, 0.45)',
-              border: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? '1px solid rgba(255, 255, 255, 0.1)'
-                  : '1px solid rgba(30, 35, 41, 0.09)',
-            }}
+              bgcolor: theme.vars.surfaces.glassOverlay,
+              border: `1px solid ${theme.vars.borders.subtle}`,
+            })}
           >
-            <Iconify icon="solar:chat-round-dots-bold-duotone" width={17} sx={{ color: 'text.secondary' }} />
+            <Iconify icon="solar:chat-round-dots-bold-duotone" width={17} sx={{ color: 'var(--palette-text-secondary)' }} />
           </IconButton>
           <IconButton
             size="small"
-            sx={{
+            sx={(theme) => ({
               borderRadius: '10px',
-              bgcolor: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? 'rgba(255, 255, 255, 0.05)'
-                  : 'rgba(255, 255, 255, 0.45)',
-              border: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? '1px solid rgba(255, 255, 255, 0.1)'
-                  : '1px solid rgba(30, 35, 41, 0.09)',
-            }}
+              bgcolor: theme.vars.surfaces.glassOverlay,
+              border: `1px solid ${theme.vars.borders.subtle}`,
+            })}
           >
-            <Iconify icon="solar:share-bold-duotone" width={17} sx={{ color: 'text.secondary' }} />
+            <Iconify icon="solar:share-bold-duotone" width={17} sx={{ color: 'var(--palette-text-secondary)' }} />
           </IconButton>
         </Stack>
       </Stack>
@@ -233,14 +206,11 @@ export function ProfilePostItem({
       {comments.length > 0 && (
         <Stack
           spacing={1.5}
-          sx={{
+          sx={(theme) => ({
             mt: 1.5,
             pt: 1.75,
-            borderTop: (theme) =>
-              theme.palette.mode === 'dark'
-                ? '1px solid rgba(255, 255, 255, 0.07)'
-                : '1px solid rgba(30, 35, 41, 0.07)',
-          }}
+            borderTop: `1px solid ${theme.vars.borders.subtle}`,
+          })}
         >
           {comments.map((comment) => (
             <Stack key={comment.id} direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
@@ -252,35 +222,29 @@ export function ProfilePostItem({
                   height: 32,
                   fontSize: '0.75rem',
                   fontWeight: 700,
-                  bgcolor: '#181A20',
-                  color: '#FCD535',
+                  bgcolor: 'var(--palette-grey-800)',
+                  color: 'var(--palette-primary-light)',
                 }}
               />
 
               <Box
-                sx={{
+                sx={(theme) => ({
                   flexGrow: 1,
                   p: 1.5,
                   borderRadius: '11px',
-                  bgcolor: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? 'rgba(11, 14, 17, 0.42)'
-                      : 'rgba(255, 255, 255, 0.4)',
-                  border: (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? '1px solid rgba(255, 255, 255, 0.08)'
-                      : '1px solid rgba(30, 35, 41, 0.08)',
-                }}
+                  bgcolor: theme.vars.surfaces.glassOverlay,
+                  border: `1px solid ${theme.vars.borders.subtle}`,
+                })}
               >
                 <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
                   <Typography variant="subtitle2" sx={{ fontWeight: 800, fontSize: '0.8rem' }}>
                     {comment.author.name}
                   </Typography>
-                  <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.7rem' }}>
+                  <Typography variant="caption" sx={{ color: 'var(--palette-text-secondary)', fontSize: '0.7rem' }}>
                     {comment.createdAt}
                   </Typography>
                 </Stack>
-                <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: '0.82rem', lineHeight: 1.5 }}>
+                <Typography variant="body2" sx={{ color: 'var(--palette-text-secondary)', fontSize: '0.82rem', lineHeight: 1.5 }}>
                   {comment.message}
                 </Typography>
               </Box>
@@ -299,37 +263,28 @@ export function ProfilePostItem({
             height: 34,
             fontSize: '0.75rem',
             fontWeight: 700,
-            bgcolor: '#181A20',
-            color: '#FCD535',
+            bgcolor: 'var(--palette-grey-800)',
+            color: 'var(--palette-primary-light)',
           }}
         />
 
         <Box
-          sx={{
+          sx={(theme) => ({
             flexGrow: 1,
             display: 'flex',
             alignItems: 'center',
             borderRadius: '11px',
-            bgcolor: (theme) =>
-              theme.palette.mode === 'dark'
-                ? 'rgba(11, 14, 17, 0.48)'
-                : 'rgba(255, 255, 255, 0.42)',
-            border: (theme) =>
-              theme.palette.mode === 'dark'
-                ? '1px solid rgba(255, 255, 255, 0.09)'
-                : '1px solid rgba(30, 35, 41, 0.1)',
+            bgcolor: theme.vars.surfaces.glassOverlay,
+            border: `1px solid ${theme.vars.borders.subtle}`,
             px: 1.5,
             py: 0.5,
             transition: 'all 180ms ease',
             '&:focus-within': {
-              bgcolor: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? 'rgba(11, 14, 17, 0.78)'
-                  : 'rgba(255, 255, 255, 0.78)',
-              borderColor: '#F0B90B',
-              boxShadow: '0 0 0 3px rgba(240, 185, 11, 0.18)',
+              bgcolor: theme.vars.surfaces.translucent,
+              borderColor: theme.vars.palette.primary.main,
+              boxShadow: `0 0 0 3px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.18)}`,
             },
-          }}
+          })}
         >
           <InputBase
             fullWidth
@@ -340,10 +295,10 @@ export function ProfilePostItem({
             sx={{ fontSize: '0.85rem' }}
           />
 
-          <IconButton size="small" sx={{ color: '#707A8A' }}>
+          <IconButton size="small" sx={{ color: 'var(--palette-text-secondary)' }}>
             <Iconify icon="solar:gallery-add-bold-duotone" width={18} />
           </IconButton>
-          <IconButton size="small" sx={{ color: '#707A8A' }}>
+          <IconButton size="small" sx={{ color: 'var(--palette-text-secondary)' }}>
             <Iconify icon="solar:smile-circle-bold-duotone" width={18} />
           </IconButton>
         </Box>

@@ -78,7 +78,7 @@ export const NavSubheader = styled(
   },
   ...theme.applyStyles('dark', {
     '&::before': {
-      backgroundColor: '#FCD535',
+      backgroundColor: theme.vars.palette.primary.light,
       boxShadow: open ? '0 0 12px rgba(252, 213, 53, 0.85)' : '0 0 5px rgba(240, 185, 11, 0.55)',
       opacity: open ? 1 : 0.6,
     },

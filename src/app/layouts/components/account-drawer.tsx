@@ -2,6 +2,7 @@ import type { IconButtonProps } from '@mui/material/IconButton';
 
 import { useCallback } from 'react';
 import { useLocation } from 'react-router';
+import { varAlpha } from 'minimal-shared/utils';
 import { useBoolean } from 'minimal-shared/hooks';
 
 import Box from '@mui/material/Box';
@@ -205,17 +206,14 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
             },
           },
           paper: {
-            sx: (theme) => {
-              const isDark = theme.palette.mode === 'dark';
-              return {
-                ...getLiquidGlassSx({ isDark, borderRadius: 0, borderWidth: 1.5, enableBlur: true }),
-                position: 'fixed',
-                width: { xs: '100%', sm: 344 },
-                maxWidth: '100vw',
-                display: 'flex',
-                flexDirection: 'column',
-                overflow: 'hidden',
-              };
+            sx: {
+              ...getLiquidGlassSx({ borderRadius: 0, borderWidth: 1.5, enableBlur: true }),
+              position: 'fixed',
+              width: { xs: '100%', sm: 344 },
+              maxWidth: '100vw',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
             },
           },
         }}
@@ -223,20 +221,19 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
         {/* Barra Superior da Gaveta (Vidro Lapidado) */}
         <Stack
           direction="row"
-          sx={{
+          sx={(theme) => ({
             px: 2.25,
             py: 1.25,
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: (theme) =>
-              theme.palette.mode === 'dark'
-                ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.008) 100%)'
-                : 'linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 100%)',
-            borderBottom: (theme) =>
-              theme.palette.mode === 'dark'
-                ? '1px solid rgba(255, 255, 255, 0.07)'
-                : '1px solid rgba(30, 35, 41, 0.07)',
-          }}
+            background:
+              'linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 100%)',
+            borderBottom: `1px solid ${theme.vars.borders.subtle}`,
+            ...theme.applyStyles('dark', {
+              background:
+                'linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.008) 100%)',
+            }),
+          })}
         >
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Box
@@ -244,7 +241,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                 width: 7,
                 height: 7,
                 borderRadius: '50%',
-                bgcolor: isCredentialActive ? '#0ECB81' : '#F0B90B',
+                bgcolor: isCredentialActive ? 'success.main' : 'primary.main',
                 boxShadow: isCredentialActive
                   ? '0 0 8px rgba(14, 203, 129, 0.7)'
                   : '0 0 8px rgba(240, 185, 11, 0.65)',
@@ -268,22 +265,16 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
             size="small"
             onClick={onClose}
             aria-label="Fechar menu da conta"
-            sx={{
+            sx={(theme) => ({
               color: 'text.secondary',
-              bgcolor: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? 'rgba(255, 255, 255, 0.06)'
-                  : 'rgba(255, 255, 255, 0.58)',
-              border: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? '1px solid rgba(255, 255, 255, 0.1)'
-                  : '1px solid rgba(30, 35, 41, 0.09)',
+              bgcolor: theme.vars.surfaces.translucent,
+              border: `1px solid ${theme.vars.borders.subtle}`,
               borderRadius: '9px',
               '&:hover': {
                 color: 'text.primary',
-                borderColor: 'rgba(240, 185, 11, 0.45)',
+                borderColor: varAlpha(theme.vars.palette.primary.mainChannel, 0.45),
               },
-            }}
+            })}
           >
             <Iconify icon="solar:close-circle-bold-duotone" width={18} />
           </IconButton>
@@ -305,7 +296,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
             <AnimateBorder
               sx={{ mb: 1.25, p: '4px', width: 76, height: 76, borderRadius: '50%' }}
               slotProps={{
-                primaryBorder: { size: 94, sx: { color: '#F0B90B' } },
+                primaryBorder: { size: 94, sx: { color: 'primary.main' } },
               }}
             >
               <Avatar
@@ -314,8 +305,8 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                 sx={{
                   width: 1,
                   height: 1,
-                  bgcolor: '#181A20',
-                  color: '#FCD535',
+                  bgcolor: 'grey.800',
+                  color: 'primary.light',
                   fontSize: '1.35rem',
                   fontWeight: 800,
                   '& .MuiAvatar-img': {
@@ -348,7 +339,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                   component="span"
                   sx={{
                     display: 'inline-flex',
-                    color: isVerified ? '#F0B90B' : 'text.disabled',
+                    color: isVerified ? 'primary.main' : 'text.disabled',
                     flexShrink: 0,
                   }}
                 >
@@ -369,7 +360,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
           {/* Mini-Placa Metálica do Cofre Local */}
           <Box sx={{ px: 2.25, pb: 1.75 }}>
             <Box
-              sx={{
+              sx={(theme) => ({
                 position: 'relative',
                 p: 1.35,
                 borderRadius: '12px',
@@ -377,23 +368,23 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                 backgroundImage: [
                   'repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.018) 0px, rgba(255, 255, 255, 0.018) 1px, transparent 1px, transparent 8px)',
                   'radial-gradient(circle at 92% 8%, rgba(240, 185, 11, 0.18) 0%, transparent 58%)',
-                  'linear-gradient(145deg, #090C10 0%, #13171F 55%, #1A1F29 100%)',
+                  theme.vars.gradients.carbonCapsule,
                 ].join(', '),
-                border: '1px solid rgba(240, 185, 11, 0.28)',
+                border: `1px solid ${theme.vars.borders.institutional}`,
                 boxShadow:
                   '0 10px 22px -10px rgba(9, 12, 16, 0.48), inset 0 1px 0 rgba(252, 213, 53, 0.24)',
-              }}
+              })}
             >
               <Stack
                 direction="row"
                 sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.9 }}
               >
                 <Stack direction="row" spacing={0.65} sx={{ alignItems: 'center' }}>
-                  <Iconify icon="solar:shield-check-bold-duotone" width={14} sx={{ color: '#FCD535' }} />
+                  <Iconify icon="solar:shield-check-bold-duotone" width={14} sx={{ color: 'primary.light' }} />
                   <Typography
                     variant="caption"
                     sx={{
-                      color: '#C2C8D1',
+                      color: 'grey.300',
                       fontSize: '0.62rem',
                       fontWeight: 700,
                       letterSpacing: '0.09em',
@@ -411,7 +402,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                     fontWeight: 800,
                     letterSpacing: '0.05em',
                     textTransform: 'uppercase',
-                    color: isCredentialActive ? '#0ECB81' : '#FCD535',
+                    color: isCredentialActive ? 'success.main' : 'primary.light',
                   }}
                 >
                   {isCredentialActive ? publicWalletNetwork || 'Ativo' : 'Pendente'}
@@ -437,7 +428,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                     <Iconify
                       icon="solar:hashtag-square-bold-duotone"
                       width={15}
-                      sx={{ color: resolvedUserNumber ? '#FCD535' : '#848E9C', flexShrink: 0 }}
+                      sx={{ color: resolvedUserNumber ? 'primary.light' : 'grey.500', flexShrink: 0 }}
                     />
                     <Typography
                       variant="caption"
@@ -445,7 +436,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                       sx={{
                         fontFamily: resolvedUserNumber ? 'monospace' : 'inherit',
                         fontWeight: resolvedUserNumber ? 700 : 500,
-                        color: resolvedUserNumber ? '#EAECEF' : '#9AA3B0',
+                        color: resolvedUserNumber ? 'grey.200' : 'grey.400',
                         fontSize: '0.72rem',
                       }}
                     >
@@ -460,8 +451,8 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                         onClick={() => handleCopy(resolvedUserNumber, 'Número do usuário')}
                         sx={{
                           p: 0.3,
-                          color: '#C2C8D1',
-                          '&:hover': { color: '#FCD535' },
+                          color: 'grey.300',
+                          '&:hover': { color: 'primary.light' },
                         }}
                       >
                         <Iconify icon="solar:copy-bold-duotone" width={14} />
@@ -488,7 +479,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                     <Iconify
                       icon="solar:wallet-money-bold-duotone"
                       width={15}
-                      sx={{ color: publicWalletAddress ? '#0ECB81' : '#848E9C', flexShrink: 0 }}
+                      sx={{ color: publicWalletAddress ? 'success.main' : 'grey.500', flexShrink: 0 }}
                     />
                     <Typography
                       variant="caption"
@@ -496,7 +487,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                       sx={{
                         fontFamily: publicWalletAddress ? 'monospace' : 'inherit',
                         fontWeight: publicWalletAddress ? 700 : 500,
-                        color: publicWalletAddress ? '#EAECEF' : '#9AA3B0',
+                        color: publicWalletAddress ? 'grey.200' : 'grey.400',
                         fontSize: '0.72rem',
                       }}
                     >
@@ -513,8 +504,8 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                         onClick={() => handleCopy(publicWalletAddress, 'Endereço da carteira')}
                         sx={{
                           p: 0.3,
-                          color: '#C2C8D1',
-                          '&:hover': { color: '#FCD535' },
+                          color: 'grey.300',
+                          '&:hover': { color: 'primary.light' },
                         }}
                       >
                         <Iconify icon="solar:copy-bold-duotone" width={14} />
@@ -538,12 +529,12 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                     borderRadius: '8px',
                     fontSize: '0.72rem',
                     fontWeight: 700,
-                    color: '#FCD535',
+                    color: 'primary.light',
                     bgcolor: 'rgba(240, 185, 11, 0.12)',
                     border: '1px solid rgba(240, 185, 11, 0.32)',
                     '&:hover': {
                       bgcolor: 'rgba(240, 185, 11, 0.22)',
-                      borderColor: '#FCD535',
+                      borderColor: 'primary.light',
                     },
                   }}
                 >
@@ -556,16 +547,13 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
           {/* Navegação Rápida da Conta (Rotas Reais + Solar Duotone) */}
           <MenuList
             disablePadding
-            sx={{
+            sx={(theme) => ({
               py: 1.25,
               px: 1.75,
-              borderTop: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? '1px dashed rgba(255, 255, 255, 0.1)'
-                  : '1px dashed rgba(30, 35, 41, 0.11)',
+              borderTop: `1px dashed ${theme.vars.borders.subtle}`,
               '& li': { p: 0, mb: 0.3 },
               '& li:last-of-type': { mb: 0 },
-            }}
+            })}
           >
             {items.map((item) => {
               const active = isItemActive(item);
@@ -584,7 +572,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                     href={item.href}
                     underline="none"
                     onClick={onClose}
-                    sx={{
+                    sx={(theme) => ({
                       px: 1.15,
                       py: 0.65,
                       width: 1,
@@ -595,34 +583,24 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                       color: active ? 'text.primary' : 'text.secondary',
                       fontWeight: active ? 700 : 600,
                       fontSize: '0.82rem',
-                      bgcolor: active
-                        ? (theme) =>
-                            theme.palette.mode === 'dark'
-                              ? 'rgba(240, 185, 11, 0.14)'
-                              : 'rgba(254, 246, 216, 0.72)'
-                        : 'transparent',
+                      bgcolor: active ? theme.vars.surfaces.primary : 'transparent',
                       border: active
-                        ? '1px solid rgba(240, 185, 11, 0.36)'
+                        ? `1px solid ${varAlpha(theme.vars.palette.primary.mainChannel, 0.36)}`
                         : '1px solid transparent',
                       transition: 'all 180ms ease',
                       '&:hover': {
                         color: 'text.primary',
-                        bgcolor: (theme) =>
-                          active
-                            ? theme.palette.mode === 'dark'
-                              ? 'rgba(240, 185, 11, 0.2)'
-                              : 'rgba(254, 246, 216, 0.9)'
-                            : theme.palette.mode === 'dark'
-                              ? 'rgba(255, 255, 255, 0.05)'
-                              : 'rgba(255, 255, 255, 0.55)',
+                        bgcolor: active
+                          ? varAlpha(theme.vars.palette.primary.mainChannel, 0.2)
+                          : theme.vars.surfaces.translucent,
                         borderColor: active
-                          ? 'rgba(240, 185, 11, 0.48)'
-                          : 'rgba(240, 185, 11, 0.22)',
+                          ? varAlpha(theme.vars.palette.primary.mainChannel, 0.48)
+                          : varAlpha(theme.vars.palette.primary.mainChannel, 0.22),
                       },
-                    }}
+                    })}
                   >
                     <Box
-                      sx={{
+                      sx={(theme) => ({
                         width: 28,
                         height: 28,
                         borderRadius: '8px',
@@ -631,19 +609,13 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                         justifyContent: 'center',
                         flexShrink: 0,
                         background: active
-                          ? 'linear-gradient(145deg, #161A22 0%, #262C36 100%)'
-                          : (theme) =>
-                              theme.palette.mode === 'dark'
-                                ? 'rgba(255, 255, 255, 0.06)'
-                                : 'rgba(255, 255, 255, 0.62)',
-                        color: active ? '#FCD535' : 'text.secondary',
+                          ? theme.vars.gradients.carbonCapsule
+                          : theme.vars.surfaces.translucent,
+                        color: active ? 'primary.light' : 'text.secondary',
                         border: active
-                          ? '1px solid rgba(252, 213, 53, 0.4)'
-                          : (theme) =>
-                              theme.palette.mode === 'dark'
-                                ? '1px solid rgba(255, 255, 255, 0.08)'
-                                : '1px solid rgba(30, 35, 41, 0.08)',
-                      }}
+                          ? `1px solid ${varAlpha(theme.vars.palette.primary.lightChannel, 0.4)}`
+                          : `1px solid ${theme.vars.borders.subtle}`,
+                      })}
                     >
                       <Iconify icon={item.icon} width={16} />
                     </Box>
@@ -658,7 +630,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                           width: 6,
                           height: 6,
                           borderRadius: '50%',
-                          bgcolor: '#F0B90B',
+                          bgcolor: 'primary.main',
                         }}
                       />
                     )}
@@ -671,41 +643,32 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
 
         {/* Rodapé: Ação Real de Segurança (Trancar Cofre Local) */}
         <Box
-          sx={{
+          sx={(theme) => ({
             px: 2.25,
             py: 1.5,
-            borderTop: (theme) =>
-              theme.palette.mode === 'dark'
-                ? '1px solid rgba(255, 255, 255, 0.07)'
-                : '1px solid rgba(30, 35, 41, 0.07)',
-            background: (theme) =>
-              theme.palette.mode === 'dark'
-                ? 'rgba(11, 14, 17, 0.45)'
-                : 'rgba(255, 255, 255, 0.32)',
-          }}
+            borderTop: `1px solid ${theme.vars.borders.subtle}`,
+            background: theme.vars.surfaces.translucent,
+          })}
         >
           <Button
             fullWidth
             size="medium"
             onClick={() => void handleLockVault()}
             startIcon={<Iconify icon="solar:lock-keyhole-bold-duotone" width={18} />}
-            sx={{
+            sx={(theme) => ({
               py: 0.85,
               borderRadius: '10px',
               fontWeight: 800,
               fontSize: '0.83rem',
-              color: '#F6465D',
-              bgcolor: (theme) =>
-                theme.palette.mode === 'dark'
-                  ? 'rgba(246, 70, 93, 0.14)'
-                  : 'rgba(254, 236, 239, 0.78)',
-              border: '1px solid rgba(246, 70, 93, 0.34)',
+              color: 'error.main',
+              bgcolor: varAlpha(theme.vars.palette.error.mainChannel, 0.14),
+              border: `1px solid ${varAlpha(theme.vars.palette.error.mainChannel, 0.34)}`,
               transition: 'all 180ms ease',
               '&:hover': {
-                bgcolor: 'rgba(246, 70, 93, 0.22)',
-                borderColor: '#F6465D',
+                bgcolor: varAlpha(theme.vars.palette.error.mainChannel, 0.22),
+                borderColor: 'error.main',
               },
-            }}
+            })}
           >
             Trancar Cofre
           </Button>

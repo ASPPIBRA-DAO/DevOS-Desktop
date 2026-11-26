@@ -42,7 +42,7 @@ export const SOCIAL_FIELDS = [
     name: 'linkedin',
     label: 'LinkedIn',
     icon: 'socials:linkedin',
-    color: '#0A66C2',
+    color: 'var(--palette-info-main)',
   },
   {
     name: 'twitter',
@@ -54,13 +54,13 @@ export const SOCIAL_FIELDS = [
     name: 'instagram',
     label: 'Instagram',
     icon: 'socials:instagram',
-    color: '#DF3E30',
+    color: 'var(--palette-error-main)',
   },
   {
     name: 'facebook',
     label: 'Facebook',
     icon: 'socials:facebook',
-    color: '#1877F2',
+    color: 'var(--palette-info-dark)',
   },
 ] as const satisfies readonly SocialFieldConfig[];
 

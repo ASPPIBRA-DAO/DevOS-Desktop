@@ -1,6 +1,7 @@
 import type { UserProfileAbout } from './types';
 
 import React from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
@@ -85,7 +86,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
         subtitle="Dossiê Soberano"
         action={
           <Box
-            sx={{
+            sx={(theme) => ({
               px: 1.1,
               py: 0.35,
               borderRadius: '999px',
@@ -93,41 +94,44 @@ export function ProfileAbout({ about, onConfigure }: Props) {
               alignItems: 'center',
               gap: 0.65,
               bgcolor: isCredentialConfigured
-                ? (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? 'rgba(14, 203, 129, 0.14)'
-                      : 'rgba(230, 251, 243, 0.78)'
-                : (theme) =>
-                    theme.palette.mode === 'dark'
-                      ? 'rgba(240, 185, 11, 0.14)'
-                      : 'rgba(254, 246, 216, 0.8)',
-              border: isCredentialConfigured
-                ? '1px solid rgba(14, 203, 129, 0.35)'
-                : '1px solid rgba(240, 185, 11, 0.38)',
-            }}
+                ? varAlpha(theme.vars.palette.success.mainChannel, 0.14)
+                : varAlpha(theme.vars.palette.primary.mainChannel, 0.14),
+              border: `1px solid ${
+                isCredentialConfigured
+                  ? varAlpha(theme.vars.palette.success.mainChannel, 0.35)
+                  : theme.vars.borders.institutional
+              }`,
+            })}
           >
             <Box
-              sx={{
+              sx={(theme) => ({
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                bgcolor: isCredentialConfigured ? '#0ECB81' : '#F0B90B',
+                bgcolor: isCredentialConfigured
+                  ? theme.vars.palette.success.main
+                  : theme.vars.palette.primary.main,
                 boxShadow: isCredentialConfigured
                   ? '0 0 8px rgba(14, 203, 129, 0.7)'
                   : '0 0 8px rgba(240, 185, 11, 0.55)',
-              }}
+              })}
             />
             <Typography
               variant="caption"
-              sx={{
+              sx={(theme) => ({
                 fontSize: '0.64rem',
                 fontWeight: 800,
                 letterSpacing: '0.05em',
                 textTransform: 'uppercase',
                 color: isCredentialConfigured
-                  ? '#0ECB81'
-                  : (theme) => (theme.palette.mode === 'dark' ? '#FCD535' : '#B88600'),
-              }}
+                  ? theme.vars.palette.success.dark
+                  : theme.vars.palette.primary.darker,
+                ...theme.applyStyles('dark', {
+                  color: isCredentialConfigured
+                    ? theme.vars.palette.success.main
+                    : theme.vars.palette.primary.light,
+                }),
+              })}
             >
               {isCredentialConfigured ? 'Ativo' : 'Pendente'}
             </Typography>
@@ -138,7 +142,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
       <Box sx={{ px: 3, py: 2.5 }}>
       {/* Placa Criptográfica Metal Black Card (Micro-Guilloché Carbono Escovado & Ouro 24k) */}
       <Box
-        sx={{
+        sx={(theme) => ({
           position: 'relative',
           p: 2,
           mb: 2.25,
@@ -147,9 +151,9 @@ export function ProfileAbout({ about, onConfigure }: Props) {
           backgroundImage: [
             'repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.018) 0px, rgba(255, 255, 255, 0.018) 1px, transparent 1px, transparent 8px)',
             'radial-gradient(circle at 92% 8%, rgba(240, 185, 11, 0.18) 0%, rgba(240, 185, 11, 0) 56%)',
-            'linear-gradient(145deg, #090C10 0%, #13171F 54%, #1A1F29 100%)',
+            theme.vars.gradients.carbonCapsule,
           ].join(', '),
-          border: '1px solid rgba(240, 185, 11, 0.28)',
+          border: `1px solid ${theme.vars.borders.institutional}`,
           boxShadow:
             '0 16px 30px -12px rgba(9, 12, 16, 0.54), inset 0 1px 0 rgba(252, 213, 53, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.05)',
           '&::before': {
@@ -159,11 +163,10 @@ export function ProfileAbout({ about, onConfigure }: Props) {
             left: 14,
             right: 14,
             height: '1px',
-            background:
-              'linear-gradient(90deg, transparent 0%, rgba(252, 213, 53, 0.65) 50%, transparent 100%)',
+            background: theme.vars.gradients.goldAccentLine,
             pointerEvents: 'none',
           },
-        }}
+        })}
       >
         <Stack
           direction="row"
@@ -176,11 +179,11 @@ export function ProfileAbout({ about, onConfigure }: Props) {
           }}
         >
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-            <Iconify icon="solar:shield-check-bold-duotone" width={15} sx={{ color: '#FCD535' }} />
+            <Iconify icon="solar:shield-check-bold-duotone" width={15} sx={{ color: 'var(--palette-primary-light)' }} />
             <Typography
               variant="caption"
               sx={{
-                color: '#C2C8D1',
+                color: 'var(--palette-grey-300)',
                 fontSize: '0.64rem',
                 fontWeight: 700,
                 letterSpacing: '0.1em',
@@ -203,7 +206,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
             >
               <Typography
                 variant="caption"
-                sx={{ color: '#FCD535', fontWeight: 800, fontSize: '0.64rem', letterSpacing: '0.03em' }}
+                sx={{ color: 'var(--palette-primary-light)', fontWeight: 800, fontSize: '0.64rem', letterSpacing: '0.03em' }}
               >
                 {about.walletNetwork}
               </Typography>
@@ -223,7 +226,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                   borderRadius: '999px',
                   fontSize: '0.66rem',
                   fontWeight: 700,
-                  color: '#FCD535',
+                  color: 'var(--palette-primary-light)',
                   bgcolor: 'rgba(240, 185, 11, 0.12)',
                   border: '1px solid rgba(240, 185, 11, 0.3)',
                   '& .MuiButton-endIcon': { ml: 0.35 },
@@ -258,7 +261,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
             <Typography
               variant="caption"
               sx={{
-                color: '#9AA3B0',
+                color: 'var(--palette-grey-400)',
                 fontSize: '0.68rem',
                 fontWeight: 600,
                 display: 'block',
@@ -277,7 +280,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                   icon="solar:hashtag-square-bold-duotone"
                   width={17}
                   sx={{
-                    color: hasUserNumber ? '#FCD535' : '#9AA3B0',
+                    color: hasUserNumber ? 'var(--palette-primary-light)' : 'var(--palette-grey-400)',
                     flexShrink: 0,
                   }}
                 />
@@ -286,7 +289,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                   sx={{
                     fontFamily: hasUserNumber ? 'monospace' : 'inherit',
                     fontWeight: hasUserNumber ? 800 : 500,
-                    color: hasUserNumber ? '#EAECEF' : '#C2C8D1',
+                    color: hasUserNumber ? 'var(--palette-grey-200)' : 'var(--palette-grey-300)',
                     letterSpacing: hasUserNumber ? '0.02em' : 0,
                   }}
                 >
@@ -300,9 +303,9 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                     size="small"
                     onClick={() => handleCopy(about.userNumber || '', 'Número do usuário')}
                     sx={{
-                      color: '#C2C8D1',
+                      color: 'var(--palette-grey-300)',
                       bgcolor: 'rgba(255, 255, 255, 0.06)',
-                      '&:hover': { bgcolor: 'rgba(240, 185, 11, 0.22)', color: '#FCD535' },
+                      '&:hover': { bgcolor: 'rgba(240, 185, 11, 0.22)', color: 'var(--palette-primary-light)' },
                     }}
                   >
                     <Iconify icon="solar:copy-bold-duotone" width={15} />
@@ -330,7 +333,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
             <Typography
               variant="caption"
               sx={{
-                color: '#9AA3B0',
+                color: 'var(--palette-grey-400)',
                 fontSize: '0.68rem',
                 fontWeight: 600,
                 display: 'block',
@@ -350,14 +353,14 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                   <Iconify
                     icon="solar:wallet-money-bold-duotone"
                     width={17}
-                    sx={{ color: '#0ECB81', flexShrink: 0 }}
+                    sx={{ color: 'var(--palette-success-main)', flexShrink: 0 }}
                   />
                   <Typography
                     variant="caption"
                     sx={{
                       fontFamily: 'monospace',
                       fontWeight: 700,
-                      color: '#EAECEF',
+                      color: 'var(--palette-grey-200)',
                       wordBreak: 'break-all',
                     }}
                   >
@@ -371,9 +374,9 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                       handleCopy(about.walletAddress || '', 'Endereço público da carteira')
                     }
                     sx={{
-                      color: '#C2C8D1',
+                      color: 'var(--palette-grey-300)',
                       bgcolor: 'rgba(255, 255, 255, 0.06)',
-                      '&:hover': { bgcolor: 'rgba(240, 185, 11, 0.22)', color: '#FCD535' },
+                      '&:hover': { bgcolor: 'rgba(240, 185, 11, 0.22)', color: 'var(--palette-primary-light)' },
                     }}
                   >
                     <Iconify icon="solar:copy-bold-duotone" width={15} />
@@ -385,11 +388,11 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                 <Iconify
                   icon="solar:wallet-money-bold-duotone"
                   width={17}
-                  sx={{ color: '#9AA3B0', flexShrink: 0 }}
+                  sx={{ color: 'var(--palette-grey-400)', flexShrink: 0 }}
                 />
                 <Typography
                   variant="caption"
-                  sx={{ color: '#C2C8D1', fontWeight: 500 }}
+                  sx={{ color: 'var(--palette-grey-300)', fontWeight: 500 }}
                 >
                   Nenhuma carteira vinculada
                 </Typography>
@@ -412,7 +415,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
           }}
         >
           <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
-            <Iconify icon="solar:lock-keyhole-bold-duotone" width={13} sx={{ color: '#F0B90B' }} />
+            <Iconify icon="solar:lock-keyhole-bold-duotone" width={13} sx={{ color: 'var(--palette-primary-main)' }} />
             <Typography
               variant="caption"
               sx={{
@@ -444,43 +447,27 @@ export function ProfileAbout({ about, onConfigure }: Props) {
 
       {/* Biografia / Nota Editorial Enquadrada (Vidro Interno) */}
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 1.75,
           py: 1.35,
           mb: 2.25,
           borderRadius: '10px',
-          bgcolor: (theme) =>
-            theme.palette.mode === 'dark'
-              ? 'rgba(11, 14, 17, 0.42)'
-              : 'rgba(255, 255, 255, 0.34)',
-          border: (theme) =>
-            theme.palette.mode === 'dark'
-              ? '1px solid rgba(255, 255, 255, 0.07)'
-              : '1px solid rgba(30, 35, 41, 0.08)',
-          boxShadow: (theme) =>
-            theme.palette.mode === 'dark'
-              ? 'none'
-              : 'inset 0 1px 0 rgba(255, 255, 255, 0.72)',
-          borderLeft: hasQuote
-            ? '3px solid #F0B90B'
-            : (theme) =>
-                theme.palette.mode === 'dark' ? '3px solid #474D57' : '3px solid rgba(240, 185, 11, 0.45)',
-        }}
+          bgcolor: theme.vars.surfaces.glassOverlay,
+          border: `1px solid ${theme.vars.borders.subtle}`,
+          borderLeft: `3px solid ${
+            hasQuote ? theme.vars.palette.primary.main : theme.vars.borders.institutional
+          }`,
+        })}
       >
         <Typography
           variant="body2"
-          sx={{
-            color: (theme) =>
-              hasQuote
-                ? theme.palette.mode === 'dark'
-                  ? '#EAECEF'
-                  : '#474D57'
-                : theme.palette.mode === 'dark'
-                  ? '#848E9C'
-                  : '#707A8A',
+          sx={(theme) => ({
+            color: hasQuote
+              ? theme.vars.palette.text.primary
+              : theme.vars.palette.text.secondary,
             lineHeight: 1.6,
             fontSize: '0.82rem',
-          }}
+          })}
         >
           {hasQuote
             ? about.quote
@@ -489,13 +476,10 @@ export function ProfileAbout({ about, onConfigure }: Props) {
       </Box>
 
       <Divider
-        sx={{
+        sx={(theme) => ({
           mb: 1.75,
-          borderColor: (theme) =>
-            theme.palette.mode === 'dark'
-              ? 'rgba(255, 255, 255, 0.07)'
-              : 'rgba(30, 35, 41, 0.07)',
-        }}
+          borderColor: theme.vars.borders.subtle,
+        })}
       />
 
       {/* Lista Estruturada de Metadados — Vidro sobre Vidro */}
@@ -505,7 +489,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
             key={item.key}
             direction="row"
             spacing={1.5}
-            sx={{
+            sx={(theme) => ({
               alignItems: 'center',
               px: 1,
               py: 0.9,
@@ -513,22 +497,16 @@ export function ProfileAbout({ about, onConfigure }: Props) {
               borderRadius: '10px',
               borderBottom:
                 idx < infoItems.length - 1 || Boolean(about.school)
-                  ? (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? '1px solid rgba(255, 255, 255, 0.055)'
-                        : '1px solid rgba(30, 35, 41, 0.065)'
+                  ? `1px solid ${theme.vars.borders.subtle}`
                   : 'none',
               transition: 'background-color 180ms ease',
               '&:hover': {
-                bgcolor: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? 'rgba(255, 255, 255, 0.035)'
-                    : 'rgba(255, 255, 255, 0.35)',
+                bgcolor: varAlpha(theme.vars.palette.grey['500Channel'], 0.08),
               },
-            }}
+            })}
           >
             <Box
-              sx={{
+              sx={(theme) => ({
                 width: 34,
                 height: 34,
                 borderRadius: '9px',
@@ -537,28 +515,22 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                 justifyContent: 'center',
                 flexShrink: 0,
                 bgcolor: item.configured
-                  ? (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(240, 185, 11, 0.14)'
-                        : 'rgba(254, 246, 216, 0.78)'
-                  : (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? 'rgba(255, 255, 255, 0.06)'
-                        : 'rgba(255, 255, 255, 0.48)',
-                border: item.configured
-                  ? '1px solid rgba(240, 185, 11, 0.38)'
-                  : (theme) =>
-                      theme.palette.mode === 'dark'
-                        ? '1px solid rgba(255, 255, 255, 0.09)'
-                        : '1px solid rgba(30, 35, 41, 0.08)',
-                boxShadow: (theme) =>
-                  theme.palette.mode === 'dark'
-                    ? 'none'
-                    : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
+                  ? varAlpha(theme.vars.palette.primary.mainChannel, 0.14)
+                  : varAlpha(theme.vars.palette.grey['500Channel'], 0.08),
+                border: `1px solid ${
+                  item.configured
+                    ? theme.vars.borders.institutional
+                    : theme.vars.borders.subtle
+                }`,
                 color: item.configured
-                  ? (theme) => (theme.palette.mode === 'dark' ? '#FCD535' : '#C99400')
-                  : (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
-              }}
+                  ? theme.vars.palette.primary.dark
+                  : theme.vars.palette.text.secondary,
+                ...theme.applyStyles('dark', {
+                  color: item.configured
+                    ? theme.vars.palette.primary.light
+                    : theme.vars.palette.text.secondary,
+                }),
+              })}
             >
               <Iconify icon={item.icon} width={18} />
             </Box>
@@ -568,7 +540,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                 variant="caption"
                 sx={{
                   display: 'block',
-                  color: (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
+                  color: 'var(--palette-text-secondary)',
                   fontSize: '0.68rem',
                   fontWeight: 700,
                   letterSpacing: '0.03em',
@@ -586,31 +558,29 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                   rel="noopener noreferrer"
                   variant="subtitle2"
                   underline="hover"
-                  sx={{
-                    color: (theme) => (theme.palette.mode === 'dark' ? '#FCD535' : '#C99400'),
+                  sx={(theme) => ({
+                    color: theme.vars.palette.primary.dark,
+                    ...theme.applyStyles('dark', {
+                      color: theme.vars.palette.primary.light,
+                    }),
                     fontWeight: 700,
                     fontSize: '0.84rem',
                     wordBreak: 'break-all',
-                  }}
+                  })}
                 >
                   {item.value}
                 </Link>
               ) : (
                 <Typography
                   variant="subtitle2"
-                  sx={{
-                    color: (theme) =>
-                      item.configured
-                        ? theme.palette.mode === 'dark'
-                          ? '#EAECEF'
-                          : '#1E2329'
-                        : theme.palette.mode === 'dark'
-                          ? '#848E9C'
-                          : '#848E9C',
+                  sx={(theme) => ({
+                    color: item.configured
+                      ? theme.vars.palette.text.primary
+                      : theme.vars.palette.text.secondary,
                     fontWeight: item.configured ? 700 : 500,
                     fontSize: '0.84rem',
                     wordBreak: item.breakAll ? 'break-all' : 'normal',
-                  }}
+                  })}
                 >
                   {item.value}
                 </Typography>
@@ -623,7 +593,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
           <Stack
             direction="row"
             spacing={1.5}
-            sx={{
+            sx={(theme) => ({
               alignItems: 'center',
               px: 1,
               py: 0.85,
@@ -631,13 +601,12 @@ export function ProfileAbout({ about, onConfigure }: Props) {
               borderRadius: '11px',
               transition: 'background-color 180ms ease',
               '&:hover': {
-                bgcolor: (theme) =>
-                  theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.035)' : '#FAFAFA',
+                bgcolor: varAlpha(theme.vars.palette.grey['500Channel'], 0.08),
               },
-            }}
+            })}
           >
             <Box
-              sx={{
+              sx={(theme) => ({
                 width: 34,
                 height: 34,
                 borderRadius: '9px',
@@ -645,11 +614,13 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
-                bgcolor: (theme) =>
-                  theme.palette.mode === 'dark' ? 'rgba(240, 185, 11, 0.14)' : '#FEF6D8',
-                border: '1px solid rgba(240, 185, 11, 0.35)',
-                color: (theme) => (theme.palette.mode === 'dark' ? '#FCD535' : '#C99400'),
-              }}
+                bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.14),
+                border: `1px solid ${theme.vars.borders.institutional}`,
+                color: theme.vars.palette.primary.dark,
+                ...theme.applyStyles('dark', {
+                  color: theme.vars.palette.primary.light,
+                }),
+              })}
             >
               <Iconify icon="solar:diploma-bold-duotone" width={18} />
             </Box>
@@ -658,7 +629,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                 variant="caption"
                 sx={{
                   display: 'block',
-                  color: (theme) => (theme.palette.mode === 'dark' ? '#848E9C' : '#707A8A'),
+                  color: 'var(--palette-text-secondary)',
                   fontSize: '0.68rem',
                   fontWeight: 700,
                   letterSpacing: '0.03em',
@@ -671,7 +642,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
               <Typography
                 variant="subtitle2"
                 sx={{
-                  color: (theme) => (theme.palette.mode === 'dark' ? '#EAECEF' : '#1E2329'),
+                  color: 'var(--palette-text-primary)',
                   fontWeight: 700,
                   fontSize: '0.84rem',
                 }}

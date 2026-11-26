@@ -115,12 +115,10 @@ const CLUSTER_BUCKETS: ClusterBucket[] = [
 
 export function InfrastructurePage() {
   const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
   const { isOnline, peersCount, repoSizeBytes } = useIpfsDaemon();
   const [isNodeActive, setIsNodeActive] = useState<boolean>(true);
 
   const effectiveOnline = isNodeActive && isOnline;
-  const primaryText = isDark ? 'primary.light' : 'primary.dark';
   const primaryTint = (opacity: number) =>
     theme.vars
       ? varAlpha(theme.vars.palette.primary.mainChannel, opacity)
@@ -159,8 +157,9 @@ export function InfrastructurePage() {
                 fontWeight: 800,
                 letterSpacing: '0.06em',
                 bgcolor: primaryTint(0.12),
-                color: primaryText,
+                color: 'primary.dark',
                 borderRadius: 0.75,
+                ...theme.applyStyles('dark', { color: 'primary.light' }),
               }}
             />
 
@@ -170,7 +169,10 @@ export function InfrastructurePage() {
                 sx={{
                   fontWeight: 700,
                   fontSize: '0.75rem',
-                  color: isNodeActive ? (isDark ? 'success.light' : 'success.dark') : 'text.disabled',
+                  color: isNodeActive ? 'success.dark' : 'text.disabled',
+                  ...theme.applyStyles('dark', {
+                    color: isNodeActive ? 'success.light' : 'text.disabled',
+                  }),
                 }}
               >
                 {isNodeActive ? 'Nó Ativo' : 'Nó Desligado'}
@@ -216,8 +218,9 @@ export function InfrastructurePage() {
               fontWeight: 800,
               letterSpacing: '0.06em',
               bgcolor: primaryTint(0.12),
-              color: primaryText,
+              color: 'primary.dark',
               borderRadius: 0.75,
+              ...theme.applyStyles('dark', { color: 'primary.light' }),
             }}
           />
 
@@ -239,14 +242,11 @@ export function InfrastructurePage() {
               variant="caption"
               sx={{
                 fontWeight: 700,
-                color: isNodeActive
-                  ? isDark
-                    ? 'success.light'
-                    : 'success.dark'
-                  : isDark
-                    ? 'warning.light'
-                    : 'warning.dark',
+                color: isNodeActive ? 'success.dark' : 'warning.dark',
                 fontSize: '0.78rem',
+                ...theme.applyStyles('dark', {
+                  color: isNodeActive ? 'success.light' : 'warning.light',
+                }),
               }}
             >
               {isNodeActive ? 'Todos os Nós Aptos a Recompensa' : 'Nó em Espera (Desligado)'}
@@ -275,7 +275,7 @@ export function InfrastructurePage() {
               <Box
                 key={node.id}
                 sx={[
-                  getLiquidGlassSx({ isDark, borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
+                  getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
                   {
                     p: 2.5,
                   },
@@ -338,8 +338,9 @@ export function InfrastructurePage() {
                       bgcolor: theme.vars
                         ? varAlpha(theme.vars.palette.success.mainChannel, 0.14)
                         : alpha(theme.palette.success.main, 0.14),
-                      color: isDark ? 'success.light' : 'success.dark',
+                      color: 'success.dark',
                       borderRadius: 0.75,
+                      ...theme.applyStyles('dark', { color: 'success.light' }),
                     }}
                   />
                 </Stack>
@@ -353,9 +354,10 @@ export function InfrastructurePage() {
                     variant="caption"
                     sx={{
                       fontWeight: 800,
-                      color: primaryText,
+                      color: 'primary.dark',
                       fontSize: '0.82rem',
                       fontFamily: 'monospace',
+                      ...theme.applyStyles('dark', { color: 'primary.light' }),
                     }}
                   >
                     {node.stake}
@@ -374,8 +376,9 @@ export function InfrastructurePage() {
                     variant="body2"
                     sx={{
                       fontWeight: 800,
-                      color: primaryText,
+                      color: 'primary.dark',
                       fontSize: '1rem',
+                      ...theme.applyStyles('dark', { color: 'primary.light' }),
                     }}
                   >
                     {node.monthlyReward}
@@ -447,7 +450,7 @@ export function InfrastructurePage() {
         {/* Seção Inferior: Armazenamento em Nuvem (Cluster) */}
         <Box
           sx={[
-            getLiquidGlassSx({ isDark, borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
+            getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
             {
               p: { xs: 2.5, md: 3 },
             },
@@ -484,7 +487,7 @@ export function InfrastructurePage() {
                 bgcolor: theme.vars
                   ? varAlpha(theme.vars.palette.info.mainChannel, 0.14)
                   : alpha(theme.palette.info.main, 0.14),
-                color: isDark ? 'info.light' : 'info.dark',
+                color: 'info.dark',
                 border: `1px solid ${
                   theme.vars
                     ? varAlpha(theme.vars.palette.info.mainChannel, 0.35)
@@ -492,6 +495,7 @@ export function InfrastructurePage() {
                 }`,
                 borderRadius: 1,
                 px: 0.5,
+                ...theme.applyStyles('dark', { color: 'info.light' }),
               }}
             />
           </Stack>
@@ -555,8 +559,9 @@ export function InfrastructurePage() {
                           fontSize: '0.62rem',
                           fontWeight: 700,
                           bgcolor: primaryTint(0.12),
-                          color: primaryText,
+                          color: 'primary.dark',
                           borderRadius: 0.5,
+                          ...theme.applyStyles('dark', { color: 'primary.light' }),
                         }}
                       />
                     </Stack>

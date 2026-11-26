@@ -57,17 +57,16 @@ export function AccountButton({
       >
         <Box
           className="account-avatar-ring"
-          sx={{
+          sx={(theme) => ({
             p: '2px',
             borderRadius: '50%',
             width: 36,
             height: 36,
-            background:
-              'linear-gradient(135deg, #FFE066 0%, #F0B90B 52%, rgba(148, 163, 184, 0.5) 100%)',
+            background: theme.vars.gradients.primary,
             boxShadow:
               '0 4px 12px -3px rgba(240, 185, 11, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.8)',
             transition: 'box-shadow 220ms ease',
-          }}
+          })}
         >
           <Avatar
             src={avatarUrl || '/default-avatar.png'}
@@ -75,8 +74,8 @@ export function AccountButton({
             sx={{
               width: 1,
               height: 1,
-              bgcolor: '#181A20',
-              color: '#FCD535',
+              bgcolor: 'grey.800',
+              color: 'primary.light',
               fontSize: '0.78rem',
               fontWeight: 800,
               '& .MuiAvatar-img': {
@@ -89,22 +88,21 @@ export function AccountButton({
           </Avatar>
         </Box>
 
-        {/* Indicador real de status da identidade (Verde Positivo #0ECB81 ou Ouro Pendente #F0B90B) */}
+        {/* Indicador real de status da identidade (Verde Positivo ou Ouro Pendente) */}
         <Box
-          sx={{
+          sx={(theme) => ({
             position: 'absolute',
             bottom: 0,
             right: 0,
             width: 10,
             height: 10,
             borderRadius: '50%',
-            bgcolor: isConfigured ? '#0ECB81' : '#F0B90B',
-            border: (theme) =>
-              `2px solid ${theme.palette.mode === 'dark' ? '#181A20' : '#FFFFFF'}`,
+            bgcolor: isConfigured ? 'success.main' : 'primary.main',
+            border: `2px solid ${theme.vars.palette.background.paper}`,
             boxShadow: isConfigured
               ? '0 0 6px rgba(14, 203, 129, 0.7)'
               : '0 0 6px rgba(240, 185, 11, 0.65)',
-          }}
+          })}
         />
       </IconButton>
     </Tooltip>

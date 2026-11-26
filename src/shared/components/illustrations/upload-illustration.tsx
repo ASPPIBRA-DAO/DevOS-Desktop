@@ -39,21 +39,21 @@ function UploadIllustration({ hideBackground, sx, ...other }: SvgProps) {
       </defs>
 
       <path
-        fill="#FF4842"
+        fill="var(--palette-error-main)"
         fillRule="nonzero"
         d="M293.006 206.192c-2.248 2.672-4.676 2.628-6.123 2.251l.054-1.384s5.979-2.733 5.827-2.159c-.057.215.057.733.242 1.292zM309.393 209.217c-3.818 2.206-6.058-.38-6.578-1.112.32-.84.801-2.204.703-2.592-.144-.577 5.827 2.155 5.827 2.155l.048 1.549zM305.303 187.204s3.632-2.093 4.425-1.151c.792.942-4.425 1.151-4.425 1.151zM307.497 188.355s-.598.299.721.681c1.318.383-.721-.681-.721-.681zM285.532 182.599c-.123.036 3.022 2.123 5.862.395-.012 0-5.154-.61-5.862-.395zM291.239 186.591s-.861 1.692-2.625 1.943c-1.764.251 2.625-1.943 2.625-1.943zM302.785 190.262s4.138 6.578 3.346 8.129c-.793 1.552-3.346-8.129-3.346-8.129zM294.62 216.416c0 .368 0 .712-.036.996-.107 1.33-3.381.828-3.381.828-2.99.416-4.066-1.019-4.422-2.392a5.444 5.444 0 01-.164-1.363 5.606 5.606 0 01.054-.819v-.272a1.998 1.998 0 011.859.379c1.331 1.08 3.095.252 3.095.252s1.294.107 1.793.538c.281.242.745-.341 1.098-.897.021.359.054 1.007.074 1.701.024.356.03.714.03 1.049z"
         opacity="0.05"
       />
 
       <path
-        fill="#FF4842"
+        fill="var(--palette-error-main)"
         fillRule="nonzero"
         d="M289.37 216.339s-.897.879-2.589-.479a5.444 5.444 0 01-.164-1.363c.864.658 2.466 1.842 2.753 1.842zM294.62 216.416a.67.67 0 01-.519.132.672.672 0 01-.452-.287c.348-.266.669-.566.956-.897.009.359.015.717.015 1.052zM301.637 217.032c0 .371 0 .715.033.996.108 1.333 3.382.828 3.382.828 2.989.419 4.066-1.017 4.421-2.392a5.728 5.728 0 00.111-2.182v-.272a2.024 2.024 0 00-1.862.379c-1.331 1.08-3.092.251-3.092.251s-1.294.111-1.794.542c-.281.242-.744-.341-1.094-.897a61.426 61.426 0 00-.078 1.701c-.024.35-.03.708-.027 1.046z"
         opacity="0.05"
       />
 
       <path
-        fill="#FF4842"
+        fill="var(--palette-error-main)"
         fillRule="nonzero"
         d="M306.887 216.949s.897.879 2.587-.479c.112-.444.169-.901.167-1.36-.867.655-2.47 1.839-2.754 1.839zM301.637 217.032a.67.67 0 00.969-.155 6.35 6.35 0 01-.957-.897c-.009.356-.014.714-.012 1.052zM319.614 106.269c.063-.138.123-.275.18-.41.057-.134.077-.209.11-.317-.11.237-.206.48-.29.727z"
         opacity="0.05"
@@ -66,21 +66,21 @@ function UploadIllustration({ hideBackground, sx, ...other }: SvgProps) {
       />
 
       <path
-        fill="#FFF"
+        fill="var(--palette-common-white)"
         fillRule="nonzero"
         d="M251.256817 123.296578L274.098317 123.296578 274.098317 200.823078 251.256817 200.823078z"
         transform="rotate(34.64 262.678 162.06)"
       />
 
       <path
-        fill="#FFC107"
+        fill="var(--palette-warning-main)"
         fillRule="nonzero"
         d="M270.624591 129.857671L286.750291 129.857671 286.750291 145.983371 270.624591 145.983371z"
         transform="rotate(34.804 278.687 137.92)"
       />
 
       <path
-        fill="#FFC107"
+        fill="var(--palette-warning-main)"
         fillRule="nonzero"
         d="M260.275579 145.813111L276.423079 145.813111 276.423079 161.960611 260.275579 161.960611z"
         opacity="0.5"
@@ -88,7 +88,7 @@ function UploadIllustration({ hideBackground, sx, ...other }: SvgProps) {
       />
 
       <path
-        fill="#FFC107"
+        fill="var(--palette-warning-main)"
         fillRule="nonzero"
         d="M249.191579 161.852111L265.339079 161.852111 265.339079 177.999611 249.191579 177.999611z"
         opacity="0.3"
@@ -96,21 +96,21 @@ function UploadIllustration({ hideBackground, sx, ...other }: SvgProps) {
       />
 
       <path
-        fill="#FFF"
+        fill="var(--palette-common-white)"
         fillRule="nonzero"
         d="M237.472537 121.334214L260.314037 121.334214 260.314037 198.567714 237.472537 198.567714z"
         transform="rotate(16.29 248.893 159.951)"
       />
 
       <path
-        fill="#FF4842"
+        fill="var(--palette-error-main)"
         fillRule="nonzero"
         d="M249.053192 123.761554L265.200692 123.761554 265.200692 139.909054 249.053192 139.909054z"
         transform="rotate(16.29 257.127 131.835)"
       />
 
       <path
-        fill="#FF4842"
+        fill="var(--palette-error-main)"
         fillRule="nonzero"
         d="M243.584192 142.473554L259.731692 142.473554 259.731692 158.621053 243.584192 158.621053z"
         opacity="0.5"
@@ -118,7 +118,7 @@ function UploadIllustration({ hideBackground, sx, ...other }: SvgProps) {
       />
 
       <path
-        fill="#FF4842"
+        fill="var(--palette-error-main)"
         fillRule="nonzero"
         d="M238.116192 161.182554L254.263692 161.182554 254.263692 177.330054 238.116192 177.330054z"
         opacity="0.3"
@@ -126,21 +126,21 @@ function UploadIllustration({ hideBackground, sx, ...other }: SvgProps) {
       />
 
       <path
-        fill="#FFF"
+        fill="var(--palette-common-white)"
         fillRule="nonzero"
         d="M230.099192 121.641542L252.940692 121.641542 252.940692 198.875042 230.099192 198.875042z"
         transform="rotate(4.6 241.52 160.258)"
       />
 
       <path
-        fill="#1890FF"
+        fill="var(--palette-info-main)"
         fillRule="nonzero"
         d="M235.800489 122.985499L251.947989 122.985499 251.947989 139.132999 235.800489 139.132999z"
         transform="rotate(4.6 243.874 131.06)"
       />
 
       <path
-        fill="#1890FF"
+        fill="var(--palette-info-main)"
         fillRule="nonzero"
         d="M234.234488 142.413498L250.381988 142.413498 250.381988 158.560998 234.234488 158.560998z"
         opacity="0.5"
@@ -148,7 +148,7 @@ function UploadIllustration({ hideBackground, sx, ...other }: SvgProps) {
       />
 
       <path
-        fill="#1890FF"
+        fill="var(--palette-info-main)"
         fillRule="nonzero"
         d="M232.672488 161.846499L248.819988 161.846499 248.819988 177.993999 232.672488 177.993999z"
         opacity="0.3"
@@ -156,7 +156,7 @@ function UploadIllustration({ hideBackground, sx, ...other }: SvgProps) {
       />
 
       <path
-        fill="#FFF"
+        fill="var(--palette-common-white)"
         fillRule="nonzero"
         d="M224.736657 123.384871L247.578157 123.384871 247.578157 200.618371 224.736657 200.618371z"
         transform="rotate(-2.61 236.157 162.002)"
@@ -186,13 +186,13 @@ function UploadIllustration({ hideBackground, sx, ...other }: SvgProps) {
       />
 
       <path
-        fill="#F4F6F8"
+        fill="var(--palette-grey-100)"
         fillRule="nonzero"
         d="M232.679 225.726l-20.294 7.851-29.661 11.466c-1.121-2.093-2.771-4.921-4.813-8.297-7.026-11.642-18.65-29.75-29.001-45.665-11.66-17.938-21.696-33.075-21.696-33.075l7.265-2.093 59.346-17.23 38.854 87.043z"
       />
 
       <path
-        fill="#000"
+        fill="var(--palette-common-black)"
         fillRule="nonzero"
         d="M232.679 225.726l-20.294 7.851a152.535 152.535 0 01-34.484 3.169c-7.026-11.642-18.65-29.75-29-45.665l-14.42-35.18 59.343-17.218 38.855 87.043z"
         opacity="0.1"
@@ -205,14 +205,14 @@ function UploadIllustration({ hideBackground, sx, ...other }: SvgProps) {
       />
 
       <path
-        fill="#FF4842"
+        fill="var(--palette-error-main)"
         fillRule="nonzero"
         d="M247.075 219.074c-7.424.365-16.013.329-24.654-.702-9.351-1.101-18.757-3.367-26.82-7.523-6.742-3.471-12.506-7.247-17.532-11.776-13.074-11.759-21.164-28.579-28.429-58.365l62.168-10.677 35.267 89.043z"
         opacity="0.1"
       />
 
       <path
-        fill="#FFF"
+        fill="var(--palette-common-white)"
         fillRule="nonzero"
         d="M270.203 213.959s-23.239 4.55-46.894 1.749c-9.351-1.1-18.757-3.367-26.82-7.522-6.742-3.471-12.503-7.247-17.532-11.777-16.181-14.557-24.725-36.866-33.536-81.918 0 0 38.633 9.325 76.836-11.101-.012.015 12.865 80.373 47.946 110.569z"
       />
@@ -277,7 +277,7 @@ function UploadIllustration({ hideBackground, sx, ...other }: SvgProps) {
         height="91.312"
         x="303.926"
         y="69.211"
-        fill="#FFF"
+        fill="var(--palette-common-white)"
         fillRule="nonzero"
         rx="4.737"
         transform="rotate(-71.99 329.44 114.867)"
@@ -337,63 +337,63 @@ function UploadIllustration({ hideBackground, sx, ...other }: SvgProps) {
         height="78.305"
         x="291.549"
         y="174.486"
-        fill="#FFF"
+        fill="var(--palette-common-white)"
         fillRule="nonzero"
         rx="4"
         transform="rotate(-57.265 316.7 213.638)"
       />
 
       <path
-        fill="#DFE3E8"
+        fill="var(--palette-grey-300)"
         fillRule="nonzero"
         d="M278.038439 203.88874L292.269539 203.88874 292.269539 207.23723 278.038439 207.23723z"
         transform="rotate(-57.57 285.154 205.563)"
       />
 
       <path
-        fill="#DFE3E8"
+        fill="var(--palette-grey-300)"
         fillRule="nonzero"
         d="M283.007935 199.201889L314.262535 199.201889 314.262535 202.272339 283.007935 202.272339z"
         transform="rotate(-57.57 298.635 200.737)"
       />
 
       <path
-        fill="#DFE3E8"
+        fill="var(--palette-grey-300)"
         fillRule="nonzero"
         d="M288.543935 202.715889L319.798535 202.715889 319.798535 205.786339 288.543935 205.786339z"
         transform="rotate(-57.57 304.171 204.251)"
       />
 
       <path
-        fill="#DFE3E8"
+        fill="var(--palette-grey-300)"
         fillRule="nonzero"
         d="M294.078936 206.235889L325.333536 206.235889 325.333536 209.306339 294.078936 209.306339z"
         transform="rotate(-57.57 309.706 207.771)"
       />
 
       <path
-        fill="#DFE3E8"
+        fill="var(--palette-grey-300)"
         fillRule="nonzero"
         d="M299.879919 211.40702L331.090719 211.40702 331.090719 214.47316 299.879919 214.47316z"
         transform="rotate(-57.265 315.485 212.94)"
       />
 
       <path
-        fill="#F4F6F8"
+        fill="var(--palette-grey-100)"
         fillRule="nonzero"
         d="M305.149936 213.268889L336.404536 213.268889 336.404536 216.339339 305.149936 216.339339z"
         transform="rotate(-57.57 320.777 214.804)"
       />
 
       <path
-        fill="#F4F6F8"
+        fill="var(--palette-grey-100)"
         fillRule="nonzero"
         d="M310.685935 216.782889L341.940535 216.782889 341.940535 219.853339 310.685935 219.853339z"
         transform="rotate(-57.57 326.313 218.318)"
       />
 
       <path
-        fill="#DFE3E8"
+        fill="var(--palette-grey-300)"
         fillRule="nonzero"
         d="M341.417983 210.406958L349.511163 210.406958 349.511163 218.500138 341.417983 218.500138z"
         transform="rotate(-57.57 345.465 214.454)"

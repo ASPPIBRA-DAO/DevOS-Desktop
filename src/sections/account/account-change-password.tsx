@@ -320,20 +320,20 @@ export function AccountChangePassword({
         >
           <Stack direction="row" spacing={2.5} sx={{ alignItems: 'center' }}>
             <Box
-              sx={{
+              sx={(theme) => ({
                 width: 52,
                 height: 52,
                 borderRadius: '14px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                background: 'linear-gradient(145deg, #161A22 0%, #262C36 100%)',
-                color: '#FCD535',
+                background: theme.vars.gradients.carbonCapsule,
+                color: 'primary.light',
                 border: '1px solid rgba(252, 213, 53, 0.36)',
                 boxShadow:
                   '0 0 0 3px rgba(240, 185, 11, 0.12), 0 8px 18px -6px rgba(11, 14, 17, 0.42)',
                 flexShrink: 0,
-              }}
+              })}
             >
               <Iconify icon="solar:scanner-bold-duotone" width={30} />
             </Box>

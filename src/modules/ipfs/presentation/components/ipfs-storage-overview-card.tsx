@@ -4,7 +4,6 @@ import React, { useId, useMemo } from 'react';
 
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
-import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { Iconify } from 'src/shared/components/iconify';
@@ -95,8 +94,6 @@ export function IpfsStorageOverviewCard({
   files = [],
   totalQuotaBytes = 44.7 * GB,
 }: IpfsStorageOverviewCardProps) {
-  const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
   const uid = useId().replace(/:/g, '');
 
   const { categories, usedBytes, percent } = useMemo(() => {
@@ -156,7 +153,7 @@ export function IpfsStorageOverviewCard({
   return (
     <Box
       sx={[
-        getLiquidGlassSx({ isDark, borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
+        getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
         {
           p: 3,
           height: '100%',
@@ -186,8 +183,8 @@ export function IpfsStorageOverviewCard({
         >
           <defs>
             <linearGradient id={gradId} x1="0%" y1="100%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#B86BFF" />
-              <stop offset="100%" stopColor="#7C3AED" />
+              <stop offset="0%" stopColor="var(--palette-secondary-light)" />
+              <stop offset="100%" stopColor="var(--palette-secondary-dark)" />
             </linearGradient>
           </defs>
 
@@ -195,7 +192,7 @@ export function IpfsStorageOverviewCard({
           <path
             d={arcPath}
             fill="none"
-            stroke={isDark ? 'rgba(145, 158, 171, 0.18)' : '#F1F4F7'}
+            stroke="rgba(var(--palette-grey-500Channel) / 0.18)"
             strokeWidth={strokeWidth}
             strokeLinecap="round"
           />

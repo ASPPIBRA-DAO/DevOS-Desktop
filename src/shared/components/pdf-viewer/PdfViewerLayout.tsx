@@ -316,18 +316,18 @@ export function PdfViewerLayout({
 
   return (
     <Box
-      sx={{
+      sx={(theme) => ({
         width: '100%',
         height: variant === 'dialog' ? '100%' : 'auto',
         minHeight: '100%',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        bgcolor: '#2b2e31',
+        bgcolor: 'var(--palette-grey-800)',
         borderRadius: variant === 'dialog' ? 0 : 2,
         p: variant === 'dialog' ? 0 : { xs: 1.5, sm: 2, md: 3 },
         boxShadow: variant === 'dialog' ? 'none' : '0 8px 32px rgba(0, 0, 0, 0.2)',
-        border: variant === 'dialog' ? 'none' : '1px solid rgba(255, 255, 255, 0.08)',
+        border: variant === 'dialog' ? 'none' : `1px solid ${theme.vars.borders.subtle}`,
         overflow: variant === 'dialog' ? 'hidden' : 'visible',
         '@media print': {
           p: 0,
@@ -338,7 +338,7 @@ export function PdfViewerLayout({
           borderRadius: 0,
           display: 'block',
         },
-      }}
+      })}
     >
       {variant === 'dialog' ? (
         <DialogTitle
@@ -389,7 +389,7 @@ export function PdfViewerLayout({
                 spacing={0.5}
                 sx={{
                   alignItems: 'center',
-                  bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'grey.100'),
+                  bgcolor: 'background.neutral',
                   px: 1,
                   py: 0.35,
                   borderRadius: 1,
@@ -427,7 +427,7 @@ export function PdfViewerLayout({
               spacing={0.5}
               sx={{
                 alignItems: 'center',
-                bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'grey.100'),
+                bgcolor: 'background.neutral',
                 px: 1,
                 py: 0.35,
                 borderRadius: 1,
@@ -519,7 +519,7 @@ export function PdfViewerLayout({
           sx={{
             width: '100%',
             maxWidth: toolbarMaxWidth ?? '240mm',
-            bgcolor: '#323639',
+            bgcolor: 'var(--palette-grey-700)',
             border: '1px solid rgba(255, 255, 255, 0.16)',
             borderRadius: 1.5,
             px: { xs: 1.5, sm: 2 },
@@ -548,7 +548,7 @@ export function PdfViewerLayout({
                 size="small"
                 aria-label="Voltar"
                 sx={{
-                  color: '#ffffff',
+                  color: 'common.white',
                   bgcolor: 'rgba(255, 255, 255, 0.08)',
                   '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.2)' },
                   p: 0.7,
@@ -560,11 +560,11 @@ export function PdfViewerLayout({
             )}
 
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
-              <Iconify icon="solar:document-text-bold-duotone" width={18} sx={{ color: '#8ab4f8', flexShrink: 0 }} />
+              <Iconify icon="solar:document-text-bold-duotone" width={18} sx={{ color: 'info.light', flexShrink: 0 }} />
               <Typography
                 noWrap
                 sx={{
-                  color: '#ffffff',
+                  color: 'common.white',
                   fontSize: { xs: 11.5, sm: 13 },
                   fontWeight: 700,
                   fontFamily: 'monospace, "Arial", sans-serif',
@@ -601,11 +601,11 @@ export function PdfViewerLayout({
                   onClick={handlePrevPage}
                   disabled={currentPage <= 1}
                   aria-label="Página anterior"
-                  sx={{ color: '#ffffff', p: 0.4, '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.25)' } }}
+                  sx={{ color: 'common.white', p: 0.4, '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.25)' } }}
                 >
                   <Iconify icon="solar:alt-arrow-left-bold-duotone" width={14} />
                 </IconButton>
-                <Typography sx={{ color: '#ffffff', fontSize: '0.75rem', fontWeight: 600, minWidth: 70, textAlign: 'center' }}>
+                <Typography sx={{ color: 'common.white', fontSize: '0.75rem', fontWeight: 600, minWidth: 70, textAlign: 'center' }}>
                   {currentPage} / {totalPages}
                 </Typography>
                 <IconButton
@@ -613,7 +613,7 @@ export function PdfViewerLayout({
                   onClick={handleNextPage}
                   disabled={currentPage >= totalPages}
                   aria-label="Próxima página"
-                  sx={{ color: '#ffffff', p: 0.4, '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.25)' } }}
+                  sx={{ color: 'common.white', p: 0.4, '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.25)' } }}
                 >
                   <Iconify icon="solar:alt-arrow-right-bold-duotone" width={14} />
                 </IconButton>
@@ -627,7 +627,7 @@ export function PdfViewerLayout({
                 onClick={handleZoomOut}
                 disabled={zoom <= 0.5}
                 aria-label="Diminuir zoom"
-                sx={{ color: '#ffffff', p: 0.4, '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.25)' } }}
+                sx={{ color: 'common.white', p: 0.4, '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.25)' } }}
               >
                 <Iconify icon="solar:magnifer-zoom-out-bold-duotone" width={14} />
               </IconButton>
@@ -635,13 +635,13 @@ export function PdfViewerLayout({
                 <Typography
                   onClick={handleZoomReset}
                   sx={{
-                    color: '#ffffff',
+                    color: 'common.white',
                     fontSize: '0.75rem',
                     fontWeight: 700,
                     cursor: 'pointer',
                     minWidth: 42,
                     textAlign: 'center',
-                    '&:hover': { color: '#8ab4f8' },
+                    '&:hover': { color: 'info.light' },
                   }}
                 >
                   {Math.round(zoom * 100)}%
@@ -652,7 +652,7 @@ export function PdfViewerLayout({
                 onClick={handleZoomIn}
                 disabled={zoom >= 2.5}
                 aria-label="Aumentar zoom"
-                sx={{ color: '#ffffff', p: 0.4, '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.25)' } }}
+                sx={{ color: 'common.white', p: 0.4, '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.25)' } }}
               >
                 <Iconify icon="solar:magnifer-zoom-in-bold-duotone" width={14} />
               </IconButton>
@@ -660,14 +660,14 @@ export function PdfViewerLayout({
               <Button
                 size="small"
                 onClick={handleFitWidth}
-                sx={{ color: '#d1d5db', fontSize: '0.7rem', minWidth: 'auto', px: 0.75, py: 0.2, textTransform: 'none' }}
+                sx={{ color: 'grey.300', fontSize: '0.7rem', minWidth: 'auto', px: 0.75, py: 0.2, textTransform: 'none' }}
               >
                 Largura
               </Button>
               <Button
                 size="small"
                 onClick={handleFitPage}
-                sx={{ color: '#d1d5db', fontSize: '0.7rem', minWidth: 'auto', px: 0.75, py: 0.2, textTransform: 'none' }}
+                sx={{ color: 'grey.300', fontSize: '0.7rem', minWidth: 'auto', px: 0.75, py: 0.2, textTransform: 'none' }}
               >
                 Página
               </Button>
@@ -697,9 +697,9 @@ export function PdfViewerLayout({
                   <Iconify
                     icon={checksumVerified ? 'solar:check-circle-bold-duotone' : 'solar:danger-triangle-bold-duotone'}
                     width={14}
-                    sx={{ color: checksumVerified ? '#10B981' : '#F59E0B' }}
+                    sx={{ color: checksumVerified ? 'success.main' : 'warning.main' }}
                   />
-                  <Typography sx={{ color: '#ffffff', fontSize: '0.68rem', fontFamily: 'monospace', fontWeight: 600 }}>
+                  <Typography sx={{ color: 'common.white', fontSize: '0.68rem', fontFamily: 'monospace', fontWeight: 600 }}>
                     SHA-256: {sha256Short}
                   </Typography>
                 </Stack>
@@ -719,7 +719,7 @@ export function PdfViewerLayout({
                 loading={isBusy || isPdfLoading}
                 startIcon={<Iconify icon="solar:eye-bold-duotone" width={16} />}
                 sx={{
-                  color: '#f8fafc',
+                  color: 'grey.100',
                   borderColor: 'rgba(255, 255, 255, 0.28)',
                   fontWeight: 700,
                   textTransform: 'none',
@@ -728,7 +728,7 @@ export function PdfViewerLayout({
                   py: 0.5,
                   borderRadius: 0.75,
                   '&:hover': {
-                    borderColor: '#ffffff',
+                    borderColor: 'common.white',
                     bgcolor: 'rgba(255, 255, 255, 0.12)',
                   },
                 }}
@@ -745,8 +745,8 @@ export function PdfViewerLayout({
                 loading={isExporting}
                 startIcon={<Iconify icon="solar:download-square-bold-duotone" width={16} />}
                 sx={{
-                  bgcolor: '#10B981',
-                  color: '#ffffff',
+                  bgcolor: 'success.main',
+                  color: 'common.white',
                   fontWeight: 700,
                   textTransform: 'none',
                   fontSize: '0.8rem',
@@ -755,7 +755,7 @@ export function PdfViewerLayout({
                   borderRadius: 0.75,
                   boxShadow: '0 4px 14px rgba(16, 185, 129, 0.4)',
                   '&:hover': {
-                    bgcolor: '#059669',
+                    bgcolor: 'success.dark',
                   },
                 }}
               >
@@ -770,7 +770,7 @@ export function PdfViewerLayout({
                   size="small"
                   aria-label="Fechar"
                   sx={{
-                    color: '#ffffff',
+                    color: 'common.white',
                     bgcolor: 'rgba(255, 255, 255, 0.08)',
                     '&:hover': { bgcolor: 'rgba(239, 68, 68, 0.4)' },
                     p: 0.7,
@@ -802,8 +802,8 @@ export function PdfViewerLayout({
           }}
         >
           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-            <Iconify icon="solar:danger-triangle-bold-duotone" width={22} sx={{ color: '#ef4444' }} />
-            <Typography sx={{ color: '#fca5a5', fontSize: '0.85rem', fontWeight: 600 }}>
+            <Iconify icon="solar:danger-triangle-bold-duotone" width={22} sx={{ color: 'error.main' }} />
+            <Typography sx={{ color: 'error.light', fontSize: '0.85rem', fontWeight: 600 }}>
               {errorMessage || validationError}
             </Typography>
           </Stack>
@@ -812,7 +812,7 @@ export function PdfViewerLayout({
               size="small"
               variant="outlined"
               onClick={onRetry}
-              sx={{ color: '#ffffff', borderColor: 'rgba(255, 255, 255, 0.3)', textTransform: 'none' }}
+              sx={{ color: 'common.white', borderColor: 'rgba(255, 255, 255, 0.3)', textTransform: 'none' }}
             >
               Tentar Novamente
             </Button>
@@ -841,8 +841,8 @@ export function PdfViewerLayout({
       >
         {isBusy || isPdfLoading ? (
           <Box sx={{ py: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-            <CircularProgress size={42} sx={{ color: '#10B981' }} />
-            <Typography sx={{ color: '#94a3b8', fontSize: '0.9rem', fontWeight: 500 }}>
+            <CircularProgress size={42} sx={{ color: 'success.main' }} />
+            <Typography sx={{ color: 'grey.400', fontSize: '0.9rem', fontWeight: 500 }}>
               {isBusy
                 ? 'Compilando documento via Typst Engine...'
                 : 'Interpretando bytes reais do PDF via PDF.js...'}

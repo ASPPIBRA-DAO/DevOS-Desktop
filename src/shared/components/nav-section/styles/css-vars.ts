@@ -2,9 +2,14 @@ import type { Theme } from '@mui/material/styles';
 
 import { alpha } from '@mui/material/styles';
 
+import { themeConfig } from 'src/theme/theme-config';
+
 // ----------------------------------------------------------------------
 
-export const bulletColor = { dark: '#282F37', light: '#EDEFF2' };
+export const bulletColor = {
+  dark: themeConfig.palette.grey[700],
+  light: themeConfig.palette.grey[200],
+};
 
 function colorVars(theme: Theme, variant?: 'vertical' | 'mini' | 'horizontal') {
   const { palette } = theme;

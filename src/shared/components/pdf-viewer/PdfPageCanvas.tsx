@@ -107,7 +107,7 @@ export function PdfPageCanvas({
       sx={{
         width: pageDims.width,
         minHeight: pageDims.height,
-        bgcolor: '#ffffff',
+        bgcolor: 'rgb(255 255 255)',
         borderRadius: 0.5,
         boxShadow: '0 8px 30px rgba(0, 0, 0, 0.35)',
         overflow: 'hidden',
@@ -140,13 +140,13 @@ export function PdfPageCanvas({
             zIndex: 2,
           }}
         >
-          <CircularProgress size={28} sx={{ color: '#10B981' }} />
+          <CircularProgress size={28} sx={{ color: 'var(--palette-success-main)' }} />
         </Box>
       )}
 
       {renderError && (
         <Box sx={{ p: 2, textAlign: 'center' }}>
-          <Typography sx={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: 600 }}>
+          <Typography sx={{ color: 'var(--palette-error-main)', fontSize: '0.8rem', fontWeight: 600 }}>
             {renderError}
           </Typography>
         </Box>

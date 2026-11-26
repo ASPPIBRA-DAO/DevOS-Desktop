@@ -5,7 +5,7 @@ import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
-import { alpha, useTheme, keyframes } from '@mui/material/styles';
+import { alpha, useTheme, keyframes, useColorScheme } from '@mui/material/styles';
 
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
@@ -208,7 +208,9 @@ export function IPFSBandwidthChart({
   initialMode = 'simple',
 }: IPFSBandwidthChartProps) {
   const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
+  const { mode, systemMode } = useColorScheme();
+  const resolvedMode = mode === 'system' ? systemMode : mode;
+  const isDark = resolvedMode === 'dark';
   const uid = useId().replace(/:/g, '');
 
   const [series, setSeries] = useState<BandwidthDataPoint[]>(() => generateTelemetrySeries(48));
@@ -407,7 +409,7 @@ export function IPFSBandwidthChart({
   return (
     <Box
       sx={[
-        getLiquidGlassSx({ isDark, borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
+        getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
         {
           width: '100%',
           p: { xs: 2, sm: 3 },
@@ -615,7 +617,7 @@ export function IPFSBandwidthChart({
                     bgcolor: active
                       ? isDark
                         ? 'rgba(255,255,255,0.12)'
-                        : '#FFFFFF'
+                        : 'background.paper'
                       : 'transparent',
                     boxShadow: active && !isDark ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
                   }}
@@ -851,13 +853,13 @@ export function IPFSBandwidthChart({
             const { x, y } = coordsA[idx];
             return (
               <g key={`peak-${pt.id}`}>
-                <circle cx={x} cy={y} r="7" fill="#F0B90B" fillOpacity="0.16" />
+                <circle cx={x} cy={y} r="7" fill="var(--palette-primary-main)" fillOpacity="0.16" />
                 <circle
                   cx={x}
                   cy={y}
                   r="3.5"
                   fill={dotFill}
-                  stroke="#F0B90B"
+                  stroke="var(--palette-primary-main)"
                   strokeWidth="2"
                 />
               </g>
@@ -997,7 +999,7 @@ export function IPFSBandwidthChart({
                   sx={{
                     fontSize: '0.64rem',
                     fontWeight: 800,
-                    color: '#F59E0B',
+                    color: 'warning.main',
                     textTransform: 'uppercase',
                   }}
                 >
