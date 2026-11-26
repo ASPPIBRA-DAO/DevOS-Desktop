@@ -32,6 +32,10 @@ export const components: Components<Theme> = {
   MuiCssBaseline: {
     styleOverrides: {
       ':root': typographyCssVars,
+      '*:focus-visible': {
+        outline: '2px solid var(--borders-focus)',
+        outlineOffset: '2px',
+      },
     },
   },
 
@@ -39,22 +43,12 @@ export const components: Components<Theme> = {
     styleOverrides: {
       root: ({ theme }) => ({
         ...getLiquidGlassSx({
-          isDark: false,
           borderRadius: themeConfig.liquidGlass.defaults.borderRadius,
           borderWidth: themeConfig.liquidGlass.defaults.borderWidth,
           enableBlur: true,
         }),
         overflow: 'hidden',
         backgroundColor: 'transparent',
-        ...theme.applyStyles('dark', {
-          ...getLiquidGlassSx({
-            isDark: true,
-            borderRadius: themeConfig.liquidGlass.defaults.borderRadius,
-            borderWidth: themeConfig.liquidGlass.defaults.borderWidth,
-            enableBlur: true,
-          }),
-          backgroundColor: 'transparent',
-        }),
         '&.MuiPaper-outlined': {
           backgroundColor:
             theme.vars?.surfaces?.translucent ?? themeConfig.surfaces.light.translucent,
@@ -78,11 +72,11 @@ export const components: Components<Theme> = {
         '@media print': {
           background: 'none !important',
           backgroundImage: 'none !important',
-          backgroundColor: '#FFFFFF !important',
+          backgroundColor: 'rgb(255 255 255) !important',
           backdropFilter: 'none !important',
           WebkitBackdropFilter: 'none !important',
           boxShadow: 'none !important',
-          border: '1px solid #CBD5E1 !important',
+          border: '1px solid rgb(203 213 225) !important',
           '&::after': {
             display: 'none !important',
           },

@@ -21,6 +21,7 @@ import type {
   ThemeBorderSchemeTokens,
   ThemeSurfaceSchemeTokens,
   ThemeGradientSchemeTokens,
+  ThemeLiquidGlassCssVarsTokens,
 } from './types';
 
 // ----------------------------------------------------------------------
@@ -58,6 +59,7 @@ declare module '@mui/material/styles' {
     surfaces: ThemeSurfaceSchemeTokens;
     borders: ThemeBorderSchemeTokens;
     gradients: ThemeGradientSchemeTokens;
+    liquidGlass: ThemeLiquidGlassCssVarsTokens;
   }
 
   interface Theme {
@@ -78,9 +80,11 @@ declare module '@mui/material/styles' {
 
   interface ThemeVars {
     customShadows: CustomShadows;
+    opacity: OpacityExtend;
     surfaces: ThemeSurfaceSchemeTokens;
     borders: ThemeBorderSchemeTokens;
     gradients: ThemeGradientSchemeTokens;
+    liquidGlass: ThemeLiquidGlassCssVarsTokens;
   }
 }
 

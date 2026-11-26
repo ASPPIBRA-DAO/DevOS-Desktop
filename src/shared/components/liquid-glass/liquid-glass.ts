@@ -3,12 +3,17 @@ import type { CSSObject } from '@mui/material/styles';
 import { themeConfig } from 'src/theme/theme-config';
 
 // ----------------------------------------------------------------------
-// Preset oficial estático — Efeito Vidro Refrativo (Liquid Glass)
+// Preset oficial — Efeito Vidro Refrativo (Liquid Glass)
 // Zero animações, zero @property, compatível com WebKitGTK (Tauri Linux)
-// Fonte única de tokens: themeConfig.liquidGlass (src/theme/theme-config.ts)
+// Fonte única de tokens: themeConfig.liquidGlass e CSS Variables (--liquidGlass-*)
 // ----------------------------------------------------------------------
 
 export interface LiquidGlassOptions {
+  /**
+   * Quando omitido (`undefined`), utiliza CSS Variables reativas (`var(--liquidGlass-*)`)
+   * que respondem automaticamente a `[data-color-scheme="light" | "dark"]`.
+   * Quando booleano explícito (`true | false`), retorna os valores estáticos do esquema solicitado.
+   */
   isDark?: boolean;
   /** Raio da borda em px ou string CSS (ex.: 20 ou '999px') */
   borderRadius?: number | string;
@@ -21,7 +26,7 @@ export interface LiquidGlassOptions {
 }
 
 export function getLiquidGlassSx({
-  isDark = false,
+  isDark,
   borderRadius = themeConfig.liquidGlass.defaults.borderRadius,
   borderWidth = themeConfig.liquidGlass.defaults.borderWidth,
   enableBlur = true,
@@ -29,17 +34,32 @@ export function getLiquidGlassSx({
 }: LiquidGlassOptions = {}): CSSObject {
   const radiusValue = typeof borderRadius === 'number' ? `${borderRadius}px` : borderRadius;
   const bw = `${borderWidth}px`;
+  const useReactiveCssVars = typeof isDark !== 'boolean';
   const schemeTokens = isDark ? themeConfig.liquidGlass.dark : themeConfig.liquidGlass.light;
+
+  const backgroundValue = useReactiveCssVars
+    ? 'var(--liquidGlass-background)'
+    : schemeTokens.background;
+  const boxShadowValue = useReactiveCssVars
+    ? 'var(--liquidGlass-boxShadow)'
+    : schemeTokens.boxShadow;
+  const blurValue = useReactiveCssVars ? 'var(--liquidGlass-blur)' : themeConfig.liquidGlass.blur;
+  const rimBackgroundValue = useReactiveCssVars
+    ? 'var(--liquidGlass-rimBackground)'
+    : schemeTokens.rimBackground;
+  const rimBoxShadowValue = useReactiveCssVars
+    ? 'var(--liquidGlass-rimBoxShadow)'
+    : schemeTokens.rimBoxShadow;
 
   return {
     position: 'relative',
     borderRadius: radiusValue,
     border: 'none',
-    background: schemeTokens.background,
-    boxShadow: schemeTokens.boxShadow,
+    background: backgroundValue,
+    boxShadow: boxShadowValue,
     ...(enableBlur && {
-      backdropFilter: themeConfig.liquidGlass.blur,
-      WebkitBackdropFilter: themeConfig.liquidGlass.blur,
+      backdropFilter: blurValue,
+      WebkitBackdropFilter: blurValue,
     }),
 
     // Aro refrativo estático (conic-gradient a -75deg vazado via mask-composite)
@@ -58,12 +78,13 @@ export function getLiquidGlassSx({
             padding: bw,
             boxSizing: 'border-box',
             pointerEvents: 'none',
-            background: schemeTokens.rimBackground,
-            WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+            background: rimBackgroundValue,
+            WebkitMask:
+              'linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0)',
             WebkitMaskComposite: 'xor',
-            mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+            mask: 'linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0)',
             maskComposite: 'exclude',
-            boxShadow: schemeTokens.rimBoxShadow,
+            boxShadow: rimBoxShadowValue,
           },
         }),
   };

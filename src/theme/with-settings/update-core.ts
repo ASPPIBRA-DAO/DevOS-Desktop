@@ -16,15 +16,17 @@ export function applySettingsToTheme(
   const {
     direction,
     fontFamily,
+    colorScheme,
     contrast = 'default',
     primaryColor = 'default',
   } = settingsState ?? {};
 
-  const isDefaultContrast = contrast === 'default';
-  const isDefaultPrimaryColor = primaryColor === 'default';
+  const isHighContrast = contrast === 'high' || (contrast as string) === 'hight';
+  const safePresetKey = primaryColor in primaryColorPresets ? primaryColor : 'default';
+  const isDefaultPrimaryColor = safePresetKey === 'default';
 
   const lightPalette = theme.colorSchemes?.light?.palette as ColorSystem['palette'];
-  const primaryColorPalette = createPaletteChannel(primaryColorPresets[primaryColor]);
+  const primaryColorPalette = createPaletteChannel(primaryColorPresets[safePresetKey]);
 
   const updateColorScheme = (schemeName: ThemeColorScheme) => {
     const currentScheme = theme.colorSchemes?.[schemeName];
@@ -41,7 +43,7 @@ export function applySettingsToTheme(
       ...(schemeName === 'light' && {
         background: {
           ...(lightPalette?.background || {}),
-          ...(!isDefaultContrast && {
+          ...(isHighContrast && {
             default: lightPalette.grey[200],
             defaultChannel: hexToRgbChannel(lightPalette.grey[200]),
           }),
@@ -63,16 +65,22 @@ export function applySettingsToTheme(
     };
   };
 
+  const resolvedDefaultScheme: ThemeColorScheme =
+    colorScheme === 'dark' || colorScheme === 'light'
+      ? colorScheme
+      : (theme.defaultColorScheme ?? 'light');
+
   return {
     ...theme,
-    direction,
+    ...(direction && { direction }),
+    defaultColorScheme: resolvedDefaultScheme,
     colorSchemes: {
       light: updateColorScheme('light'),
       dark: updateColorScheme('dark'),
     },
     typography: {
       ...(theme.typography || {}),
-      fontFamily: setFont(fontFamily),
+      ...(fontFamily && { fontFamily: setFont(fontFamily) }),
     },
   };
 }

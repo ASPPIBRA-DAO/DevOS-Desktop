@@ -150,6 +150,10 @@ export type ThemeLiquidGlassSchemeTokens = {
   rimBoxShadow: string;
 };
 
+export type ThemeLiquidGlassCssVarsTokens = ThemeLiquidGlassSchemeTokens & {
+  blur: string;
+};
+
 export type ThemeLiquidGlassTokens = {
   blur: string;
   defaults: {
@@ -194,6 +198,7 @@ type ColorSchemeOptionsExtended = ColorSystemOptions & {
   surfaces?: Partial<ThemeSurfaceSchemeTokens>;
   borders?: Partial<ThemeBorderSchemeTokens>;
   gradients?: Partial<ThemeGradientSchemeTokens>;
+  liquidGlass?: Partial<ThemeLiquidGlassCssVarsTokens>;
 };
 
 export type SchemesRecord<T> = Partial<Record<ThemeColorScheme, T>>;

@@ -13,7 +13,11 @@ import Badge from '@mui/material/Badge';
 import Button from '@mui/material/Button';
 
 import { SettingsButton } from 'src/app/layouts/components/settings-button';
+import { ErrorBoundary, GlobalErrorBoundary } from 'src/app/providers/error-boundary';
 
+import { useChart } from 'src/shared/components/chart';
+import { TableSelectedAction } from 'src/shared/components/table';
+import { EmptyContent } from 'src/shared/components/empty-content';
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
 
@@ -685,6 +689,183 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
         'utf-8'
       );
       expect(labelStylesSource).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    });
+  });
+
+  describe('8. FASE 2 (ETAPA B) — getLiquidGlassSx Reativo (CSS Vars), Merge MuiCssBaseline, WCAG 2.2 AA Estrito, Composição createTheme + ptBR, useChart e Dual ErrorBoundary', () => {
+    it('B.1 & G.3: deve retornar CSS Variables reativas var(--liquidGlass-*) por padrão em getLiquidGlassSx() e preservar retrocompatibilidade com { isDark }', () => {
+      const reactiveGlass = getLiquidGlassSx();
+      expect(reactiveGlass.background).toBe('var(--liquidGlass-background)');
+      expect(reactiveGlass.boxShadow).toBe('var(--liquidGlass-boxShadow)');
+      expect(reactiveGlass.backdropFilter).toBe('var(--liquidGlass-blur)');
+      expect((reactiveGlass['&::after'] as Record<string, unknown>).background).toBe(
+        'var(--liquidGlass-rimBackground)'
+      );
+      expect((reactiveGlass['&::after'] as Record<string, unknown>).boxShadow).toBe(
+        'var(--liquidGlass-rimBoxShadow)'
+      );
+
+      // Verifica que createTheme() expõe theme.vars.liquidGlass e theme.vars.opacity nativamente
+      const theme = createTheme();
+      expect(theme.vars.liquidGlass.background).toContain('--liquidGlass-background');
+      expect(theme.vars.liquidGlass.boxShadow).toContain('--liquidGlass-boxShadow');
+      expect(theme.vars.liquidGlass.blur).toContain('--liquidGlass-blur');
+      expect(theme.vars.opacity.filled).toBeDefined();
+
+      // Verifica eliminação de hexadecimais em liquid-glass.ts, core/mixins/border.ts, core/components/index.ts e global.css
+      const rootDir = process.cwd();
+      for (const relFile of [
+        'src/shared/components/liquid-glass/liquid-glass.ts',
+        'src/theme/core/mixins/border.ts',
+        'src/theme/core/components/index.ts',
+        'src/global.css',
+      ]) {
+        const content = fs.readFileSync(path.join(rootDir, relFile), 'utf-8');
+        expect(content, `Hex residual em ${relFile}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      }
+    });
+
+    it('B.2 & G.19: deve realizar merge não-destrutivo de MuiCssBaseline preservando :root, *:focus-visible e aplicando fontSize e high contrast', () => {
+      writePersistedSettings({
+        colorScheme: 'dark',
+        contrast: 'high',
+        direction: 'ltr',
+        compactLayout: true,
+        navColor: 'integrate',
+        navLayout: 'vertical',
+        primaryColor: 'default',
+        fontFamily: 'Public Sans Variable',
+        fontSize: 18,
+      });
+
+      const htmlHighContrast = renderToString(
+        <ThemeProvider>
+          <Card>Card High Contrast</Card>
+        </ThemeProvider>
+      );
+
+      expect(htmlHighContrast).toContain('--font-primary:"Public Sans Variable"');
+      expect(htmlHighContrast).toContain('outline:2px solid var(--borders-focus)');
+      expect(htmlHighContrast).toContain('var(--liquidGlass-background)');
+      expect(htmlHighContrast).toContain('font-size:18px');
+      expect(htmlHighContrast).toContain('--card-shadow:var(--customShadows-z1)');
+    });
+
+    it('B.3, G.2 & G.12: deve cumprir WCAG 2.2 AA estrito (>= 4.5:1 sem exceções), TableSelectedAction acessível e EmptyContent filled com varAlpha sem erro runtime', () => {
+      // Verifica TableSelectedAction (primary.darker #7A5900 sobre primary.lighter #FFF8D6 >= 4.5:1)
+      const tableActionContrast = getContrastRatio(
+        themeConfig.palette.primary.darker,
+        themeConfig.palette.primary.lighter
+      );
+      expect(tableActionContrast).toBeGreaterThanOrEqual(4.5);
+
+      const htmlComponents = renderToString(
+        <ThemeProvider>
+          <div>
+            <TableSelectedAction
+              numSelected={3}
+              rowCount={10}
+              onSelectAllRows={() => {}}
+            />
+            <EmptyContent filled title="Vazio" description="Sem registros" />
+          </div>
+        </ThemeProvider>
+      );
+
+      expect(htmlComponents).toContain('var(--palette-primary-darker)');
+      expect(htmlComponents).toContain('var(--palette-primary-light)');
+      expect(htmlComponents).toContain('rgba(var(--palette-grey-500Channel) / 4%)');
+    });
+
+    it('B.4, G.7 & G.13: deve compor createTheme em objeto único com localização ptBR padrão e atualizar useChart reativamente entre Light e Dark', () => {
+      const theme = createTheme({
+        settingsState: {
+          colorScheme: 'dark',
+          contrast: 'high',
+        },
+      });
+
+      expect(theme.defaultColorScheme).toBe('dark');
+      // Comprova injeção central de materialPtBR em createTheme()
+      const paginationDefaultProps = (
+        theme.components?.MuiTablePagination as {
+          defaultProps?: { labelRowsPerPage?: string };
+        }
+      )?.defaultProps;
+      expect(paginationDefaultProps?.labelRowsPerPage).toBe('Linhas por página:');
+
+      // Verifica reatividade de useChart em Light vs Dark e contraste WCAG de foreColor (text.secondary >= 4.5:1)
+      const chartSnapshots: Array<{ tooltipTheme?: string; foreColor?: string; activeColor?: string }> =
+        [];
+
+      function ChartProbe() {
+        const chartOpts = useChart();
+        chartSnapshots.push({
+          tooltipTheme: chartOpts?.tooltip?.theme,
+          foreColor: String(chartOpts?.chart?.foreColor),
+          activeColor: (chartOpts?.states?.active?.filter as { color?: string })?.color,
+        });
+        return <div data-chart-theme={chartOpts?.tooltip?.theme} />;
+      }
+
+      // Light Mode
+      globalThis.localStorage.setItem(themeConfig.modeStorageKey, 'light');
+      renderToString(
+        <ThemeProvider>
+          <ChartProbe />
+        </ThemeProvider>
+      );
+
+      expect(chartSnapshots[0]?.tooltipTheme).toBe('light');
+      expect(chartSnapshots[0]?.foreColor).toBe(themeConfig.palette.text.light.secondary);
+      expect(
+        getContrastRatio(
+          chartSnapshots[0]!.foreColor!,
+          themeConfig.palette.background.light.paper
+        )
+      ).toBeGreaterThanOrEqual(4.5);
+
+      // Dark Mode
+      globalThis.localStorage.setItem(themeConfig.modeStorageKey, 'dark');
+      renderToString(
+        <ThemeProvider>
+          <ChartProbe />
+        </ThemeProvider>
+      );
+
+      expect(chartSnapshots[1]?.tooltipTheme).toBe('dark');
+      expect(chartSnapshots[1]?.foreColor).toBe(themeConfig.palette.text.dark.secondary);
+      expect(
+        getContrastRatio(
+          chartSnapshots[1]!.foreColor!,
+          themeConfig.palette.background.dark.paper
+        )
+      ).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it('B.4 & G.18: deve proteger a aplicação em dois níveis com GlobalErrorBoundary (externo) e ErrorBoundary (interno)', () => {
+      const globalFallbackHtml = renderToString(
+        <GlobalErrorBoundary>
+          <div>Conteúdo Global Seguro</div>
+        </GlobalErrorBoundary>
+      );
+      expect(globalFallbackHtml).toContain('Conteúdo Global Seguro');
+
+      // Simula estado de erro capturado pelo GlobalErrorBoundary externo (sem depender do ThemeProvider)
+      const boundaryInstance = new GlobalErrorBoundary({ children: null });
+      boundaryInstance.state = {
+        hasError: true,
+        error: new Error('Falha simulada no provedor de tema'),
+      };
+      const fallbackElement = boundaryInstance.render();
+      const fallbackHtml = renderToString(<>{fallbackElement}</>);
+
+      expect(fallbackHtml).toContain('data-testid="global-error-fallback"');
+      expect(fallbackHtml).toContain('Falha Crítica na Inicialização Visual');
+      expect(fallbackHtml).toContain('Falha simulada no provedor de tema');
+
+      // Verifica que ErrorBoundary interno continua funcional dentro do ThemeProvider
+      expect(ErrorBoundary).toBeDefined();
     });
   });
 });

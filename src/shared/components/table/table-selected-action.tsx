@@ -1,5 +1,7 @@
 import type { BoxProps } from '@mui/material/Box';
 
+import { varAlpha } from 'minimal-shared/utils';
+
 import Box from '@mui/material/Box';
 import Checkbox from '@mui/material/Checkbox';
 import Typography from '@mui/material/Typography';
@@ -30,7 +32,7 @@ export function TableSelectedAction({
   return (
     <Box
       sx={[
-        () => ({
+        (theme) => ({
           pl: 1,
           pr: 2,
           top: 0,
@@ -41,7 +43,10 @@ export function TableSelectedAction({
           display: 'flex',
           position: 'absolute',
           alignItems: 'center',
-          bgcolor: 'primary.lighter',
+          bgcolor: theme.vars.palette.primary.lighter,
+          ...theme.applyStyles('dark', {
+            bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.2),
+          }),
           ...(dense && { height: 38 }),
         }),
         ...(Array.isArray(sx) ? sx : [sx]),
@@ -64,12 +69,15 @@ export function TableSelectedAction({
 
       <Typography
         variant="subtitle2"
-        sx={{
+        sx={(theme) => ({
           ml: 2,
           flexGrow: 1,
-          color: 'primary.main',
+          color: theme.vars.palette.primary.darker,
+          ...theme.applyStyles('dark', {
+            color: theme.vars.palette.primary.light,
+          }),
           ...(dense && { ml: 3 }),
-        }}
+        })}
       >
         {numSelected} selected
       </Typography>

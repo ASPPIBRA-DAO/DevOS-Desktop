@@ -1,23 +1,35 @@
 import type { Theme } from '@mui/material/styles';
 import type { ChartOptions } from './types';
 
+import { useMemo } from 'react';
 import { merge } from 'es-toolkit';
 
 import { alpha, useTheme, useColorScheme } from '@mui/material/styles';
+
+import { useSettingsContext } from 'src/components/settings';
 
 // ----------------------------------------------------------------------
 
 export function useChart(updatedOptions?: ChartOptions): ChartOptions {
   const theme = useTheme();
   const { mode, systemMode } = useColorScheme();
+  const { state: settingsState } = useSettingsContext();
 
-  const resolvedMode = mode === 'system' ? systemMode : mode;
-  const activeMode: 'light' | 'dark' =
-    resolvedMode === 'dark' || (!resolvedMode && theme.palette.mode === 'dark') ? 'dark' : 'light';
+  const resolvedMuiMode = mode === 'system' ? systemMode : mode;
+  const activeMode: 'light' | 'dark' = useMemo(() => {
+    if (settingsState.colorScheme === 'dark' || settingsState.colorScheme === 'light') {
+      return settingsState.colorScheme;
+    }
+    if (resolvedMuiMode === 'dark' || resolvedMuiMode === 'light') {
+      return resolvedMuiMode;
+    }
+    return theme.defaultColorScheme === 'dark' || theme.palette.mode === 'dark' ? 'dark' : 'light';
+  }, [settingsState.colorScheme, resolvedMuiMode, theme.defaultColorScheme, theme.palette.mode]);
 
-  const baseOptions = baseChartOptions(theme, activeMode) ?? {};
-
-  return merge(baseOptions, updatedOptions ?? {});
+  return useMemo(() => {
+    const baseOptions = baseChartOptions(theme, activeMode) ?? {};
+    return merge(baseOptions, updatedOptions ?? {});
+  }, [theme, activeMode, updatedOptions]);
 }
 
 // ----------------------------------------------------------------------
@@ -50,7 +62,7 @@ const baseChartOptions = (theme: Theme, activeMode: 'light' | 'dark'): any => {
       zoom: { enabled: false },
       parentHeightOffset: 0,
       fontFamily: theme.typography.fontFamily,
-      foreColor: palette.text.disabled,
+      foreColor: palette.text.secondary,
       animations: {
         enabled: true,
         speed: 360,
@@ -81,7 +93,12 @@ const baseChartOptions = (theme: Theme, activeMode: 'light' | 'dark'): any => {
      *************************************** */
     states: {
       hover: { filter: { type: 'darken' } },
-      active: { filter: { type: 'darken' } },
+      active: {
+        filter: {
+          type: 'darken',
+          color: activeMode === 'dark' ? palette.grey[700] : palette.grey[300],
+        },
+      },
     },
 
     /** **************************************
@@ -163,22 +180,10 @@ const baseChartOptions = (theme: Theme, activeMode: 'light' | 'dark'): any => {
      * plotOptions
      *************************************** */
     plotOptions: {
-      /**
-       * bar
-       * https://apexcharts.com/docs/options/plotoptions/bar/
-       */
       bar: { borderRadius: 4, columnWidth: '48%', borderRadiusApplication: 'end' },
-      /**
-       * pie + donut
-       * https://apexcharts.com/docs/options/plotoptions/pie/
-       */
       pie: {
         donut: { labels: { show: true, value: { ...LABEL_VALUE }, total: { ...LABEL_TOTAL } } },
       },
-      /**
-       * radialBar
-       * https://apexcharts.com/docs/options/plotoptions/radialbar/
-       */
       radialBar: {
         hollow: { margin: -8, size: '100%' },
         track: {
@@ -188,10 +193,6 @@ const baseChartOptions = (theme: Theme, activeMode: 'light' | 'dark'): any => {
         },
         dataLabels: { value: { ...LABEL_VALUE }, total: { ...LABEL_TOTAL } },
       },
-      /**
-       * radar
-       * https://apexcharts.com/docs/options/plotoptions/radar/
-       */
       radar: {
         polygons: {
           fill: { colors: ['transparent'] },
@@ -199,18 +200,10 @@ const baseChartOptions = (theme: Theme, activeMode: 'light' | 'dark'): any => {
           connectorColors: palette.divider,
         },
       },
-      /**
-       * polarArea
-       * https://apexcharts.com/docs/options/plotoptions/polararea/
-       */
       polarArea: {
         rings: { strokeColor: palette.divider },
         spokes: { connectorColors: palette.divider },
       },
-      /**
-       * heatmap
-       * https://apexcharts.com/docs/options/plotoptions/heatmap/
-       */
       heatmap: { distributed: true },
     },
 
@@ -220,11 +213,11 @@ const baseChartOptions = (theme: Theme, activeMode: 'light' | 'dark'): any => {
      *************************************** */
     responsive: [
       {
-        breakpoint: theme.breakpoints.values.sm, // sm ~ 600
+        breakpoint: theme.breakpoints.values.sm,
         options: { plotOptions: { bar: { borderRadius: 3, columnWidth: '80%' } } },
       },
       {
-        breakpoint: theme.breakpoints.values.md, // md ~ 900
+        breakpoint: theme.breakpoints.values.md,
         options: { plotOptions: { bar: { columnWidth: '60%' } } },
       },
     ],

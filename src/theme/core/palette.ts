@@ -11,6 +11,7 @@ import type {
   PaletteColorNoChannels,
   ThemeBorderSchemeTokens,
   ThemeSurfaceSchemeTokens,
+  ThemeLiquidGlassCssVarsTokens,
 } from '../types';
 
 import { varAlpha, createPaletteChannel } from 'minimal-shared/utils';
@@ -118,6 +119,17 @@ export const surfaces: Record<ThemeColorScheme, ThemeSurfaceSchemeTokens> = {
 export const borders: Record<ThemeColorScheme, ThemeBorderSchemeTokens> = {
   light: themeConfig.borders.light,
   dark: themeConfig.borders.dark,
+};
+
+export const liquidGlass: Record<ThemeColorScheme, ThemeLiquidGlassCssVarsTokens> = {
+  light: {
+    blur: themeConfig.liquidGlass.blur,
+    ...themeConfig.liquidGlass.light,
+  },
+  dark: {
+    blur: themeConfig.liquidGlass.blur,
+    ...themeConfig.liquidGlass.dark,
+  },
 };
 
 /**

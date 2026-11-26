@@ -2,9 +2,11 @@ import type { BoxProps } from '@mui/material/Box';
 import type { Theme, SxProps } from '@mui/material/styles';
 import type { TypographyProps } from '@mui/material/Typography';
 
+import { varAlpha } from 'minimal-shared/utils';
+
 import Box from '@mui/material/Box';
+import { styled } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
-import { alpha, styled } from '@mui/material/styles';
 
 import { Iconify } from '../iconify';
 
@@ -103,20 +105,17 @@ export function EmptyContent({
 
 const ContentRoot = styled('div', {
   shouldForwardProp: (prop: string) => !['filled', 'sx'].includes(prop),
-})<Pick<EmptyContentProps, 'filled'>>(({ filled, theme }) => {
-  const greyColor = (theme.vars?.palette ?? theme.palette).grey[500];
-  return {
-    flexGrow: 1,
-    height: '100%',
-    display: 'flex',
-    alignItems: 'center',
-    flexDirection: 'column',
-    justifyContent: 'center',
-    padding: theme.spacing(0, 3),
-    ...(filled && {
-      borderRadius: Number(theme.shape.borderRadius) * 2,
-      backgroundColor: alpha(greyColor, 0.04),
-      border: 'dashed 1px ' + alpha(greyColor, 0.08),
-    }),
-  };
-});
+})<Pick<EmptyContentProps, 'filled'>>(({ filled, theme }) => ({
+  flexGrow: 1,
+  height: '100%',
+  display: 'flex',
+  alignItems: 'center',
+  flexDirection: 'column',
+  justifyContent: 'center',
+  padding: theme.spacing(0, 3),
+  ...(filled && {
+    borderRadius: Number(theme.shape.borderRadius) * 2,
+    backgroundColor: varAlpha(theme.vars.palette.grey['500Channel'], 0.04),
+    border: `dashed 1px ${varAlpha(theme.vars.palette.grey['500Channel'], 0.08)}`,
+  }),
+}));

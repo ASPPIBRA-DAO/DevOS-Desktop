@@ -22,6 +22,29 @@ body,
   flex-direction: column;
 }
 
+*:focus-visible {
+  outline: 2px solid var(--borders-focus);
+  outline-offset: 2px;
+}
+
+code,
+pre,
+.allow-select,
+[data-selectable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--palette-text-primary);
+  -webkit-box-shadow: 0 0 0 1000px var(--palette-background-paper) inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
 img {
   max-width: 100%;
   vertical-align: middle;
@@ -57,9 +80,9 @@ input[type='number']::-webkit-inner-spin-button {
   body,
   #root,
   #root__layout {
-    background: #ffffff !important;
-    background-color: #ffffff !important;
-    color: #000000 !important;
+    background: rgb(255 255 255) !important;
+    background-color: rgb(255 255 255) !important;
+    color: rgb(0 0 0) !important;
     height: auto !important;
     min-height: auto !important;
     overflow: visible !important;

@@ -2,6 +2,7 @@ import type { Theme, Components } from '@mui/material/styles';
 import type { ThemeOptions } from './types';
 import type { SettingsState } from 'src/components/settings';
 
+import { ptBR as materialPtBR } from '@mui/material/locale';
 import { createTheme as createMuiTheme } from '@mui/material/styles';
 
 import { mixins } from './core/mixins';
@@ -11,7 +12,7 @@ import { themeConfig } from './theme-config';
 import { components } from './core/components';
 import { typography } from './core/typography';
 import { customShadows } from './core/custom-shadows';
-import { borders, palette, surfaces } from './core/palette';
+import { borders, palette, surfaces, liquidGlass } from './core/palette';
 import { applySettingsToTheme, applySettingsToComponents } from './with-settings';
 
 // ----------------------------------------------------------------------
@@ -26,6 +27,7 @@ export const baseTheme: ThemeOptions = {
       surfaces: surfaces.light,
       borders: borders.light,
       gradients: themeConfig.gradients.light,
+      liquidGlass: liquidGlass.light,
     },
     dark: {
       palette: palette.dark,
@@ -35,6 +37,7 @@ export const baseTheme: ThemeOptions = {
       surfaces: surfaces.dark,
       borders: borders.dark,
       gradients: themeConfig.gradients.dark,
+      liquidGlass: liquidGlass.dark,
     },
   },
   mixins,
@@ -59,14 +62,54 @@ export function createTheme({
   themeOverrides = {},
   localeComponents = {},
 }: CreateThemeProps = {}): Theme {
-  // Update core theme settings (direction, fontFamily, contrast, primaryColor)
+  // 1. Update core theme settings (direction, fontFamily, contrast, primaryColor, defaultColorScheme)
   const updatedCore = settingsState ? applySettingsToTheme(baseTheme, settingsState) : baseTheme;
 
-  // Update component settings (only components)
-  const updatedComponents = settingsState ? applySettingsToComponents(settingsState) : {};
+  // 2. Update component settings with non-destructive merge over base components
+  const updatedComponents: { components?: Components<Theme> } = settingsState
+    ? applySettingsToComponents(settingsState, baseTheme.components)
+    : {};
 
-  // Create and return the final theme with native CSS Variables generation via prepareCssVars
-  const theme = createMuiTheme(updatedCore, updatedComponents, localeComponents, themeOverrides);
+  // 3. Consolidate all options and pt-BR localization into a single ThemeOptions object
+  const mergedComponents: Components<Theme> = {
+    ...(materialPtBR.components as Components<Theme> | undefined),
+    ...baseTheme.components,
+    ...updatedComponents.components,
+    ...localeComponents.components,
+    ...themeOverrides.components,
+  };
+
+  const lightSchemeOverride =
+    typeof themeOverrides.colorSchemes?.light === 'object'
+      ? themeOverrides.colorSchemes.light
+      : undefined;
+  const darkSchemeOverride =
+    typeof themeOverrides.colorSchemes?.dark === 'object'
+      ? themeOverrides.colorSchemes.dark
+      : undefined;
+
+  const consolidatedThemeOptions: ThemeOptions = {
+    ...updatedCore,
+    ...themeOverrides,
+    colorSchemes: {
+      light: {
+        ...(typeof updatedCore.colorSchemes?.light === 'object'
+          ? updatedCore.colorSchemes.light
+          : {}),
+        ...lightSchemeOverride,
+      },
+      dark: {
+        ...(typeof updatedCore.colorSchemes?.dark === 'object'
+          ? updatedCore.colorSchemes.dark
+          : {}),
+        ...darkSchemeOverride,
+      },
+    },
+    components: mergedComponents,
+  };
+
+  // 4. Invoke createMuiTheme with a single consolidated configuration object
+  const theme = createMuiTheme(consolidatedThemeOptions);
 
   // Attach non-CSS-var visual infrastructure config directly on the theme instance
   theme.liquidGlass = themeOverrides.liquidGlass ?? themeConfig.liquidGlass;
