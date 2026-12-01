@@ -69,7 +69,7 @@ export const components: Components<Theme> = {
           border: `1px solid ${theme.vars?.borders?.subtle ?? themeConfig.borders.light.subtle}`,
           boxShadow:
             '0 4px 14px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
-          '&::after': {
+          '&::before, &::after': {
             display: 'none',
           },
           ...theme.applyStyles('dark', {
@@ -88,7 +88,7 @@ export const components: Components<Theme> = {
           WebkitBackdropFilter: 'none !important',
           boxShadow: 'none !important',
           border: '1px solid rgb(203 213 225) !important',
-          '&::after': {
+          '&::before, &::after': {
             display: 'none !important',
           },
         },
