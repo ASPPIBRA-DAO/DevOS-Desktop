@@ -4,18 +4,17 @@ import React from 'react';
 import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
-import Card from '@mui/material/Card';
 import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
-import Divider from '@mui/material/Divider';
 import Tooltip from '@mui/material/Tooltip';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 
 import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
-import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
+import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
+import { OpenFrameCard, DividerSurfaceCard } from 'src/shared/components/cards';
 
 // ----------------------------------------------------------------------
 
@@ -78,198 +77,261 @@ export function ProfileAbout({ about, onConfigure }: Props) {
     },
   ];
 
+  const configuredInfoCount =
+    infoItems.filter((item) => item.configured).length +
+    (hasQuote ? 1 : 0) +
+    (about.school ? 1 : 0);
+  const totalInfoCount = infoItems.length + 1 + (about.school ? 1 : 0);
+
   return (
-    <Card sx={{ borderRadius: 2, overflow: 'hidden' }}>
-      <SurfaceCardHeader
-        icon="solar:user-id-bold-duotone"
-        title="Identificação & Sobre"
+    <Stack spacing={3}>
+      {/* 1º CARD — Credencial do Cofre usando #03 OpenFrameCard (1 Único Card com Header e Footer abertos + 2 Field Slots) */}
+      <OpenFrameCard
+        carbonVariant="twill-2x2"
+        icon="solar:shield-check-bold-duotone"
+        title="Credencial do Cofre"
         subtitle="Dossiê Soberano"
-        action={
-          <Box
-            sx={(theme) => ({
-              px: 1.1,
-              py: 0.35,
-              borderRadius: '999px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 0.65,
-              bgcolor: isCredentialConfigured
-                ? varAlpha(theme.vars.palette.success.mainChannel, 0.14)
-                : varAlpha(theme.vars.palette.primary.mainChannel, 0.14),
-              border: `1px solid ${
-                isCredentialConfigured
-                  ? varAlpha(theme.vars.palette.success.mainChannel, 0.35)
-                  : theme.vars.borders.institutional
-              }`,
-            })}
-          >
+        headerAction={
+          about.walletNetwork ? (
             <Box
               sx={(theme) => ({
-                width: 6,
-                height: 6,
-                borderRadius: '50%',
-                bgcolor: isCredentialConfigured
-                  ? theme.vars.palette.success.main
-                  : theme.vars.palette.primary.main,
-                boxShadow: isCredentialConfigured
-                  ? '0 0 8px rgba(14, 203, 129, 0.7)'
-                  : '0 0 8px rgba(240, 185, 11, 0.55)',
-              })}
-            />
-            <Typography
-              variant="caption"
-              sx={(theme) => ({
-                fontSize: '0.64rem',
-                fontWeight: 800,
-                letterSpacing: '0.05em',
-                textTransform: 'uppercase',
-                color: isCredentialConfigured
-                  ? theme.vars.palette.success.dark
-                  : theme.vars.palette.primary.darker,
-                ...theme.applyStyles('dark', {
-                  color: isCredentialConfigured
-                    ? theme.vars.palette.success.main
-                    : theme.vars.palette.primary.light,
-                }),
-              })}
-            >
-              {isCredentialConfigured ? 'Ativo' : 'Pendente'}
-            </Typography>
-          </Box>
-        }
-      />
-
-      <Box sx={{ px: 3, py: 2.5 }}>
-      {/* Placa Criptográfica Metal Black Card (Micro-Guilloché Carbono Escovado & Ouro 24k) */}
-      <Box
-        sx={(theme) => ({
-          position: 'relative',
-          p: 2,
-          mb: 2.25,
-          borderRadius: '14px',
-          overflow: 'hidden',
-          backgroundImage: [
-            'repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.018) 0px, rgba(255, 255, 255, 0.018) 1px, transparent 1px, transparent 8px)',
-            'radial-gradient(circle at 92% 8%, rgba(240, 185, 11, 0.18) 0%, rgba(240, 185, 11, 0) 56%)',
-            theme.vars.gradients.carbonCapsule,
-          ].join(', '),
-          border: `1px solid ${theme.vars.borders.institutional}`,
-          boxShadow:
-            '0 16px 30px -12px rgba(9, 12, 16, 0.54), inset 0 1px 0 rgba(252, 213, 53, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.05)',
-          '&::before': {
-            content: '""',
-            position: 'absolute',
-            top: 0,
-            left: 14,
-            right: 14,
-            height: '1px',
-            background: theme.vars.gradients.goldAccentLine,
-            pointerEvents: 'none',
-          },
-        })}
-      >
-        <Stack
-          direction="row"
-          sx={{
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            mb: 1.5,
-            position: 'relative',
-            zIndex: 1,
-          }}
-        >
-          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-            <Iconify icon="solar:shield-check-bold-duotone" width={15} sx={{ color: 'var(--palette-primary-light)' }} />
-            <Typography
-              variant="caption"
-              sx={{
-                color: 'var(--palette-grey-300)',
-                fontSize: '0.64rem',
-                fontWeight: 700,
-                letterSpacing: '0.1em',
-                textTransform: 'uppercase',
-              }}
-            >
-              Credencial do Cofre
-            </Typography>
-          </Stack>
-
-          {about.walletNetwork ? (
-            <Box
-              sx={{
-                px: 0.9,
-                py: 0.2,
+                px: 1,
+                py: 0.25,
                 borderRadius: '999px',
-                bgcolor: 'rgba(240, 185, 11, 0.14)',
-                border: '1px solid rgba(252, 213, 53, 0.35)',
-              }}
+                bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.14),
+                border: `1px solid ${theme.vars.borders.institutional}`,
+              })}
             >
               <Typography
                 variant="caption"
-                sx={{ color: 'var(--palette-primary-light)', fontWeight: 800, fontSize: '0.64rem', letterSpacing: '0.03em' }}
+                sx={(theme) => ({
+                  color: theme.vars.palette.primary.light,
+                  fontWeight: 800,
+                  fontSize: '0.64rem',
+                  letterSpacing: '0.03em',
+                })}
               >
                 {about.walletNetwork}
               </Typography>
             </Box>
+          ) : !isCredentialConfigured && onConfigure ? (
+            <Button
+              size="small"
+              onClick={onConfigure}
+              endIcon={<Iconify icon="solar:alt-arrow-right-bold-duotone" width={13} />}
+              sx={(theme) => ({
+                minHeight: 0,
+                minWidth: 0,
+                px: 1.15,
+                py: 0.3,
+                borderRadius: '999px',
+                fontSize: '0.68rem',
+                fontWeight: 700,
+                color: theme.vars.palette.primary.light,
+                bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.14),
+                border: `1px solid ${theme.vars.borders.institutional}`,
+                '& .MuiButton-endIcon': { ml: 0.35, color: theme.vars.palette.primary.light },
+                '&:hover': {
+                  bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.24),
+                  borderColor: theme.vars.palette.primary.main,
+                },
+              })}
+            >
+              Configurar
+            </Button>
           ) : (
-            !isCredentialConfigured &&
-            onConfigure && (
-              <Button
-                size="small"
-                onClick={onConfigure}
-                endIcon={<Iconify icon="solar:alt-arrow-right-bold-duotone" width={13} />}
-                sx={{
-                  minHeight: 0,
-                  minWidth: 0,
-                  px: 1,
-                  py: 0.25,
-                  borderRadius: '999px',
-                  fontSize: '0.66rem',
-                  fontWeight: 700,
-                  color: 'var(--palette-primary-light)',
-                  bgcolor: 'rgba(240, 185, 11, 0.12)',
-                  border: '1px solid rgba(240, 185, 11, 0.3)',
-                  '& .MuiButton-endIcon': { ml: 0.35 },
-                  '&:hover': {
-                    bgcolor: 'rgba(240, 185, 11, 0.22)',
-                    borderColor: 'rgba(252, 213, 53, 0.55)',
-                  },
-                }}
+            <Box
+              sx={(theme) => ({
+                px: 1.1,
+                py: 0.35,
+                borderRadius: '999px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.65,
+                bgcolor: isCredentialConfigured
+                  ? varAlpha(theme.vars.palette.success.mainChannel, 0.14)
+                  : varAlpha(theme.vars.palette.primary.mainChannel, 0.14),
+                border: `1px solid ${
+                  isCredentialConfigured
+                    ? varAlpha(theme.vars.palette.success.mainChannel, 0.35)
+                    : theme.vars.borders.institutional
+                }`,
+              })}
+            >
+              <Box
+                sx={(theme) => ({
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  bgcolor: isCredentialConfigured
+                    ? theme.vars.palette.success.main
+                    : theme.vars.palette.primary.main,
+                })}
+              />
+              <Typography
+                variant="caption"
+                sx={(theme) => ({
+                  fontSize: '0.64rem',
+                  fontWeight: 800,
+                  letterSpacing: '0.05em',
+                  textTransform: 'uppercase',
+                  color: isCredentialConfigured
+                    ? theme.vars.palette.success.main
+                    : theme.vars.palette.primary.light,
+                })}
               >
-                Configurar
-              </Button>
-            )
-          )}
-        </Stack>
-
-        <Stack spacing={1.25} sx={{ position: 'relative', zIndex: 1 }}>
-          {/* 1. Número do Usuário */}
-          <Box
+                {isCredentialConfigured ? 'Ativo' : 'Pendente'}
+              </Typography>
+            </Box>
+          )
+        }
+        footer={
+          <Stack
+            direction="row"
             sx={{
-              px: 1.5,
-              py: 1.15,
-              borderRadius: '10px',
-              bgcolor: 'rgba(255, 255, 255, 0.045)',
-              border: '1px solid rgba(255, 255, 255, 0.09)',
-              transition: 'border-color 180ms ease, background-color 180ms ease',
-              '&:hover': {
-                bgcolor: 'rgba(255, 255, 255, 0.07)',
-                borderColor: 'rgba(240, 185, 11, 0.42)',
-              },
+              pt: 0.5,
+              borderTop: '1px solid rgba(255, 255, 255, 0.12)',
+              alignItems: 'center',
+              justifyContent: 'space-between',
             }}
           >
+            <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
+              <Iconify
+                icon="solar:lock-keyhole-bold-duotone"
+                width={13}
+                sx={{ color: 'var(--palette-primary-main)' }}
+              />
+              <Typography
+                variant="caption"
+                sx={{
+                  fontFamily: 'monospace',
+                  fontSize: '0.6rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  color: 'var(--palette-grey-300)',
+                }}
+              >
+                COFRE LOCAL • ED25519
+              </Typography>
+            </Stack>
+
             <Typography
               variant="caption"
               sx={{
+                fontSize: '0.58rem',
+                fontWeight: 700,
+                letterSpacing: '0.06em',
+                textTransform: 'uppercase',
                 color: 'var(--palette-grey-400)',
-                fontSize: '0.68rem',
-                fontWeight: 600,
-                display: 'block',
-                mb: 0.4,
               }}
             >
-              Número do Usuário (Perfil Único)
+              Soberania Digital
             </Typography>
+          </Stack>
+        }
+      >
+        {/* Field Box 1 • R: 12px (Direto na casca do OpenFrameCard, sem caixa intermediária) */}
+        <Box
+          sx={{
+            ...getLiquidGlassSx({
+              borderRadius: 12,
+              borderWidth: 1.25,
+              enableBlur: true,
+            }),
+            px: 1.75,
+            py: 1.5,
+          }}
+        >
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'var(--palette-grey-300)',
+              fontSize: '0.68rem',
+              fontWeight: 600,
+              display: 'block',
+              mb: 0.4,
+            }}
+          >
+            Número do Usuário (Perfil Único)
+          </Typography>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ alignItems: 'center', justifyContent: 'space-between' }}
+          >
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+              <Iconify
+                icon="solar:hashtag-square-bold-duotone"
+                width={17}
+                sx={{
+                  color: hasUserNumber
+                    ? 'var(--palette-primary-light)'
+                    : 'var(--palette-grey-400)',
+                  flexShrink: 0,
+                }}
+              />
+              <Typography
+                variant={hasUserNumber ? 'subtitle2' : 'caption'}
+                sx={{
+                  fontFamily: hasUserNumber ? 'monospace' : 'inherit',
+                  fontWeight: hasUserNumber ? 800 : 500,
+                  color: hasUserNumber
+                    ? 'var(--palette-common-white)'
+                    : 'var(--palette-grey-200)',
+                  letterSpacing: hasUserNumber ? '0.02em' : 0,
+                }}
+              >
+                {hasUserNumber ? about.userNumber : 'Aguardando configuração'}
+              </Typography>
+            </Stack>
+
+            {hasUserNumber && (
+              <Tooltip title="Copiar Número do Usuário" arrow>
+                <IconButton
+                  size="small"
+                  onClick={() => handleCopy(about.userNumber || '', 'Número do usuário')}
+                  sx={(theme) => ({
+                    color: theme.vars.palette.grey[300],
+                    bgcolor: 'rgba(255, 255, 255, 0.08)',
+                    '&:hover': {
+                      bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.22),
+                      color: theme.vars.palette.primary.light,
+                    },
+                  })}
+                >
+                  <Iconify icon="solar:copy-bold-duotone" width={15} />
+                </IconButton>
+              </Tooltip>
+            )}
+          </Stack>
+        </Box>
+
+        {/* Field Box 2 • R: 12px (Direto na casca do OpenFrameCard, sem caixa intermediária) */}
+        <Box
+          sx={{
+            ...getLiquidGlassSx({
+              borderRadius: 12,
+              borderWidth: 1.25,
+              enableBlur: true,
+            }),
+            px: 1.75,
+            py: 1.5,
+          }}
+        >
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'var(--palette-grey-300)',
+              fontSize: '0.68rem',
+              fontWeight: 600,
+              display: 'block',
+              mb: 0.4,
+            }}
+          >
+            Endereço Público da Carteira (Cofre)
+          </Typography>
+
+          {about.walletAddress ? (
             <Stack
               direction="row"
               spacing={1}
@@ -277,231 +339,120 @@ export function ProfileAbout({ about, onConfigure }: Props) {
             >
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
                 <Iconify
-                  icon="solar:hashtag-square-bold-duotone"
-                  width={17}
-                  sx={{
-                    color: hasUserNumber ? 'var(--palette-primary-light)' : 'var(--palette-grey-400)',
-                    flexShrink: 0,
-                  }}
-                />
-                <Typography
-                  variant={hasUserNumber ? 'subtitle2' : 'caption'}
-                  sx={{
-                    fontFamily: hasUserNumber ? 'monospace' : 'inherit',
-                    fontWeight: hasUserNumber ? 800 : 500,
-                    color: hasUserNumber ? 'var(--palette-grey-200)' : 'var(--palette-grey-300)',
-                    letterSpacing: hasUserNumber ? '0.02em' : 0,
-                  }}
-                >
-                  {hasUserNumber ? about.userNumber : 'Aguardando configuração'}
-                </Typography>
-              </Stack>
-
-              {hasUserNumber && (
-                <Tooltip title="Copiar Número do Usuário" arrow>
-                  <IconButton
-                    size="small"
-                    onClick={() => handleCopy(about.userNumber || '', 'Número do usuário')}
-                    sx={{
-                      color: 'var(--palette-grey-300)',
-                      bgcolor: 'rgba(255, 255, 255, 0.06)',
-                      '&:hover': { bgcolor: 'rgba(240, 185, 11, 0.22)', color: 'var(--palette-primary-light)' },
-                    }}
-                  >
-                    <Iconify icon="solar:copy-bold-duotone" width={15} />
-                  </IconButton>
-                </Tooltip>
-              )}
-            </Stack>
-          </Box>
-
-          {/* 2. Endereço Público da Carteira */}
-          <Box
-            sx={{
-              px: 1.5,
-              py: 1.15,
-              borderRadius: '10px',
-              bgcolor: 'rgba(255, 255, 255, 0.045)',
-              border: '1px solid rgba(255, 255, 255, 0.09)',
-              transition: 'border-color 180ms ease, background-color 180ms ease',
-              '&:hover': {
-                bgcolor: 'rgba(255, 255, 255, 0.07)',
-                borderColor: 'rgba(240, 185, 11, 0.42)',
-              },
-            }}
-          >
-            <Typography
-              variant="caption"
-              sx={{
-                color: 'var(--palette-grey-400)',
-                fontSize: '0.68rem',
-                fontWeight: 600,
-                display: 'block',
-                mb: 0.4,
-              }}
-            >
-              Endereço Público da Carteira (Cofre)
-            </Typography>
-
-            {about.walletAddress ? (
-              <Stack
-                direction="row"
-                spacing={1}
-                sx={{ alignItems: 'center', justifyContent: 'space-between' }}
-              >
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
-                  <Iconify
-                    icon="solar:wallet-money-bold-duotone"
-                    width={17}
-                    sx={{ color: 'var(--palette-success-main)', flexShrink: 0 }}
-                  />
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      fontFamily: 'monospace',
-                      fontWeight: 700,
-                      color: 'var(--palette-grey-200)',
-                      wordBreak: 'break-all',
-                    }}
-                  >
-                    {about.walletAddress}
-                  </Typography>
-                </Stack>
-                <Tooltip title="Copiar Endereço Público da Carteira" arrow>
-                  <IconButton
-                    size="small"
-                    onClick={() =>
-                      handleCopy(about.walletAddress || '', 'Endereço público da carteira')
-                    }
-                    sx={{
-                      color: 'var(--palette-grey-300)',
-                      bgcolor: 'rgba(255, 255, 255, 0.06)',
-                      '&:hover': { bgcolor: 'rgba(240, 185, 11, 0.22)', color: 'var(--palette-primary-light)' },
-                    }}
-                  >
-                    <Iconify icon="solar:copy-bold-duotone" width={15} />
-                  </IconButton>
-                </Tooltip>
-              </Stack>
-            ) : (
-              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                <Iconify
                   icon="solar:wallet-money-bold-duotone"
                   width={17}
-                  sx={{ color: 'var(--palette-grey-400)', flexShrink: 0 }}
+                  sx={{ color: 'var(--palette-success-main)', flexShrink: 0 }}
                 />
                 <Typography
                   variant="caption"
-                  sx={{ color: 'var(--palette-grey-300)', fontWeight: 500 }}
+                  sx={{
+                    fontFamily: 'monospace',
+                    fontWeight: 700,
+                    color: 'var(--palette-common-white)',
+                    wordBreak: 'break-all',
+                  }}
                 >
-                  Nenhuma carteira vinculada
+                  {about.walletAddress}
                 </Typography>
               </Stack>
-            )}
-          </Box>
-        </Stack>
+              <Tooltip title="Copiar Endereço Público da Carteira" arrow>
+                <IconButton
+                  size="small"
+                  onClick={() =>
+                    handleCopy(about.walletAddress || '', 'Endereço público da carteira')
+                  }
+                  sx={(theme) => ({
+                    color: theme.vars.palette.grey[300],
+                    bgcolor: 'rgba(255, 255, 255, 0.08)',
+                    '&:hover': {
+                      bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.22),
+                      color: theme.vars.palette.primary.light,
+                    },
+                  })}
+                >
+                  <Iconify icon="solar:copy-bold-duotone" width={15} />
+                </IconButton>
+              </Tooltip>
+            </Stack>
+          ) : (
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <Iconify
+                icon="solar:wallet-money-bold-duotone"
+                width={17}
+                sx={{ color: 'var(--palette-grey-400)', flexShrink: 0 }}
+              />
+              <Typography
+                variant="caption"
+                sx={{ color: 'var(--palette-grey-200)', fontWeight: 500 }}
+              >
+                Nenhuma carteira vinculada
+              </Typography>
+            </Stack>
+          )}
+        </Box>
+      </OpenFrameCard>
 
-        {/* Rodapé Criptográfico Institucional da Placa Metálica */}
-        <Stack
-          direction="row"
-          sx={{
-            mt: 1.5,
-            pt: 1.15,
-            borderTop: '1px solid rgba(255, 255, 255, 0.07)',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            position: 'relative',
-            zIndex: 1,
-          }}
-        >
-          <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
-            <Iconify icon="solar:lock-keyhole-bold-duotone" width={13} sx={{ color: 'var(--palette-primary-main)' }} />
+      {/* 2º CARD — Identificação & Sobre usando #04 DividerSurfaceCard */}
+      <DividerSurfaceCard
+        icon="solar:user-id-bold-duotone"
+        title="Identificação & Sobre"
+        subtitle="Identidade Civil"
+        headerAction={
+          <Box
+            sx={(theme) => ({
+              px: 1.05,
+              py: 0.3,
+              borderRadius: '999px',
+              bgcolor: theme.vars.surfaces.glassOverlay,
+              border: `1px solid ${theme.vars.borders.subtle}`,
+            })}
+          >
             <Typography
               variant="caption"
               sx={{
-                fontFamily: 'monospace',
-                fontSize: '0.6rem',
+                fontSize: '0.68rem',
                 fontWeight: 700,
-                letterSpacing: '0.08em',
-                color: 'rgba(194, 200, 209, 0.68)',
+                color: 'var(--palette-text-secondary)',
               }}
             >
-              COFRE LOCAL • ED25519
+              {configuredInfoCount}/{totalInfoCount}
             </Typography>
-          </Stack>
-
+          </Box>
+        }
+        callout={
           <Typography
-            variant="caption"
-            sx={{
-              fontSize: '0.58rem',
-              fontWeight: 700,
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
-              color: 'rgba(154, 163, 176, 0.52)',
-            }}
+            variant="body2"
+            sx={(theme) => ({
+              color: hasQuote
+                ? theme.vars.palette.text.primary
+                : theme.vars.palette.text.secondary,
+              lineHeight: 1.6,
+              fontSize: '0.82rem',
+            })}
           >
-            Soberania Digital
+            {hasQuote
+              ? about.quote
+              : 'Nenhuma descrição configurada. Preencha seus dados na aba Identidade Civil.'}
           </Typography>
-        </Stack>
-      </Box>
-
-      {/* Biografia / Nota Editorial Enquadrada (Vidro Interno) */}
-      <Box
-        sx={(theme) => ({
-          px: 1.75,
-          py: 1.35,
-          mb: 2.25,
-          borderRadius: '10px',
-          bgcolor: theme.vars.surfaces.glassOverlay,
-          border: `1px solid ${theme.vars.borders.subtle}`,
-          borderLeft: `3px solid ${
-            hasQuote ? theme.vars.palette.primary.main : theme.vars.borders.institutional
-          }`,
-        })}
+        }
       >
-        <Typography
-          variant="body2"
-          sx={(theme) => ({
-            color: hasQuote
-              ? theme.vars.palette.text.primary
-              : theme.vars.palette.text.secondary,
-            lineHeight: 1.6,
-            fontSize: '0.82rem',
-          })}
-        >
-          {hasQuote
-            ? about.quote
-            : 'Nenhuma descrição configurada. Preencha seus dados na aba Identidade Civil.'}
-        </Typography>
-      </Box>
-
-      <Divider
-        sx={(theme) => ({
-          mb: 1.75,
-          borderColor: theme.vars.borders.subtle,
-        })}
-      />
-
-      {/* Lista Estruturada de Metadados — Vidro sobre Vidro */}
-      <Stack spacing={0.5}>
-        {infoItems.map((item, idx) => (
+        {/* Lista Estruturada de Metadados — Vidro sobre Vidro */}
+        {infoItems.map((item) => (
           <Stack
             key={item.key}
             direction="row"
             spacing={1.5}
             sx={(theme) => ({
               alignItems: 'center',
-              px: 1,
-              py: 0.9,
-              mx: -1,
+              px: 1.25,
+              py: 1,
               borderRadius: '10px',
-              borderBottom:
-                idx < infoItems.length - 1 || Boolean(about.school)
-                  ? `1px solid ${theme.vars.borders.subtle}`
-                  : 'none',
-              transition: 'background-color 180ms ease',
+              bgcolor: theme.vars.surfaces.glassOverlay,
+              border: `1px solid ${theme.vars.borders.subtle}`,
+              transition: 'background-color 180ms ease, border-color 180ms ease',
               '&:hover': {
                 bgcolor: varAlpha(theme.vars.palette.grey['500Channel'], 0.08),
+                borderColor: theme.vars.borders.institutional,
               },
             })}
           >
@@ -518,9 +469,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                   ? varAlpha(theme.vars.palette.primary.mainChannel, 0.14)
                   : varAlpha(theme.vars.palette.grey['500Channel'], 0.08),
                 border: `1px solid ${
-                  item.configured
-                    ? theme.vars.borders.institutional
-                    : theme.vars.borders.subtle
+                  item.configured ? theme.vars.borders.institutional : theme.vars.borders.subtle
                 }`,
                 color: item.configured
                   ? theme.vars.palette.primary.dark
@@ -595,13 +544,15 @@ export function ProfileAbout({ about, onConfigure }: Props) {
             spacing={1.5}
             sx={(theme) => ({
               alignItems: 'center',
-              px: 1,
-              py: 0.85,
-              mx: -1,
-              borderRadius: '11px',
-              transition: 'background-color 180ms ease',
+              px: 1.25,
+              py: 1,
+              borderRadius: '10px',
+              bgcolor: theme.vars.surfaces.glassOverlay,
+              border: `1px solid ${theme.vars.borders.subtle}`,
+              transition: 'background-color 180ms ease, border-color 180ms ease',
               '&:hover': {
                 bgcolor: varAlpha(theme.vars.palette.grey['500Channel'], 0.08),
+                borderColor: theme.vars.borders.institutional,
               },
             })}
           >
@@ -652,8 +603,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
             </Box>
           </Stack>
         )}
-      </Stack>
-      </Box>
-    </Card>
+      </DividerSurfaceCard>
+    </Stack>
   );
 }
