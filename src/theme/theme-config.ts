@@ -13,22 +13,31 @@ import type {
   ThemeBorderSchemeTokens,
   ThemeSurfaceSchemeTokens,
   ThemeBorderOpacityTokens,
+  ThemeCarbonTextureTokens,
 } from './types';
 
 // ----------------------------------------------------------------------
 
 export type {
+  CarbonVariant,
   ThemeTextTokens,
   ThemeFontWeights,
   ThemeFontFamilies,
+  ThemeCarbonVariant,
+  DoubleSlotCardModel,
+  ThemeCarbonColorRef,
   ThemeGradientsTokens,
   ThemeTypographyTokens,
   ThemeBackgroundTokens,
+  ThemeCardFrameVariant,
   ThemeLiquidGlassTokens,
   ThemeBorderSchemeTokens,
+  ThemeCarbonSchemeTokens,
+  DoubleSlotSurfaceScheme,
   ThemeSurfaceSchemeTokens,
   ThemeBorderOpacityTokens,
   ThemeResponsiveFontScale,
+  ThemeCarbonTextureTokens,
   ThemeGradientSchemeTokens,
   ThemeLiquidGlassSchemeTokens,
 } from './types';
@@ -59,6 +68,7 @@ export type ThemeConfig = {
   };
   gradients: ThemeGradientsTokens;
   liquidGlass: ThemeLiquidGlassTokens;
+  carbonTexture: ThemeCarbonTextureTokens;
 };
 
 export const themeConfig: ThemeConfig = {
@@ -324,50 +334,90 @@ export const themeConfig: ThemeConfig = {
    * Liquid Glass Visual Infrastructure
    *************************************** */
   liquidGlass: {
-    blur: 'blur(2px)',
+    blur: 'blur(0.6px) saturate(145%) contrast(104%)',
     defaults: {
       borderRadius: 20,
       borderWidth: 1.5,
     },
     light: {
       background:
-        'linear-gradient(-75deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16))',
+        'linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.05) 50%, rgba(255, 255, 255, 0.11) 100%)',
       boxShadow: [
-        'inset 0 2px 2px rgba(0, 0, 0, 0.05)',
-        'inset 0 -2px 2px rgba(255, 255, 255, 0.65)',
-        '0 6px 14px -4px rgba(0, 0, 0, 0.14)',
-        '0 0 2px 3px inset rgba(255, 255, 255, 0.28)',
+        'inset 0 0.11em 0.12em rgba(0, 0, 0, 0.09)',
+        'inset 0 -0.14em 0.14em rgba(255, 255, 255, 0.78)',
+        'inset 0 0 0.14em 0.18em rgba(255, 255, 255, 0.32)',
+        'inset 0 1.5px 1px rgba(255, 255, 255, 0.92)',
+        '0 0.28em 0.22em -0.12em rgba(0, 0, 0, 0.26)',
+        '0 0.55em 0.65em -0.2em rgba(0, 0, 0, 0.15)',
       ].join(', '),
       rimBackground: `conic-gradient(
             from -75deg at 50% 50%,
-            rgba(0, 0, 0, 0.42),
-            rgba(0, 0, 0, 0) 5% 40%,
-            rgba(0, 0, 0, 0.42) 50%,
-            rgba(0, 0, 0, 0) 60% 95%,
-            rgba(0, 0, 0, 0.42)
+            rgba(0, 0, 0, 0.62),
+            rgba(0, 0, 0, 0.04) 8% 38%,
+            rgba(0, 0, 0, 0.62) 50%,
+            rgba(0, 0, 0, 0.04) 62% 92%,
+            rgba(0, 0, 0, 0.62)
           ),
-          linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.55))`,
-      rimBoxShadow: 'inset 0 0 0 0.75px rgba(255, 255, 255, 0.55)',
+          linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.68))`,
+      rimBoxShadow: 'inset 0 0 0 0.75px rgba(255, 255, 255, 0.85)',
+      innerRimBackground:
+        'linear-gradient(155deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.12) 36%, rgba(0, 0, 0, 0.14) 68%, rgba(255, 255, 255, 0.75) 100%)',
     },
     dark: {
       background:
-        'linear-gradient(-75deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04))',
+        'linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.06) 100%)',
       boxShadow: [
-        'inset 0 2px 2px rgba(0, 0, 0, 0.35)',
-        'inset 0 -2px 2px rgba(255, 255, 255, 0.18)',
-        '0 8px 20px -6px rgba(0, 0, 0, 0.55)',
-        '0 0 2px 3px inset rgba(255, 255, 255, 0.08)',
+        'inset 0 0.11em 0.12em rgba(0, 0, 0, 0.42)',
+        'inset 0 -0.14em 0.14em rgba(255, 255, 255, 0.22)',
+        'inset 0 0 0.14em 0.18em rgba(255, 255, 255, 0.1)',
+        'inset 0 1.5px 1px rgba(255, 255, 255, 0.34)',
+        '0 0.28em 0.22em -0.12em rgba(0, 0, 0, 0.58)',
+        '0 0.55em 0.65em -0.2em rgba(0, 0, 0, 0.42)',
       ].join(', '),
       rimBackground: `conic-gradient(
             from -75deg at 50% 50%,
-            rgba(255, 255, 255, 0.38),
-            rgba(255, 255, 255, 0.04) 5% 40%,
-            rgba(255, 255, 255, 0.38) 50%,
-            rgba(255, 255, 255, 0.04) 60% 95%,
-            rgba(255, 255, 255, 0.38)
+            rgba(255, 255, 255, 0.48),
+            rgba(255, 255, 255, 0.05) 8% 38%,
+            rgba(255, 255, 255, 0.48) 50%,
+            rgba(255, 255, 255, 0.05) 62% 92%,
+            rgba(255, 255, 255, 0.48)
           ),
-          linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.12))`,
-      rimBoxShadow: 'inset 0 0 0 0.75px rgba(255, 255, 255, 0.22)',
+          linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.14))`,
+      rimBoxShadow: 'inset 0 0 0 0.75px rgba(255, 255, 255, 0.28)',
+      innerRimBackground:
+        'linear-gradient(155deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.05) 36%, rgba(0, 0, 0, 0.38) 68%, rgba(255, 255, 255, 0.22) 100%)',
+    },
+  },
+  /** **************************************
+   * Carbon Fiber Textures — Gold Carbon Glass (SSOT)
+   * Apenas parâmetros e REFERÊNCIAS à paleta acima (zero cores literais).
+   * Consumido por `bgCarbon` / `getCarbonTextureSx` em `core/mixins/background.ts`.
+   *************************************** */
+  carbonTexture: {
+    defaultVariant: 'twill-2x2',
+    weaveSize: 8,
+    gloss: 0.18,
+    light: {
+      deep: { group: 'grey', key: '900' },
+      base: { group: 'grey', key: '800' },
+      fiberA: { group: 'grey', key: '600' },
+      fiberB: { group: 'grey', key: '800' },
+      mid: { group: 'grey', key: '700' },
+      highlight: { group: 'common', key: 'white' },
+      gold: { group: 'primary', key: 'main' },
+      goldLight: { group: 'primary', key: 'light' },
+      goldDark: { group: 'primary', key: 'dark' },
+    },
+    dark: {
+      deep: { group: 'common', key: 'black' },
+      base: { group: 'grey', key: '900' },
+      fiberA: { group: 'grey', key: '700' },
+      fiberB: { group: 'grey', key: '900' },
+      mid: { group: 'grey', key: '800' },
+      highlight: { group: 'common', key: 'white' },
+      gold: { group: 'primary', key: 'main' },
+      goldLight: { group: 'primary', key: 'light' },
+      goldDark: { group: 'primary', key: 'dark' },
     },
   },
 };
