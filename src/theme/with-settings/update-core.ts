@@ -84,3 +84,6 @@ export function applySettingsToTheme(
     },
   };
 }
+
+export const updateCoreWithSettings = applySettingsToTheme;
+
