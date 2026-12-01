@@ -5,13 +5,12 @@ import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
-import Card from '@mui/material/Card';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 
 import { Iconify } from 'src/shared/components/iconify';
-import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
+import { DoubleSlotCard } from 'src/shared/components/double-slot-card';
 
 // ----------------------------------------------------------------------
 
@@ -55,61 +54,53 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
   const activeSocials = socialList.filter((s) => Boolean(s.url));
 
   return (
-    <Card sx={{ borderRadius: 2, overflow: 'hidden' }}>
-      <SurfaceCardHeader
-        icon="solar:global-bold-duotone"
-        title="Redes Sociais"
-        subtitle="Canais Públicos"
-        action={
-          <Box
-            sx={(theme) => ({
-              px: 1.15,
-              py: 0.35,
-              borderRadius: '999px',
-              bgcolor:
-                activeSocials.length > 0
-                  ? varAlpha(theme.vars.palette.primary.mainChannel, 0.14)
-                  : theme.vars.surfaces.glassOverlay,
-              border: `1px solid ${
-                activeSocials.length > 0
-                  ? theme.vars.borders.institutional
-                  : theme.vars.borders.subtle
-              }`,
-            })}
-          >
-            <Typography
-              variant="caption"
-              sx={(theme) => ({
-                fontSize: '0.68rem',
-                fontWeight: 800,
-                color:
-                  activeSocials.length > 0
-                    ? theme.vars.palette.primary.dark
-                    : theme.vars.palette.text.secondary,
-                ...theme.applyStyles('dark', {
-                  color:
-                    activeSocials.length > 0
-                      ? theme.vars.palette.primary.light
-                      : theme.vars.palette.text.secondary,
-                }),
-              })}
-            >
-              {activeSocials.length}/{socialList.length}
-            </Typography>
-          </Box>
-        }
-      />
-
-      <Box sx={{ px: 3, py: 2.5 }}>
-      {activeSocials.length === 0 ? (
+    <DoubleSlotCard
+      model="1"
+      carbonVariant="twill-2x2"
+      icon="solar:global-bold-duotone"
+      title="Redes Sociais"
+      subtitle="Canais Públicos"
+      headerAction={
         <Box
           sx={(theme) => ({
-            p: 2,
-            borderRadius: '12px',
-            bgcolor: theme.vars.surfaces.glassOverlay,
-            border: `1px dashed ${theme.vars.borders.institutional}`,
+            px: 1.15,
+            py: 0.35,
+            borderRadius: '999px',
+            bgcolor:
+              activeSocials.length > 0
+                ? varAlpha(theme.vars.palette.primary.mainChannel, 0.14)
+                : theme.vars.surfaces.glassOverlay,
+            border: `1px solid ${
+              activeSocials.length > 0
+                ? theme.vars.borders.institutional
+                : theme.vars.borders.subtle
+            }`,
           })}
         >
+          <Typography
+            variant="caption"
+            sx={(theme) => ({
+              fontSize: '0.68rem',
+              fontWeight: 800,
+              color:
+                activeSocials.length > 0
+                  ? theme.vars.palette.primary.dark
+                  : theme.vars.palette.text.secondary,
+              ...theme.applyStyles('dark', {
+                color:
+                  activeSocials.length > 0
+                    ? theme.vars.palette.primary.light
+                    : theme.vars.palette.text.secondary,
+              }),
+            })}
+          >
+            {activeSocials.length}/{socialList.length}
+          </Typography>
+        </Box>
+      }
+    >
+      {activeSocials.length === 0 ? (
+        <Box>
           <Stack direction="row" spacing={1} sx={{ mb: 1.5 }}>
             {socialList.map((social) => (
               <Box
@@ -167,18 +158,22 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
               endIcon={<Iconify icon="solar:alt-arrow-right-bold-duotone" width={15} />}
               sx={(theme) => ({
                 mt: 1.5,
-                px: 1.35,
-                py: 0.48,
-                borderRadius: '8px',
+                px: 1.5,
+                py: 0.5,
+                borderRadius: '999px',
                 fontSize: '0.75rem',
                 fontWeight: 700,
-                color: theme.vars.palette.text.primary,
-                bgcolor: theme.vars.surfaces.glassOverlay,
-                border: `1px solid ${theme.vars.borders.subtle}`,
-                '& .MuiButton-endIcon': { ml: 0.4, color: theme.vars.palette.primary.main },
+                color: theme.vars.palette.primary.darker,
+                bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.12),
+                border: `1px solid ${theme.vars.borders.institutional}`,
+                '& .MuiButton-endIcon': { ml: 0.4, color: theme.vars.palette.primary.dark },
+                ...theme.applyStyles('dark', {
+                  color: theme.vars.palette.primary.light,
+                  '& .MuiButton-endIcon': { color: theme.vars.palette.primary.light },
+                }),
                 '&:hover': {
                   borderColor: theme.vars.palette.primary.main,
-                  bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.14),
+                  bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.2),
                 },
               })}
             >
@@ -262,7 +257,6 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
           ))}
         </Stack>
       )}
-      </Box>
-    </Card>
+    </DoubleSlotCard>
   );
 }
