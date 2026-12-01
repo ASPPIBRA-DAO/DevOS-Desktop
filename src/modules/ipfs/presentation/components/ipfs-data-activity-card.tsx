@@ -134,7 +134,7 @@ export function IpfsDataActivityCard({
   return (
     <Box
       sx={[
-        getLiquidGlassSx({ isDark, borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
+        getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
         {
           p: 3,
           height: '100%',
