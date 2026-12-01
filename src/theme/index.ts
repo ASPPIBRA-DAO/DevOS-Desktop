@@ -18,6 +18,9 @@
  * 8. Opacidades: `src/theme/core/opacity.ts` -> `theme.vars.opacity`
  * 9. Shape (borderRadius), Spacing, Breakpoints e Transitions: `src/theme/create-theme.ts` (MUI Nativo)
  * 10. Z-Index e Métricas de Layout: `src/app/layouts/core/css-vars.ts` + `theme.zIndex`
+ * 11. Texturas de Fibra de Carbono (Gold Carbon Glass): `src/theme/theme-config.ts` (themeConfig.carbonTexture)
+ *    -> Fábrica pura em `src/theme/core/mixins/background.ts` (`bgCarbon`, `getCarbonTextureSx`,
+ *       `buildCarbonSvg`, `carbonTextureVariants`) e `theme.mixins.bgCarbon`
  * ============================================================================
  */
 
