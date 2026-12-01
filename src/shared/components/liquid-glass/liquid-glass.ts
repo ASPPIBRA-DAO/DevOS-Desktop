@@ -25,6 +25,36 @@ export interface LiquidGlassOptions {
   disableRim?: boolean;
 }
 
+export function getNativeLiquidGlassStyle({
+  isDark,
+  borderRadius = themeConfig.liquidGlass.defaults.borderRadius,
+  enableBlur = true,
+}: LiquidGlassOptions = {}): Record<string, string> {
+  const radiusValue = typeof borderRadius === 'number' ? `${borderRadius}px` : borderRadius;
+  const useReactiveCssVars = typeof isDark !== 'boolean';
+  const schemeTokens = isDark ? themeConfig.liquidGlass.dark : themeConfig.liquidGlass.light;
+
+  const backgroundValue = useReactiveCssVars
+    ? 'var(--liquidGlass-background)'
+    : schemeTokens.background;
+  const boxShadowValue = useReactiveCssVars
+    ? 'var(--liquidGlass-boxShadow)'
+    : schemeTokens.boxShadow;
+  const blurValue = useReactiveCssVars ? 'var(--liquidGlass-blur)' : themeConfig.liquidGlass.blur;
+
+  return {
+    position: 'relative',
+    borderRadius: radiusValue,
+    border: 'none',
+    background: backgroundValue,
+    boxShadow: boxShadowValue,
+    ...(enableBlur && {
+      backdropFilter: blurValue,
+      WebkitBackdropFilter: blurValue,
+    }),
+  };
+}
+
 export function getLiquidGlassSx({
   isDark,
   borderRadius = themeConfig.liquidGlass.defaults.borderRadius,
@@ -50,6 +80,14 @@ export function getLiquidGlassSx({
   const rimBoxShadowValue = useReactiveCssVars
     ? 'var(--liquidGlass-rimBoxShadow)'
     : schemeTokens.rimBoxShadow;
+  const innerRimBackgroundValue = useReactiveCssVars
+    ? 'var(--liquidGlass-innerRimBackground)'
+    : schemeTokens.innerRimBackground;
+
+  const innerRadiusValue =
+    typeof borderRadius === 'number'
+      ? `${Math.max(0, borderRadius - 3)}px`
+      : `calc(${borderRadius} - 3px)`;
 
   return {
     position: 'relative',
@@ -62,14 +100,32 @@ export function getLiquidGlassSx({
       WebkitBackdropFilter: blurValue,
     }),
 
-    // Aro refrativo estático (conic-gradient a -75deg vazado via mask-composite)
+    // Aro refrativo duplo (::before = segunda borda interna 3D, ::after = anel cônico externo -75deg)
     ...(disableRim
       ? {
+          '&::before': {
+            display: 'none',
+          },
           '&::after': {
             display: 'none',
           },
         }
       : {
+          '&::before': {
+            content: '""',
+            position: 'absolute',
+            inset: '3px',
+            borderRadius: innerRadiusValue,
+            padding: bw,
+            boxSizing: 'border-box',
+            pointerEvents: 'none',
+            background: innerRimBackgroundValue,
+            WebkitMask:
+              'linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0)',
+            WebkitMaskComposite: 'xor',
+            mask: 'linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0)',
+            maskComposite: 'exclude',
+          },
           '&::after': {
             content: '""',
             position: 'absolute',
