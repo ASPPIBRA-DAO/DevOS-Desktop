@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, CSSProperties } from 'react';
 
 // ----------------------------------------------------------------------
 // Contratos de Interface do Módulo de Inicialização 3D (Three.js)
@@ -64,12 +64,12 @@ export interface GlobeConfig {
 export interface Web3GlobeSceneProps {
   hotspots?: Hotspot[];
   globeConfig?: GlobeConfig;
+  /** Usado apenas no modo Splash com temporização finita */
   durationMs?: number;
   onProgress?: (progress: number) => void;
   onFinished?: () => void;
-  style?: React.CSSProperties;
+  style?: CSSProperties;
   className?: string;
   cameraPosition?: [number, number, number];
   autoRotateSpeed?: number;
 }
-
