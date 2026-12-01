@@ -148,6 +148,7 @@ export type ThemeLiquidGlassSchemeTokens = {
   boxShadow: string;
   rimBackground: string;
   rimBoxShadow: string;
+  innerRimBackground?: string;
 };
 
 export type ThemeLiquidGlassCssVarsTokens = ThemeLiquidGlassSchemeTokens & {
@@ -163,6 +164,101 @@ export type ThemeLiquidGlassTokens = {
   light: ThemeLiquidGlassSchemeTokens;
   dark: ThemeLiquidGlassSchemeTokens;
 };
+
+/** **************************************
+ * Carbon Fiber Textures (Gold Carbon Glass)
+ *************************************** */
+
+/** Catálogo oficial das 21 variantes de textura de fibra de carbono. */
+export type ThemeCarbonVariant =
+  | 'twill-2x2'
+  | 'plain-1x1'
+  | 'twill-45-bias'
+  | 'honeycomb-3d'
+  | 'hybrid-i-pattern'
+  | 'gold-weave'
+  | 'satin-5hs'
+  | 'forged-carbon'
+  | 'spread-tow'
+  | 'chevron-v'
+  | 'unidirectional-ud'
+  | 'dry-carbon-matte'
+  | 'knurled-diamond-3d'
+  | 'triaxial-isogrid-3d'
+  | 'isometric-cube-3d'
+  | 'dragon-scale-armor-3d'
+  | 'perforated-acoustic-3d'
+  | 'micro-obsidian-3d'
+  | 'twill-epoxy-3d'
+  | 'carbon-gold-3d'
+  | 'hex-honeycomb-3d';
+
+/**
+ * Referência tipada a um token cromático de `themeConfig.palette` (SSOT).
+ * Nenhuma cor literal é armazenada nas texturas — apenas ponteiros para a paleta.
+ */
+export type ThemeCarbonColorRef =
+  | { group: 'grey'; key: '50' | '100' | '200' | '300' | '400' | '500' | '600' | '700' | '800' | '900' }
+  | { group: 'primary'; key: 'lighter' | 'light' | 'main' | 'dark' | 'darker' }
+  | { group: 'common'; key: 'black' | 'white' }
+  | {
+      group: 'background';
+      scheme: 'light' | 'dark';
+      key: 'paper' | 'default' | 'subtle' | 'neutral' | 'elevated';
+    };
+
+export type ThemeCarbonSchemeTokens = {
+  /** Fundo mais profundo (sulcos, cavidades, sombras). */
+  deep: ThemeCarbonColorRef;
+  /** Resina / base da placa. */
+  base: ThemeCarbonColorRef;
+  /** Feixe iluminado (tow claro). */
+  fiberA: ThemeCarbonColorRef;
+  /** Feixe em sombra (tow escuro). */
+  fiberB: ThemeCarbonColorRef;
+  /** Tom intermediário (faces laterais, chanfros). */
+  mid: ThemeCarbonColorRef;
+  /** Realce especular (usado sempre com opacidade). */
+  highlight: ThemeCarbonColorRef;
+  /** Fio de ouro principal. */
+  gold: ThemeCarbonColorRef;
+  /** Fio de ouro iluminado. */
+  goldLight: ThemeCarbonColorRef;
+  /** Fio de ouro em sombra. */
+  goldDark: ThemeCarbonColorRef;
+};
+
+export type ThemeCarbonTextureTokens = {
+  defaultVariant: ThemeCarbonVariant;
+  /** Tamanho-base (px) usado nas fórmulas de `tile` de cada variante. */
+  weaveSize: number;
+  /** Intensidade (0..1) da camada de brilho especular. */
+  gloss: number;
+  light: ThemeCarbonSchemeTokens;
+  dark: ThemeCarbonSchemeTokens;
+};
+
+/** Alias oficial para variantes de fibra de carbono em componentes de Card. */
+export type CarbonVariant = ThemeCarbonVariant;
+
+/** Variações de esquema de superfície da geometria #01 DoubleSlotCard. */
+export type DoubleSlotSurfaceScheme = 'carbon-frame' | 'glass-frame';
+
+/** Legado/compatibilidade com model='1' | '2' em DoubleSlotCard. */
+export type DoubleSlotCardModel = '1' | '2' | '#1' | '#2' | 1 | 2;
+
+/** As 4 topologias estruturais nativas de Cards (#01 a #04) + aliases de compatibilidade. */
+export type ThemeCardFrameVariant =
+  | 'double-slot'
+  | 'header-slot'
+  | 'open-frame'
+  | 'divider-surface'
+  | '1'
+  | '2'
+  | '#1'
+  | '#2'
+  | 'full-carbon-contrast'
+  | 'crystal-dual-carbon-modules';
 
 export type CustomShadows = {
   z1: string;
