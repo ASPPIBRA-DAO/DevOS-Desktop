@@ -213,7 +213,6 @@ function formatBytes(bytes: number): string {
 
 export function IpfsFileManagerView() {
   const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
   const navigate = useNavigate();
   const { providerId = 'ipfs' } = useParams<{ providerId: string }>();
 
@@ -573,7 +572,7 @@ export function IpfsFileManagerView() {
                   key={folder.id}
                   onClick={() => setSelectedFolderId(isSelected ? null : folder.id)}
                   sx={[
-                    getLiquidGlassSx({ isDark, borderRadius: 16, borderWidth: 1.5, enableBlur: false }),
+                    getLiquidGlassSx({ borderRadius: 16, borderWidth: 1.5, enableBlur: false }),
                     {
                       p: 2.5,
                       cursor: 'pointer',
@@ -669,7 +668,7 @@ export function IpfsFileManagerView() {
                   <Box
                     key={file.id}
                     sx={[
-                      getLiquidGlassSx({ isDark, borderRadius: 16, borderWidth: 1.5, enableBlur: false }),
+                      getLiquidGlassSx({ borderRadius: 16, borderWidth: 1.5, enableBlur: false }),
                       {
                         p: 2.5,
                       },
