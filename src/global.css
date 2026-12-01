@@ -68,6 +68,66 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 /** **************************************
+ * Native Gold Carbon Glass & Card Geometries (100% Native HTML5 — Zero MUI)
+ *************************************** */
+.devos-liquid-glass {
+  position: relative;
+  border: none;
+  background: var(--liquidGlass-background);
+  box-shadow: var(--liquidGlass-boxShadow);
+  backdrop-filter: var(--liquidGlass-blur);
+  -webkit-backdrop-filter: var(--liquidGlass-blur);
+}
+
+.devos-liquid-glass::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: calc(var(--glass-radius, 20px) - 3px);
+  padding: var(--glass-border-width, 1.5px);
+  box-sizing: border-box;
+  pointer-events: none;
+  background: var(--liquidGlass-innerRimBackground);
+  -webkit-mask:
+    linear-gradient(rgb(0 0 0) 0 0) content-box,
+    linear-gradient(rgb(0 0 0) 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(rgb(0 0 0) 0 0) content-box,
+    linear-gradient(rgb(0 0 0) 0 0);
+  mask-composite: exclude;
+}
+
+.devos-liquid-glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: var(--glass-border-width, 1.5px);
+  box-sizing: border-box;
+  pointer-events: none;
+  background: var(--liquidGlass-rimBackground);
+  box-shadow: var(--liquidGlass-rimBoxShadow);
+  -webkit-mask:
+    linear-gradient(rgb(0 0 0) 0 0) content-box,
+    linear-gradient(rgb(0 0 0) 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(rgb(0 0 0) 0 0) content-box,
+    linear-gradient(rgb(0 0 0) 0 0);
+  mask-composite: exclude;
+}
+
+.devos-liquid-glass--single-rim::before {
+  display: none;
+}
+
+.devos-liquid-glass--no-rim::before,
+.devos-liquid-glass--no-rim::after {
+  display: none;
+}
+
+/** **************************************
  * Print Rules (ABNT NBR 14724 / PDF Export)
  *************************************** */
 @media print {
@@ -94,6 +154,21 @@ input[type='number']::-webkit-inner-spin-button {
   }
 
   .no-print {
+    display: none !important;
+  }
+
+  .devos-native-card,
+  .devos-liquid-glass {
+    background: none !important;
+    background-image: none !important;
+    background-color: rgb(255 255 255) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+
+  .devos-liquid-glass::before,
+  .devos-liquid-glass::after {
     display: none !important;
   }
 }
