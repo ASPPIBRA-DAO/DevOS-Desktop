@@ -4,7 +4,7 @@ import { varAlpha } from 'minimal-shared/utils';
 
 import { borderGradient } from './border';
 import { maxLine, textGradient } from './text';
-import { bgBlur, bgGradient } from './background';
+import { bgBlur, bgCarbon, bgGradient } from './background';
 import { softStyles, paperStyles, filledStyles, menuItemStyles } from './global-styles-components';
 
 export type * from './text';
@@ -17,6 +17,7 @@ export type MixinsExtend = {
   hideScrollY: CSSObject;
   scrollbarStyles: (theme: Theme) => CSSObject;
   bgBlur: typeof bgBlur;
+  bgCarbon: typeof bgCarbon;
   maxLine: typeof maxLine;
   bgGradient: typeof bgGradient;
   softStyles: typeof softStyles;
@@ -45,6 +46,7 @@ export const mixins: MixinsOptions = {
     scrollbarColor: `${varAlpha(theme.vars.palette.text.disabledChannel, 0.4)} ${varAlpha(theme.vars.palette.text.disabledChannel, 0.08)}`,
   }),
   bgBlur,
+  bgCarbon,
   maxLine,
   bgGradient,
   softStyles,
