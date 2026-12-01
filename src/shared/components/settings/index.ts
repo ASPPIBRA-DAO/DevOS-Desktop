@@ -118,8 +118,8 @@ export function parseAndValidateSettings(
       ? ('state' in (raw as Record<string, unknown>) &&
         typeof (raw as Record<string, unknown>).state === 'object' &&
         (raw as Record<string, unknown>).state !== null
-          ? ((raw as PersistedSettingsEnvelope).state as Record<string, unknown>)
-          : (raw as Record<string, unknown>))
+        ? ((raw as PersistedSettingsEnvelope).state as Record<string, unknown>)
+        : (raw as Record<string, unknown>))
       : {};
 
   const rawScheme = source.colorScheme;
@@ -146,9 +146,9 @@ export function parseAndValidateSettings(
   const rawFontSize = source.fontSize;
   const fontSize: number =
     typeof rawFontSize === 'number' &&
-    Number.isFinite(rawFontSize) &&
-    rawFontSize >= 12 &&
-    rawFontSize <= 24
+      Number.isFinite(rawFontSize) &&
+      rawFontSize >= 12 &&
+      rawFontSize <= 24
       ? rawFontSize
       : defaultSettingsState.fontSize!;
 
@@ -334,12 +334,12 @@ export async function ensureSplashFontReady(
 
   const fontSet =
     typeof globalThis !== 'undefined' &&
-    'document' in globalThis &&
-    globalThis.document &&
-    'fonts' in globalThis.document
+      'document' in globalThis &&
+      globalThis.document &&
+      'fonts' in globalThis.document
       ? (globalThis.document as Document & {
-          fonts?: { load?: (font: string) => Promise<unknown[]> };
-        }).fonts
+        fonts?: { load?: (font: string) => Promise<unknown[]> };
+      }).fonts
       : undefined;
 
   if (!fontSet || typeof fontSet.load !== 'function') {
@@ -383,8 +383,8 @@ export function initNativeSplashController(): {
 
   if (typeof globalThis === 'undefined' || !('document' in globalThis) || !globalThis.document) {
     return {
-      dismiss: () => {},
-      updateStage: () => {},
+      dismiss: () => { },
+      updateStage: () => { },
     };
   }
 
@@ -502,8 +502,8 @@ const fallbackContextValue: SettingsContextValue = {
     writePersistedMuiMode(current === 'dark' ? 'light' : 'dark');
   },
   openDrawer: false,
-  onCloseDrawer: () => {},
-  onToggleDrawer: () => {},
+  onCloseDrawer: () => { },
+  onToggleDrawer: () => { },
 };
 
 export const SettingsContext = createContext<SettingsContextValue | null>(null);
