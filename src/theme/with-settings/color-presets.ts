@@ -62,3 +62,6 @@ export const primaryColorPresets: Record<ThemeColorPreset, PaletteColorNoChannel
     contrastText: '#FFFFFF',
   },
 };
+
+export const PRIMARY_COLOR = primaryColorPresets;
+
