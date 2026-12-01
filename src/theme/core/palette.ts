@@ -11,6 +11,7 @@ import type {
   PaletteColorNoChannels,
   ThemeBorderSchemeTokens,
   ThemeSurfaceSchemeTokens,
+  ThemeGradientSchemeTokens,
   ThemeLiquidGlassCssVarsTokens,
 } from '../types';
 
@@ -119,6 +120,11 @@ export const surfaces: Record<ThemeColorScheme, ThemeSurfaceSchemeTokens> = {
 export const borders: Record<ThemeColorScheme, ThemeBorderSchemeTokens> = {
   light: themeConfig.borders.light,
   dark: themeConfig.borders.dark,
+};
+
+export const gradients: Record<ThemeColorScheme, ThemeGradientSchemeTokens> = {
+  light: themeConfig.gradients.light,
+  dark: themeConfig.gradients.dark,
 };
 
 export const liquidGlass: Record<ThemeColorScheme, ThemeLiquidGlassCssVarsTokens> = {
