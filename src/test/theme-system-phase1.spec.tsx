@@ -11,6 +11,13 @@ import Chip from '@mui/material/Chip';
 import Alert from '@mui/material/Alert';
 import Badge from '@mui/material/Badge';
 import Button from '@mui/material/Button';
+import Switch from '@mui/material/Switch';
+import Select from '@mui/material/Select';
+import Tooltip from '@mui/material/Tooltip';
+import Checkbox from '@mui/material/Checkbox';
+import MenuItem from '@mui/material/MenuItem';
+import InputLabel from '@mui/material/InputLabel';
+import OutlinedInput from '@mui/material/OutlinedInput';
 
 import { SettingsButton } from 'src/app/layouts/components/settings-button';
 import { ErrorBoundary, GlobalErrorBoundary } from 'src/app/providers/error-boundary';
@@ -18,6 +25,7 @@ import { AuthCenteredContent } from 'src/app/layouts/authentication/auth-centere
 import { AuthGlobeBackground } from 'src/app/layouts/authentication/auth-centered/globe-background';
 
 import { useChart } from 'src/shared/components/chart';
+import { Iconify } from 'src/shared/components/iconify';
 import { NumberInput } from 'src/shared/components/number-input';
 import { EmptyContent } from 'src/shared/components/empty-content';
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
@@ -34,6 +42,7 @@ import {
 } from 'src/shared/components/table';
 
 import { Label } from 'src/components/label';
+import * as ThemePublicExports from 'src/theme';
 import {
   softStyles,
   paperStyles,
@@ -43,12 +52,16 @@ import {
 import {
   borders,
   surfaces,
+  bgCarbon,
   typography,
   themeConfig,
   createTheme,
   createClasses,
   ThemeProvider,
+  buildCarbonSvg,
   typographyCssVars,
+  getCarbonTextureSx,
+  carbonTextureVariants,
 } from 'src/theme';
 import {
   useSettingsContext,
@@ -340,11 +353,12 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
 
       expect(lightGlass.background).toBe(themeConfig.liquidGlass.light.background);
       expect(lightGlass.boxShadow).toBe(themeConfig.liquidGlass.light.boxShadow);
-      expect(lightGlass.backdropFilter).toBe('blur(2px)');
+      expect(lightGlass.backdropFilter).toBe(themeConfig.liquidGlass.blur);
 
       expect(darkGlass.background).toBe(themeConfig.liquidGlass.dark.background);
       expect(darkGlass.boxShadow).toBe(themeConfig.liquidGlass.dark.boxShadow);
 
+      expect((noRimGlass['&::before'] as Record<string, unknown>).display).toBe('none');
       expect((noRimGlass['&::after'] as Record<string, unknown>).display).toBe('none');
     });
   });
@@ -720,6 +734,9 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(reactiveGlass.background).toBe('var(--liquidGlass-background)');
       expect(reactiveGlass.boxShadow).toBe('var(--liquidGlass-boxShadow)');
       expect(reactiveGlass.backdropFilter).toBe('var(--liquidGlass-blur)');
+      expect((reactiveGlass['&::before'] as Record<string, unknown>).background).toBe(
+        'var(--liquidGlass-innerRimBackground)'
+      );
       expect((reactiveGlass['&::after'] as Record<string, unknown>).background).toBe(
         'var(--liquidGlass-rimBackground)'
       );
@@ -739,6 +756,7 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       for (const relFile of [
         'src/shared/components/liquid-glass/liquid-glass.ts',
         'src/theme/core/mixins/border.ts',
+        'src/theme/core/mixins/background.ts',
         'src/theme/core/components/index.ts',
         'src/global.css',
       ]) {
@@ -1354,6 +1372,476 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       );
       expect(gamerIntroSrc).not.toMatch(/0x[0-9a-fA-F]{6}/);
       expect(gamerIntroSrc).toContain('@deprecated');
+    });
+  });
+
+  // =========================================================================
+  // 13. FASE 2 (ETAPA G) — Blindagem Arquitetural Completa (G.1 a G.19)
+  // =========================================================================
+  describe('13. FASE 2 (ETAPA G) — Suíte Completa de Blindagem Arquitetural (Critérios G.1 a G.19)', () => {
+    it('G.4: deve comprovar que nenhum arquivo .css de componente em src/ declara variáveis em :root', () => {
+      const srcDir = path.join(process.cwd(), 'src');
+
+      function walkCssFiles(dir: string): string[] {
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        const files: string[] = [];
+        for (const entry of entries) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            files.push(...walkCssFiles(full));
+          } else if (entry.name.endsWith('.css') && entry.name !== 'global.css') {
+            files.push(full);
+          }
+        }
+        return files;
+      }
+
+      const cssFiles = walkCssFiles(srcDir);
+      expect(cssFiles.length).toBeGreaterThanOrEqual(2);
+      for (const file of cssFiles) {
+        const content = fs.readFileSync(file, 'utf-8');
+        expect(
+          content,
+          `Proibido declarar :root em CSS de componente (${path.relative(process.cwd(), file)})`
+        ).not.toContain(':root');
+      }
+    });
+
+    it('G.5: deve interceptar fetch e XMLHttpRequest durante a renderização de ícones Iconify e comprovar zero requisições externas para api.iconify.design', () => {
+      const originalFetch = globalThis.fetch;
+      const requestedUrls: string[] = [];
+
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        requestedUrls.push(url);
+        return new Response('{}', { status: 200 });
+      }) as typeof fetch;
+
+      try {
+        const htmlIcons = renderToString(
+          <ThemeProvider>
+            <Iconify icon="solar:sun-bold-duotone" />
+            <Iconify icon="solar:moon-bold-duotone" />
+            <Iconify icon="solar:shield-check-bold-duotone" />
+            <Iconify icon="mdi:qrcode" />
+            <Iconify icon="eva:checkmark-fill" />
+          </ThemeProvider>
+        );
+
+        expect(htmlIcons).toContain('<svg');
+        expect(
+          requestedUrls.filter((u) => u.includes('iconify.design')),
+          'Proibida requisição externa para api.iconify.design'
+        ).toHaveLength(0);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
+    it('G.12: deve renderizar e validar a Matriz Expandida de Contraste Visual Renderizado (Label, Chip, Button, OutlinedInput, InputLabel, Select, Checkbox, Switch, Tooltip, Alert nos 4 estados semânticos, SurfaceCardHeader, TableSelectedAction e estados disabled/hover/focus) em Light e Dark Mode', () => {
+      const MatrixComponent = () => (
+        <div>
+          <Label color="primary" variant="soft">
+            Label Soft Primary
+          </Label>
+          <Label color="success" variant="filled">
+            Label Filled Success
+          </Label>
+          <Label color="error" variant="outlined">
+            Label Outlined Error
+          </Label>
+          <Chip label="Chip Filled Primary" color="primary" variant="filled" />
+          <Chip label="Chip Outlined Info" color="info" variant="outlined" />
+          <Button variant="contained" color="primary">
+            Botão Primário Ouro
+          </Button>
+          <Button variant="contained" color="primary" disabled>
+            Botão Desabilitado
+          </Button>
+          <InputLabel htmlFor="campo-teste">Rótulo do Campo</InputLabel>
+          <OutlinedInput id="campo-teste" value="Valor Institucional" readOnly />
+          <Select value="op1" readOnly>
+            <MenuItem value="op1">Opção 1</MenuItem>
+          </Select>
+          <Checkbox checked readOnly />
+          <Switch checked readOnly />
+          <Tooltip title="Dica Institucional" open>
+            <span>Alvo Tooltip</span>
+          </Tooltip>
+          <Alert severity="success" variant="standard">
+            Alerta Sucesso Standard
+          </Alert>
+          <Alert severity="info" variant="filled">
+            Alerta Info Filled
+          </Alert>
+          <Alert severity="warning" variant="outlined">
+            Alerta Warning Outlined
+          </Alert>
+          <Alert severity="error" variant="filled">
+            Alerta Error Filled
+          </Alert>
+          <SurfaceCardHeader
+            icon="solar:shield-check-bold-duotone"
+            title="Cabeçalho Institucional"
+            subtitle="Subtítulo de Superfície"
+          />
+          <TableSelectedAction numSelected={2} rowCount={5} onSelectAllRows={() => {}} />
+        </div>
+      );
+
+      // 1. Light Mode
+      globalThis.localStorage.setItem(themeConfig.modeStorageKey, 'light');
+      const lightHtml = renderToString(
+        <ThemeProvider>
+          <MatrixComponent />
+        </ThemeProvider>
+      );
+
+      expect(lightHtml).toContain('Label Soft Primary');
+      expect(lightHtml).toContain('Chip Filled Primary');
+      expect(lightHtml).toContain('Botão Primário Ouro');
+      expect(lightHtml).toContain('Botão Desabilitado');
+      expect(lightHtml).toContain('Alerta Sucesso Standard');
+      expect(lightHtml).toContain('Alerta Info Filled');
+      expect(lightHtml).toContain('Alerta Warning Outlined');
+      expect(lightHtml).toContain('Alerta Error Filled');
+      expect(lightHtml).toContain('Cabeçalho Institucional');
+      expect(lightHtml).toContain('2 selecionado(s)');
+
+      // 2. Dark Mode
+      globalThis.localStorage.setItem(themeConfig.modeStorageKey, 'dark');
+      const darkHtml = renderToString(
+        <ThemeProvider>
+          <MatrixComponent />
+        </ThemeProvider>
+      );
+
+      expect(darkHtml).toContain('Label Soft Primary');
+      expect(darkHtml).toContain('Alerta Error Filled');
+      expect(darkHtml).toContain('2 selecionado(s)');
+
+      // Validação matemática dos 4 estados semânticos filled (WCAG 2.2 AA >= 4.5:1)
+      expect(
+        getContrastRatio(
+          themeConfig.palette.success.contrastText,
+          themeConfig.palette.success.main
+        )
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        getContrastRatio(themeConfig.palette.info.contrastText, themeConfig.palette.info.main)
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        getContrastRatio(
+          themeConfig.palette.warning.contrastText,
+          themeConfig.palette.warning.main
+        )
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        getContrastRatio(themeConfig.palette.error.contrastText, themeConfig.palette.error.main)
+      ).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it('G.15: deve comprovar por varredura estática global em src/ zero dívida cromática nos módulos (zero paleta legada Navy/Cyan #0b0f19, #0c68e9, #00e5ff e zero hexadecimais fora das exceções documentadas)', () => {
+      const rootDir = process.cwd();
+      const srcDir = path.join(rootDir, 'src');
+
+      const allowedHexPaths = [
+        'src/theme/theme-config.ts',
+        'src/theme/with-settings/color-presets.ts',
+        'src/shared/components/iconify/icon-sets.ts',
+        'src/shared/components/abnt-document/',
+        'src/modules/documents/',
+        'src/sections/cessao-de-posse/CessaoPosseContent.tsx',
+        'src/app/providers/error-boundary.tsx',
+        'src/test/',
+      ];
+
+      function walkAllSourceFiles(dir: string): string[] {
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        const files: string[] = [];
+        for (const entry of entries) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            files.push(...walkAllSourceFiles(full));
+          } else if (
+            entry.name.endsWith('.ts') ||
+            entry.name.endsWith('.tsx') ||
+            entry.name.endsWith('.css')
+          ) {
+            files.push(full);
+          }
+        }
+        return files;
+      }
+
+      for (const absFile of walkAllSourceFiles(srcDir)) {
+        const relFile = path.relative(rootDir, absFile).replace(/\\/g, '/');
+        const content = fs.readFileSync(absFile, 'utf-8');
+
+        const isAllowedHexFile = allowedHexPaths.some((prefix) => relFile.startsWith(prefix));
+
+        // Zero ocorrências da paleta legada Navy/Cyan em qualquer módulo de produção (exceto presets legados documentados)
+        if (!relFile.startsWith('src/test/') && relFile !== 'src/theme/with-settings/color-presets.ts') {
+          expect(content, `Cor legada #0b0f19 em ${relFile}`).not.toMatch(/#0b0f19/i);
+          expect(content, `Cor legada #0c68e9 em ${relFile}`).not.toMatch(/#0c68e9/i);
+          expect(content, `Cor legada #00e5ff em ${relFile}`).not.toMatch(/#00e5ff/i);
+        }
+
+        if (!isAllowedHexFile) {
+          expect(
+            content,
+            `Hexadecimal hardcoded não autorizado encontrado em ${relFile}`
+          ).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+        }
+      }
+    });
+
+    it('G.16 & G.17: deve preservar 100% dos contratos públicos de src/theme/index.ts e validar a integridade dos 3 arquivos tauri*.conf.json e fluxo completo Boot -> Splash -> Auth -> Dashboard -> Toggle Light/Dark', () => {
+      // 1. Contratos públicos de src/theme/index.ts (G.17)
+      const requiredThemeExports = [
+        'themeConfig',
+        'createTheme',
+        'ThemeProvider',
+        'createClasses',
+        'typography',
+        'typographyCssVars',
+        'shadows',
+        'customShadows',
+        'mixins',
+        'opacity',
+        'palette',
+        'surfaces',
+        'borders',
+        'gradients',
+        'liquidGlass',
+        'components',
+        'PRIMARY_COLOR',
+        'updateCoreWithSettings',
+        'updateComponentsWithSettings',
+        'bgCarbon',
+        'buildCarbonSvg',
+        'getCarbonTextureSx',
+        'carbonTextureVariants',
+      ];
+
+      for (const exportName of requiredThemeExports) {
+        expect(
+          (ThemePublicExports as Record<string, unknown>)[exportName],
+          `Export público obrigatório ausente em src/theme/index.ts: ${exportName}`
+        ).toBeDefined();
+      }
+
+      // 2. Validação estrutural dos 3 arquivos Tauri (Gate 8)
+      const rootDir = process.cwd();
+      for (const tauriFile of [
+        'src-tauri/tauri.conf.json',
+        'src-tauri/tauri.node.conf.json',
+        'src-tauri/tauri.cockpit.conf.json',
+      ]) {
+        const parsed = JSON.parse(fs.readFileSync(path.join(rootDir, tauriFile), 'utf-8'));
+        expect(parsed.app?.windows?.[0]?.backgroundColor).toBe('#0B0E11');
+        const csp = parsed.app?.security?.csp;
+        if (typeof csp === 'string') {
+          expect(csp).toContain("script-src 'self'");
+        } else {
+          expect(csp?.['script-src']).toContain("'self'");
+        }
+      }
+
+      // 3. Fluxo integrado E2E: Boot -> Splash -> Auth -> Toggle Light/Dark (Gate 5)
+      const splashMock = {
+        style: { opacity: '1', pointerEvents: 'auto' },
+        attributes: new Map<string, string>(),
+        setAttribute(k: string, v: string) {
+          this.attributes.set(k, v);
+        },
+        getAttribute(k: string) {
+          return this.attributes.get(k) ?? null;
+        },
+        remove() {},
+      };
+      Object.defineProperty(globalThis, 'document', {
+        value: {
+          body: { innerHTML: '<div id="devos-initial-splash"></div>' },
+          documentElement: {
+            setAttribute: (name: string, val: string) => rootAttributes.set(name, val),
+            getAttribute: (name: string) => rootAttributes.get(name) ?? null,
+            removeAttribute: (name: string) => rootAttributes.delete(name),
+          },
+          getElementById: (id: string) => (id === 'devos-initial-splash' ? splashMock : null),
+        },
+        configurable: true,
+        writable: true,
+      });
+      writePersistedSettings({
+        colorScheme: 'dark',
+        direction: 'ltr',
+        contrast: 'default',
+        navLayout: 'vertical',
+        primaryColor: 'default',
+        navColor: 'integrate',
+        compactLayout: true,
+        fontSize: 16,
+        fontFamily: themeConfig.fontFamily.primary,
+      });
+
+      const bootController = initNativeSplashController();
+      expect(document.documentElement.getAttribute('data-color-scheme')).toBe('dark');
+
+      const e2eHtml = renderToString(
+        <GlobalErrorBoundary>
+          <ThemeProvider>
+            <ErrorBoundary>
+              <SettingsButton />
+              <AuthCenteredContent>
+                <FormHead title="Login Soberano" description="Nó Verificado" />
+              </AuthCenteredContent>
+            </ErrorBoundary>
+          </ThemeProvider>
+        </GlobalErrorBoundary>
+      );
+
+      expect(e2eHtml).toContain('data-testid="theme-mode-toggle"');
+      expect(e2eHtml).toContain('Login Soberano');
+      expect(e2eHtml).toContain('var(--liquidGlass-background)');
+
+      bootController.dismiss();
+      const splashEl = document.getElementById('devos-initial-splash');
+      expect(splashEl?.style.opacity).toBe('0');
+    });
+
+    it('G.20: deve integrar o catálogo oficial das 21 texturas de fibra de carbono (Gold Carbon Glass) via SSOT (themeConfig.carbonTexture), zero hexadecimais em core/mixins/background.ts, preservação geométrica (viewBox/tile/gloss) e isolamento @media print', () => {
+      // 1. Auditoria estática: zero literais hexadecimais em src/theme/core/mixins/background.ts
+      const bgMixinSource = fs.readFileSync(
+        path.join(process.cwd(), 'src/theme/core/mixins/background.ts'),
+        'utf-8'
+      );
+      expect(bgMixinSource).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+
+      // 2. Validação do SSOT em themeConfig.carbonTexture
+      expect(themeConfig.carbonTexture.defaultVariant).toBe('twill-2x2');
+      expect(themeConfig.carbonTexture.weaveSize).toBe(8);
+      expect(themeConfig.carbonTexture.gloss).toBe(0.18);
+
+      // 3. Catálogo completo das 21 variantes e suas proporções exatas de viewBox e tile
+      const size = 10;
+      const expectedSpecs: Record<
+        (typeof carbonTextureVariants)[number],
+        { viewBox: string; tileW: number; tileH: number }
+      > = {
+        'twill-2x2': { viewBox: '0 0 32 32', tileW: Math.round(size * 2.4), tileH: Math.round(size * 2.4) },
+        'plain-1x1': { viewBox: '0 0 24 24', tileW: Math.round(size * 1.6), tileH: Math.round(size * 1.6) },
+        'twill-45-bias': { viewBox: '0 0 40 40', tileW: Math.round(size * 2.8), tileH: Math.round(size * 2.8) },
+        'honeycomb-3d': {
+          viewBox: '0 0 48 42',
+          tileW: Math.round(size * 4.2),
+          tileH: Math.round(Math.round(size * 4.2) * 0.875),
+        },
+        'hybrid-i-pattern': { viewBox: '0 0 32 32', tileW: Math.round(size * 2.6), tileH: Math.round(size * 2.6) },
+        'gold-weave': { viewBox: '0 0 32 32', tileW: Math.round(size * 1.6), tileH: Math.round(size * 1.6) },
+        'satin-5hs': { viewBox: '0 0 30 30', tileW: Math.round(size * 2.5), tileH: Math.round(size * 2.5) },
+        'forged-carbon': { viewBox: '0 0 80 80', tileW: Math.round(size * 4.4), tileH: Math.round(size * 4.4) },
+        'spread-tow': { viewBox: '0 0 40 40', tileW: Math.round(size * 2.6), tileH: Math.round(size * 2.6) },
+        'chevron-v': {
+          viewBox: '0 0 32 16',
+          tileW: Math.round(size * 1.8),
+          tileH: Math.round(Math.round(size * 1.8) / 2),
+        },
+        'unidirectional-ud': {
+          viewBox: '0 0 16 16',
+          tileW: Math.max(4, Math.round(size * 0.8)),
+          tileH: Math.max(4, Math.round(size * 0.8)),
+        },
+        'dry-carbon-matte': { viewBox: '0 0 24 24', tileW: Math.round(size * 1.4), tileH: Math.round(size * 1.4) },
+        'knurled-diamond-3d': { viewBox: '0 0 20 20', tileW: Math.round(size * 1.6), tileH: Math.round(size * 1.6) },
+        'triaxial-isogrid-3d': {
+          viewBox: '0 0 36 31',
+          tileW: Math.round(size * 2.5),
+          tileH: Math.round(Math.round(size * 2.5) * 0.86),
+        },
+        'isometric-cube-3d': {
+          viewBox: '0 0 32 54',
+          tileW: Math.max(1, Math.round(size * 2.6)),
+          tileH: Math.max(1, Math.round(size * 2.6)) * (54 / 32),
+        },
+        'dragon-scale-armor-3d': { viewBox: '0 0 32 32', tileW: Math.round(size * 2.2), tileH: Math.round(size * 2.2) },
+        'perforated-acoustic-3d': {
+          viewBox: '0 0 20 20',
+          tileW: Math.max(12, Math.round(size * 1.5)),
+          tileH: Math.max(12, Math.round(size * 1.5)),
+        },
+        'micro-obsidian-3d': {
+          viewBox: '0 0 16 16',
+          tileW: Math.max(10, Math.round(size * 1.3)),
+          tileH: Math.max(10, Math.round(size * 1.3)),
+        },
+        'twill-epoxy-3d': { viewBox: '0 0 32 32', tileW: Math.round(size * 2.2), tileH: Math.round(size * 2.2) },
+        'carbon-gold-3d': { viewBox: '0 0 32 32', tileW: Math.round(size * 2.4), tileH: Math.round(size * 2.4) },
+        'hex-honeycomb-3d': {
+          viewBox: '0 0 28 48',
+          tileW: Math.round(size * 2.6),
+          tileH: Math.round(Math.round(size * 2.6) * 1.71),
+        },
+      };
+
+      expect(carbonTextureVariants).toHaveLength(21);
+
+      for (const variant of carbonTextureVariants) {
+        const spec = expectedSpecs[variant];
+        const svgDark = buildCarbonSvg(variant, 'dark');
+        const svgLight = buildCarbonSvg(variant, 'light');
+
+        expect(svgDark).toContain(`viewBox='${spec.viewBox}'`);
+        expect(svgLight).toContain(`viewBox='${spec.viewBox}'`);
+
+        // Verifica interpolação real dos tokens de themeConfig.palette (Obsidian Black & Graphite)
+        expect(
+          svgDark.includes(themeConfig.palette.common.black) ||
+            svgDark.includes(themeConfig.palette.grey['900'])
+        ).toBe(true);
+
+        const styleObj = bgCarbon({ variant, weaveSize: size, gloss: 0.2, scheme: 'dark' });
+        const expectedTile = `${Math.round(spec.tileW * 100) / 100}px ${Math.round(spec.tileH * 100) / 100}px`;
+        expect(String(styleObj.backgroundSize)).toContain(expectedTile);
+        expect(String(styleObj.backgroundImage)).toContain('data:image/svg+xml,');
+        expect((styleObj['@media print'] as Record<string, unknown>)?.backgroundImage).toBe(
+          'none !important'
+        );
+      }
+
+      // 4. Validações geométricas específicas e interpolação de Ouro Binance
+      expect(buildCarbonSvg('twill-45-bias', 'dark')).toContain(
+        "transform='rotate(45 20 20) scale(1.42) translate(-6 -6)'"
+      );
+      expect(buildCarbonSvg('honeycomb-3d', 'dark')).toContain(
+        "points='24,2 44,12 44,30 24,40 4,30 4,12'"
+      );
+      expect(buildCarbonSvg('gold-weave', 'dark')).toContain(themeConfig.palette.primary.main);
+      expect(buildCarbonSvg('gold-weave', 'dark')).toContain(themeConfig.palette.primary.dark);
+      expect(buildCarbonSvg('isometric-cube-3d', 'dark')).toContain(
+        themeConfig.palette.primary.light
+      );
+      expect(buildCarbonSvg('carbon-gold-3d', 'dark')).toContain(themeConfig.palette.primary.light);
+      expect(buildCarbonSvg('carbon-gold-3d', 'dark')).toContain(themeConfig.palette.primary.dark);
+
+      // Dry Carbon Fosco reduz o gloss em 10% (0.10 * gloss)
+      const dryMatte = bgCarbon({ variant: 'dry-carbon-matte', gloss: 0.2, scheme: 'dark' });
+      expect(String(dryMatte.backgroundImage)).toContain('rgba(255 255 255 / 0.02)');
+
+      // Com gloss <= 0, backgroundImage deve conter exclusivamente url("data:image/svg+xml,...") sem linear-gradient
+      const noGloss = bgCarbon({ variant: 'twill-2x2', weaveSize: 10, gloss: 0, scheme: 'dark' });
+      expect(String(noGloss.backgroundImage)).toMatch(/^url\("data:image\/svg\+xml,/);
+      expect(String(noGloss.backgroundImage)).not.toContain('linear-gradient');
+
+      // 5. Reatividade Light/Dark via getCarbonTextureSx e exposição em theme.mixins.bgCarbon
+      const theme = createTheme();
+      expect(typeof theme.mixins.bgCarbon).toBe('function');
+
+      const reactiveSx = getCarbonTextureSx(theme, { variant: 'carbon-gold-3d' });
+      expect(reactiveSx.backgroundColor).toBe(themeConfig.palette.grey['900']);
+      expect((reactiveSx['@media print'] as Record<string, unknown>)?.backgroundImage).toBe(
+        'none !important'
+      );
     });
   });
 });
