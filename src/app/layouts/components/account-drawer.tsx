@@ -434,7 +434,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                       variant="caption"
                       noWrap
                       sx={{
-                        fontFamily: resolvedUserNumber ? 'monospace' : 'inherit',
+                        fontFamily: resolvedUserNumber ? 'var(--font-monospace)' : 'inherit',
                         fontWeight: resolvedUserNumber ? 700 : 500,
                         color: resolvedUserNumber ? 'grey.200' : 'grey.400',
                         fontSize: '0.72rem',
@@ -485,7 +485,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                       variant="caption"
                       noWrap
                       sx={{
-                        fontFamily: publicWalletAddress ? 'monospace' : 'inherit',
+                        fontFamily: publicWalletAddress ? 'var(--font-monospace)' : 'inherit',
                         fontWeight: publicWalletAddress ? 700 : 500,
                         color: publicWalletAddress ? 'grey.200' : 'grey.400',
                         fontSize: '0.72rem',
