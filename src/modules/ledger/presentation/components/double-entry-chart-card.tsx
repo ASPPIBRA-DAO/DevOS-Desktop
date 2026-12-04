@@ -322,7 +322,7 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
                 <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', fontSize: '0.65rem', display: 'block' }}>
                   Volume Arrecadado
                 </Typography>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'text.primary', fontFamily: 'monospace', fontSize: { xs: '1rem', sm: '1.1rem' }, my: 0.25 }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'text.primary', fontFamily: 'var(--font-monospace)', fontSize: { xs: '1rem', sm: '1.1rem' }, my: 0.25 }}>
                   {fCurrency(analytics.summary.totalInflow || 0)}
                 </Typography>
                 <Typography variant="caption" sx={{ color: isDark ? 'success.light' : 'success.dark', fontWeight: 600, fontSize: '0.68rem' }}>
@@ -344,7 +344,7 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
                 <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', fontSize: '0.65rem', display: 'block' }}>
                   Transações Liquidadas
                 </Typography>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: isDark ? 'success.light' : 'success.dark', fontFamily: 'monospace', fontSize: { xs: '1rem', sm: '1.1rem' }, my: 0.25 }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: isDark ? 'success.light' : 'success.dark', fontFamily: 'var(--font-monospace)', fontSize: { xs: '1rem', sm: '1.1rem' }, my: 0.25 }}>
                   {analytics.summary.count || 0}
                 </Typography>
                 <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: '0.68rem' }}>
@@ -366,7 +366,7 @@ export function DoubleEntryChartCard({ onOpenCitizenLedger }: DoubleEntryChartCa
                 <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', fontSize: '0.65rem', display: 'block' }}>
                   Ticket Médio
                 </Typography>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'text.primary', fontFamily: 'monospace', fontSize: { xs: '1rem', sm: '1.1rem' }, my: 0.25 }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'text.primary', fontFamily: 'var(--font-monospace)', fontSize: { xs: '1rem', sm: '1.1rem' }, my: 0.25 }}>
                   {fCurrency(analytics.summary.avgTicket || 0)}
                 </Typography>
                 <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: '0.68rem' }}>
