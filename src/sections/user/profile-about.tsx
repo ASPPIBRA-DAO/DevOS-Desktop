@@ -204,7 +204,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
               <Typography
                 variant="caption"
                 sx={{
-                  fontFamily: 'monospace',
+                  fontFamily: 'var(--font-monospace)',
                   fontSize: '0.6rem',
                   fontWeight: 700,
                   letterSpacing: '0.06em',
@@ -273,7 +273,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
               <Typography
                 variant={hasUserNumber ? 'subtitle2' : 'caption'}
                 sx={{
-                  fontFamily: hasUserNumber ? 'monospace' : 'inherit',
+                  fontFamily: hasUserNumber ? 'var(--font-monospace)' : 'inherit',
                   fontWeight: hasUserNumber ? 800 : 500,
                   color: hasUserNumber
                     ? 'var(--palette-common-white)'
@@ -346,7 +346,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                 <Typography
                   variant="caption"
                   sx={{
-                    fontFamily: 'monospace',
+                    fontFamily: 'var(--font-monospace)',
                     fontWeight: 700,
                     color: 'var(--palette-common-white)',
                     wordBreak: 'break-all',
