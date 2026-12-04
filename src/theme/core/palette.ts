@@ -15,10 +15,9 @@ import type {
   ThemeLiquidGlassCssVarsTokens,
 } from '../types';
 
-import { varAlpha, createPaletteChannel } from 'minimal-shared/utils';
-
 import { opacity } from './opacity';
 import { themeConfig } from '../theme-config';
+import { nativeVarAlpha, createNativePaletteChannel } from '../native/native-theme-utils';
 
 // ----------------------------------------------------------------------
 
@@ -86,27 +85,28 @@ export type ActionExtend = {
 
 /**
  * Core palette (primary, secondary, info, success, warning, error, common, grey)
+ * Derived 100% natively without external runtime libraries.
  */
-export const primary = createPaletteChannel(themeConfig.palette.primary);
-export const secondary = createPaletteChannel(themeConfig.palette.secondary);
-export const info = createPaletteChannel(themeConfig.palette.info);
-export const success = createPaletteChannel(themeConfig.palette.success);
-export const warning = createPaletteChannel(themeConfig.palette.warning);
-export const error = createPaletteChannel(themeConfig.palette.error);
-export const common = createPaletteChannel(themeConfig.palette.common);
-export const grey = createPaletteChannel(themeConfig.palette.grey);
+export const primary = createNativePaletteChannel(themeConfig.palette.primary);
+export const secondary = createNativePaletteChannel(themeConfig.palette.secondary);
+export const info = createNativePaletteChannel(themeConfig.palette.info);
+export const success = createNativePaletteChannel(themeConfig.palette.success);
+export const warning = createNativePaletteChannel(themeConfig.palette.warning);
+export const error = createNativePaletteChannel(themeConfig.palette.error);
+export const common = createNativePaletteChannel(themeConfig.palette.common);
+export const grey = createNativePaletteChannel(themeConfig.palette.grey);
 
 /**
  * Text & Background (Derived 100% from themeConfig.palette)
  */
 export const text = {
-  light: createPaletteChannel(themeConfig.palette.text.light),
-  dark: createPaletteChannel(themeConfig.palette.text.dark),
+  light: createNativePaletteChannel(themeConfig.palette.text.light),
+  dark: createNativePaletteChannel(themeConfig.palette.text.dark),
 };
 
 export const background = {
-  light: createPaletteChannel(themeConfig.palette.background.light),
-  dark: createPaletteChannel(themeConfig.palette.background.dark),
+  light: createNativePaletteChannel(themeConfig.palette.background.light),
+  dark: createNativePaletteChannel(themeConfig.palette.background.dark),
 };
 
 /**
@@ -143,11 +143,11 @@ export const liquidGlass: Record<ThemeColorScheme, ThemeLiquidGlassCssVarsTokens
  */
 export const action = (mode: 'light' | 'dark'): Partial<TypeAction> => ({
   active: mode === 'light' ? grey[600] : grey[500],
-  hover: varAlpha(grey['500Channel'], 0.08),
-  selected: varAlpha(grey['500Channel'], 0.16),
-  focus: varAlpha(grey['500Channel'], 0.24),
-  disabled: varAlpha(grey['500Channel'], 0.8),
-  disabledBackground: varAlpha(grey['500Channel'], 0.24),
+  hover: nativeVarAlpha(grey['500Channel'], 0.08),
+  selected: nativeVarAlpha(grey['500Channel'], 0.16),
+  focus: nativeVarAlpha(grey['500Channel'], 0.24),
+  disabled: nativeVarAlpha(grey['500Channel'], 0.8),
+  disabledBackground: nativeVarAlpha(grey['500Channel'], 0.24),
   hoverOpacity: 0.08,
   selectedOpacity: 0.08,
   focusOpacity: 0.12,
@@ -160,10 +160,10 @@ export const action = (mode: 'light' | 'dark'): Partial<TypeAction> => ({
  */
 export const extendPalette: PaletteExtend = {
   shared: {
-    inputUnderline: varAlpha(grey['500Channel'], opacity.inputUnderline),
-    inputOutlined: varAlpha(grey['500Channel'], 0.2),
-    paperOutlined: varAlpha(grey['500Channel'], 0.16),
-    buttonOutlined: varAlpha(grey['500Channel'], 0.32),
+    inputUnderline: nativeVarAlpha(grey['500Channel'], opacity.inputUnderline),
+    inputOutlined: nativeVarAlpha(grey['500Channel'], 0.2),
+    paperOutlined: nativeVarAlpha(grey['500Channel'], 0.16),
+    buttonOutlined: nativeVarAlpha(grey['500Channel'], 0.32),
   },
 };
 
@@ -179,8 +179,8 @@ export const basePalette: ColorSystemOptions['palette'] = {
   error,
   common,
   grey,
-  divider: varAlpha(grey['500Channel'], 0.2),
-  TableCell: { border: varAlpha(grey['500Channel'], 0.2) },
+  divider: nativeVarAlpha(grey['500Channel'], 0.2),
+  TableCell: { border: nativeVarAlpha(grey['500Channel'], 0.2) },
   ...extendPalette,
 };
 
