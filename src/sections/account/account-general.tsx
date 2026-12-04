@@ -978,7 +978,7 @@ export function AccountGeneral() {
                   input: {
                     readOnly: true,
                     sx: {
-                      fontFamily: publicWalletAddress ? 'monospace' : 'inherit',
+                      fontFamily: publicWalletAddress ? 'var(--font-monospace)' : 'inherit',
                       bgcolor: (theme) => theme.palette.action.hover,
                     },
                     startAdornment: (
