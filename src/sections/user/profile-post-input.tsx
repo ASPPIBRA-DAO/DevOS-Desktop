@@ -183,7 +183,7 @@ export function ProfilePostInput({ onPost, inputRef }: Props) {
           {content.length > 0 && (
             <Typography
               variant="caption"
-              sx={{ color: 'var(--palette-text-secondary)', fontFamily: 'monospace', fontWeight: 700 }}
+              sx={{ color: 'var(--palette-text-secondary)', fontFamily: 'var(--font-monospace)', fontWeight: 700 }}
             >
               {content.length}
             </Typography>
