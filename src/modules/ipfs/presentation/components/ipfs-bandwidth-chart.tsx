@@ -985,7 +985,7 @@ export function IPFSBandwidthChart({
               <Typography
                 variant="caption"
                 sx={{
-                  fontFamily: 'monospace',
+                  fontFamily: 'var(--font-monospace)',
                   fontWeight: 800,
                   fontSize: '0.7rem',
                   color: primaryAccent,
