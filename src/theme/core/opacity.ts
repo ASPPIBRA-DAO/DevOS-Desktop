@@ -1,5 +1,3 @@
-import type { Opacity } from '@mui/material/styles';
-
 export type OpacityExtend = {
   filled: {
     commonHoverBg: number;
@@ -16,7 +14,14 @@ export type OpacityExtend = {
   };
 };
 
-export const opacity: Partial<Opacity> & OpacityExtend = {
+export type NativeOpacityTokens = OpacityExtend & {
+  switchTrack: number;
+  switchTrackDisabled: number;
+  inputPlaceholder: number;
+  inputUnderline: number;
+};
+
+export const opacity: NativeOpacityTokens = {
   switchTrack: 1,
   switchTrackDisabled: 0.48,
   inputPlaceholder: 1,
