@@ -46,7 +46,7 @@ export function StorageProofCard() {
             variant="body2"
             sx={{
               fontWeight: 600,
-              fontFamily: 'monospace',
+              fontFamily: 'var(--font-monospace)',
               wordBreak: 'break-all',
               textAlign: { xs: 'left', sm: 'right' },
             }}
