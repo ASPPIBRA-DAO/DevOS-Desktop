@@ -159,7 +159,7 @@ export function TemplateCard({ template, onPreview }: Props) {
           {/* Base da Capa: Identificador de Integridade */}
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
             <Iconify icon="solar:check-circle-bold-duotone" width={12} sx={{ color: 'success.main' }} />
-            <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontFamily: 'monospace' }}>
+            <Typography sx={{ fontSize: '0.65rem', color: 'text.secondary', fontFamily: 'var(--font-monospace)' }}>
               SHA-256 e ABNT Validados
             </Typography>
           </Stack>
