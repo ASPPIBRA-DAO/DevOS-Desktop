@@ -135,7 +135,7 @@ export function IpfsFileList({
                     }}
                   >
                     <TableCell sx={{ fontWeight: 600 }}>{file.name}</TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.8125rem' }}>
+                    <TableCell sx={{ fontFamily: 'var(--font-monospace)', fontSize: '0.8125rem' }}>
                       {file.cid.slice(0, 10)}...{file.cid.slice(-8)}
                     </TableCell>
                     <TableCell>{formatBytes(file.size_bytes)}</TableCell>
