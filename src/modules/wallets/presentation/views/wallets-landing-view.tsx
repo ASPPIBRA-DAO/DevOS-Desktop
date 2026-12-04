@@ -762,7 +762,7 @@ export function WalletsLandingView() {
                       <Typography
                         variant="caption"
                         sx={{
-                          fontFamily: 'monospace',
+                          fontFamily: 'var(--font-monospace)',
                           color: primaryText,
                           fontSize: '0.72rem',
                           fontWeight: 600,
@@ -788,7 +788,7 @@ export function WalletsLandingView() {
                       <Typography
                         variant="caption"
                         sx={{
-                          fontFamily: 'monospace',
+                          fontFamily: 'var(--font-monospace)',
                           color: 'text.disabled',
                           fontSize: '0.75rem',
                         }}
@@ -928,7 +928,7 @@ export function WalletsLandingView() {
                   <Typography variant="caption" sx={{ color: 'text.disabled' }}>
                     Arquivo Fonte:
                   </Typography>
-                  <Typography variant="caption" sx={{ fontFamily: 'monospace', color: primaryText }}>
+                  <Typography variant="caption" sx={{ fontFamily: 'var(--font-monospace)', color: primaryText }}>
                     src/modules/wallets/{selectedModule.fileTag}
                   </Typography>
                 </Stack>
