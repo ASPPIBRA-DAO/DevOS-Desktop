@@ -1,8 +1,8 @@
-import type { CommonColors } from '@mui/material/styles';
 import type {
   ThemeDirection,
   ThemeTextTokens,
   ThemeColorScheme,
+  ThemeCommonColors,
   ThemeCssVariables,
   ThemeFontFamilies,
   ThemeGradientsTokens,
@@ -22,6 +22,7 @@ export type {
   CarbonVariant,
   ThemeTextTokens,
   ThemeFontWeights,
+  ThemeCommonColors,
   ThemeFontFamilies,
   ThemeCarbonVariant,
   DoubleSlotCardModel,
@@ -54,7 +55,7 @@ export type ThemeConfig = {
     'primary' | 'secondary' | 'info' | 'success' | 'warning' | 'error',
     PaletteColorNoChannels
   > & {
-    common: Pick<CommonColors, 'black' | 'white'>;
+    common: ThemeCommonColors;
     grey: Record<
       '50' | '100' | '200' | '300' | '400' | '500' | '600' | '700' | '800' | '900',
       string
@@ -69,6 +70,14 @@ export type ThemeConfig = {
   gradients: ThemeGradientsTokens;
   liquidGlass: ThemeLiquidGlassTokens;
   carbonTexture: ThemeCarbonTextureTokens;
+};
+
+const DEFAULT_FONT_FAMILIES: ThemeFontFamilies = {
+  primary: 'Public Sans Variable',
+  secondary: 'Barlow',
+  display: 'Orbitron',
+  monospace:
+    '"Liberation Mono", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace',
 };
 
 export const themeConfig: ThemeConfig = {
@@ -89,21 +98,9 @@ export const themeConfig: ThemeConfig = {
   /** **************************************
    * Typography (Centralized Families, Weights, LineHeights, LetterSpacing & Responsive Scales)
    *************************************** */
-  fontFamily: {
-    primary: 'Public Sans Variable',
-    secondary: 'Barlow',
-    display: 'Orbitron',
-    monospace:
-      '"Liberation Mono", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace',
-  },
+  fontFamily: DEFAULT_FONT_FAMILIES,
   typography: {
-    fontFamilies: {
-      primary: 'Public Sans Variable',
-      secondary: 'Barlow',
-      display: 'Orbitron',
-      monospace:
-        '"Liberation Mono", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace',
-    },
+    fontFamilies: DEFAULT_FONT_FAMILIES,
     fontWeights: {
       light: 300,
       regular: 400,
@@ -186,12 +183,12 @@ export const themeConfig: ThemeConfig = {
       contrastText: '#0B0E11', // WCAG AAA (9.10:1 sobre #0ECB81)
     },
     warning: {
-      lighter: '#FFF5CC',
-      light: '#FCD535',
-      main: '#F0B90B',
-      dark: '#B78103',
-      darker: '#7A4F01',
-      contrastText: '#1E2329', // WCAG AAA (8.77:1 sobre #F0B90B)
+      lighter: '#FEF3C7',
+      light: '#FBBF24',
+      main: '#F59E0B',
+      dark: '#92400E',
+      darker: '#5C2808',
+      contrastText: '#0B0E11', // WCAG AAA (9.01:1 sobre #F59E0B; dark 7.09:1 sobre #FFFFFF)
     },
     error: {
       lighter: '#FFE9D5',
