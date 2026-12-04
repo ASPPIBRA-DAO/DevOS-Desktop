@@ -1,10 +1,13 @@
-import type { Breakpoint, TypographyVariantsOptions } from '@mui/material/styles';
-
-import { pxToRem, setFont } from 'minimal-shared/utils';
-
-import { createTheme } from '@mui/material/styles';
+import type { TypographyVariantsOptions } from '@mui/material/styles';
+import type { NativeBreakpointKey } from '../native/native-theme-utils';
 
 import { themeConfig } from '../theme-config';
+import {
+  nativeSetFont,
+  nativePxToRem,
+  NATIVE_BREAKPOINTS,
+  nativeBreakpointUp,
+} from '../native/native-theme-utils';
 
 // ----------------------------------------------------------------------
 
@@ -20,20 +23,18 @@ export type TypographyVariantsExtend = {
   fontMonospaceFamily: React.CSSProperties['fontFamily'];
 };
 
-type FontSizesInput = Partial<Record<Breakpoint, number>>;
+type FontSizesInput = Partial<Record<NativeBreakpointKey, number>>;
 type FontSizesResult = Record<string, { fontSize: React.CSSProperties['fontSize'] }>;
 
-function responsiveFontSizes(sizes: FontSizesInput): FontSizesResult {
-  const {
-    breakpoints: { keys, up },
-  } = createTheme();
+const ORDERED_BREAKPOINT_KEYS = Object.keys(NATIVE_BREAKPOINTS) as NativeBreakpointKey[];
 
-  return keys.reduce((styles, breakpoint) => {
+function responsiveFontSizes(sizes: FontSizesInput): FontSizesResult {
+  return ORDERED_BREAKPOINT_KEYS.reduce((styles, breakpoint) => {
     const size = sizes[breakpoint];
 
     if (size !== undefined && size >= 0) {
-      styles[up(breakpoint)] = {
-        fontSize: pxToRem(size),
+      styles[nativeBreakpointUp(breakpoint)] = {
+        fontSize: nativePxToRem(size),
       };
     }
 
@@ -45,13 +46,13 @@ function responsiveFontSizes(sizes: FontSizesInput): FontSizesResult {
 
 const { fontFamilies, fontWeights, lineHeights, responsiveScales } = themeConfig.typography;
 
-const primaryFont = setFont(fontFamilies.primary);
-const secondaryFont = setFont(fontFamilies.secondary);
-const displayFont = setFont(fontFamilies.display);
+const primaryFont = nativeSetFont(fontFamilies.primary);
+const secondaryFont = nativeSetFont(fontFamilies.secondary);
+const displayFont = nativeSetFont(fontFamilies.display);
 const monospaceFont = fontFamilies.monospace;
 
 /**
- * Origem única das variáveis CSS tipográficas injetadas em `:root` via `MuiCssBaseline` (Revisão A04).
+ * Origem única das variáveis CSS tipográficas injetadas nativamente em `:root`.
  */
 export const typographyCssVars: Record<string, string> = {
   '--font-primary': primaryFont,
@@ -84,7 +85,7 @@ export const typography: TypographyVariantsOptions = {
     fontFamily: secondaryFont,
     fontWeight: baseTypography.fontWeightExtraBold,
     lineHeight: lineHeights.h1,
-    fontSize: pxToRem(responsiveScales.h1.basePx),
+    fontSize: nativePxToRem(responsiveScales.h1.basePx),
     ...responsiveFontSizes({
       sm: responsiveScales.h1.sm,
       md: responsiveScales.h1.md,
@@ -95,7 +96,7 @@ export const typography: TypographyVariantsOptions = {
     fontFamily: secondaryFont,
     fontWeight: baseTypography.fontWeightExtraBold,
     lineHeight: lineHeights.h2,
-    fontSize: pxToRem(responsiveScales.h2.basePx),
+    fontSize: nativePxToRem(responsiveScales.h2.basePx),
     ...responsiveFontSizes({
       sm: responsiveScales.h2.sm,
       md: responsiveScales.h2.md,
@@ -106,7 +107,7 @@ export const typography: TypographyVariantsOptions = {
     fontFamily: secondaryFont,
     fontWeight: baseTypography.fontWeightBold,
     lineHeight: lineHeights.h3,
-    fontSize: pxToRem(responsiveScales.h3.basePx),
+    fontSize: nativePxToRem(responsiveScales.h3.basePx),
     ...responsiveFontSizes({
       sm: responsiveScales.h3.sm,
       md: responsiveScales.h3.md,
@@ -116,53 +117,53 @@ export const typography: TypographyVariantsOptions = {
   h4: {
     fontWeight: baseTypography.fontWeightBold,
     lineHeight: lineHeights.h4,
-    fontSize: pxToRem(responsiveScales.h4.basePx),
+    fontSize: nativePxToRem(responsiveScales.h4.basePx),
     ...responsiveFontSizes({ md: responsiveScales.h4.md }),
   },
   h5: {
     fontWeight: baseTypography.fontWeightBold,
     lineHeight: lineHeights.h5,
-    fontSize: pxToRem(responsiveScales.h5.basePx),
+    fontSize: nativePxToRem(responsiveScales.h5.basePx),
     ...responsiveFontSizes({ sm: responsiveScales.h5.sm }),
   },
   h6: {
     fontWeight: baseTypography.fontWeightSemiBold,
     lineHeight: lineHeights.h6,
-    fontSize: pxToRem(responsiveScales.h6.basePx),
+    fontSize: nativePxToRem(responsiveScales.h6.basePx),
     ...responsiveFontSizes({ sm: responsiveScales.h6.sm }),
   },
   subtitle1: {
     fontWeight: baseTypography.fontWeightSemiBold,
     lineHeight: lineHeights.subtitle1,
-    fontSize: pxToRem(responsiveScales.subtitle1.basePx),
+    fontSize: nativePxToRem(responsiveScales.subtitle1.basePx),
   },
   subtitle2: {
     fontWeight: baseTypography.fontWeightSemiBold,
     lineHeight: lineHeights.subtitle2,
-    fontSize: pxToRem(responsiveScales.subtitle2.basePx),
+    fontSize: nativePxToRem(responsiveScales.subtitle2.basePx),
   },
   body1: {
     lineHeight: lineHeights.body1,
-    fontSize: pxToRem(responsiveScales.body1.basePx),
+    fontSize: nativePxToRem(responsiveScales.body1.basePx),
   },
   body2: {
     lineHeight: lineHeights.body2,
-    fontSize: pxToRem(responsiveScales.body2.basePx),
+    fontSize: nativePxToRem(responsiveScales.body2.basePx),
   },
   caption: {
     lineHeight: lineHeights.caption,
-    fontSize: pxToRem(responsiveScales.caption.basePx),
+    fontSize: nativePxToRem(responsiveScales.caption.basePx),
   },
   overline: {
     fontWeight: baseTypography.fontWeightBold,
     lineHeight: lineHeights.overline,
-    fontSize: pxToRem(responsiveScales.overline.basePx),
+    fontSize: nativePxToRem(responsiveScales.overline.basePx),
     textTransform: 'uppercase',
   },
   button: {
     fontWeight: baseTypography.fontWeightBold,
     lineHeight: lineHeights.button,
-    fontSize: pxToRem(responsiveScales.button.basePx),
+    fontSize: nativePxToRem(responsiveScales.button.basePx),
     textTransform: 'unset',
   },
 };
