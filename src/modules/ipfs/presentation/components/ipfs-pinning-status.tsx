@@ -76,7 +76,7 @@ export function IpfsPinningStatus({ status, cid }: IpfsPinningStatusProps) {
           <Typography
             variant="caption"
             sx={{
-              fontFamily: 'monospace',
+              fontFamily: 'var(--font-monospace)',
               color: 'text.secondary',
               maxWidth: { xs: 200, sm: 280, md: 360 },
               overflow: 'hidden',
