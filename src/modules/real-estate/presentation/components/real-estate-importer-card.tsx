@@ -224,7 +224,7 @@ export function RealEstateImporterCard({
             </Paper>
             <Paper variant="outlined" sx={{ p: 1.5 }}>
               <Typography variant="caption" color="text.secondary">Hash SHA-256 (Origem)</Typography>
-              <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 600 }}>
+              <Typography variant="body2" sx={{ fontFamily: 'var(--font-monospace)', fontWeight: 600 }}>
                 {preview.file_hash_sha256.substring(0, 16)}...
               </Typography>
             </Paper>
