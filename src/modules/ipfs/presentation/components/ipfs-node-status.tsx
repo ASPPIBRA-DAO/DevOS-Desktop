@@ -124,7 +124,7 @@ export function IpfsNodeStatus({
               variant="body2"
               sx={{
                 fontWeight: 600,
-                fontFamily: 'monospace',
+                fontFamily: 'var(--font-monospace)',
                 maxWidth: { xs: 200, sm: 260 },
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -280,7 +280,7 @@ export function IpfsNodeStatus({
             variant="body2"
             sx={{
               fontWeight: 600,
-              fontFamily: 'monospace',
+              fontFamily: 'var(--font-monospace)',
               color: isDark ? 'success.light' : 'success.dark',
             }}
           >
