@@ -21,10 +21,13 @@ import {
   initNativeSplashController,
 } from 'src/shared/components/settings';
 
+import { injectNativeThemeStyleSheet } from 'src/theme/native';
+
 import { App } from './app/app';
 
-// 1. Hidratação síncrona do esquema de cor ('light' | 'dark') antes do fade-out do splash nativo
+// 1. Hidratação síncrona do esquema de cor ('light' | 'dark') e injeção 100% nativa das CSS Variables antes do boot
 initializeThemeBeforeBoot();
+injectNativeThemeStyleSheet();
 initNativeSplashController();
 void ensureSplashFontReady(150);
 
