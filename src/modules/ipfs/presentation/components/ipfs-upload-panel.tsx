@@ -156,7 +156,7 @@ export function IpfsUploadPanel({ uploading, onUpload, lastResult }: IpfsUploadP
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, fontSize: '0.8125rem' }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                 <Typography variant="caption" sx={{ color: 'text.secondary' }}>CID:</Typography>
-                <Typography variant="caption" sx={{ fontFamily: 'monospace', fontWeight: 600 }}>
+                <Typography variant="caption" sx={{ fontFamily: 'var(--font-monospace)', fontWeight: 600 }}>
                   {lastResult.cid}
                 </Typography>
               </Box>
@@ -165,7 +165,7 @@ export function IpfsUploadPanel({ uploading, onUpload, lastResult }: IpfsUploadP
                 <Typography
                   variant="caption"
                   sx={{
-                    fontFamily: 'monospace',
+                    fontFamily: 'var(--font-monospace)',
                     color: isDark ? 'success.light' : 'success.dark',
                   }}
                 >
