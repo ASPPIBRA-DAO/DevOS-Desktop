@@ -1,9 +1,7 @@
 import type {
   Theme,
   Shadows,
-  Direction,
   Components,
-  PaletteColor,
   ColorSystemOptions,
   CssVarsThemeOptions,
   SupportedColorScheme,
@@ -12,13 +10,22 @@ import type {
 
 // ----------------------------------------------------------------------
 
-export type ThemeDirection = Direction;
+export type ThemeDirection = 'ltr' | 'rtl';
 export type ThemeColorScheme = SupportedColorScheme;
 export type PaletteColorKey = 'primary' | 'secondary' | 'info' | 'success' | 'warning' | 'error';
 
-export type PaletteColorNoChannels = Omit<PaletteColor, 'lighterChannel' | 'darkerChannel'> & {
+export type ThemeCommonColors = {
+  black: string;
+  white: string;
+};
+
+export type PaletteColorNoChannels = {
   lighter: string;
+  light: string;
+  main: string;
+  dark: string;
   darker: string;
+  contrastText: string;
 };
 
 export type ThemeSurfaceSchemeTokens = {
