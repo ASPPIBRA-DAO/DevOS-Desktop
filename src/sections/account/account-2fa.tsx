@@ -275,7 +275,7 @@ export function AccountTwoFA() {
                   variant="body2"
                   sx={{
                     color: linkedProviders.walletAddress ? 'text.primary' : 'text.disabled',
-                    fontFamily: 'monospace',
+                    fontFamily: 'var(--font-monospace)',
                     fontWeight: 600,
                     mt: 0.25,
                     wordBreak: 'break-all',
@@ -443,7 +443,7 @@ export function AccountTwoFA() {
                   variant="body2"
                   sx={{
                     color: linkedProviders.githubUsername ? 'text.primary' : 'text.disabled',
-                    fontFamily: 'monospace',
+                    fontFamily: 'var(--font-monospace)',
                     fontWeight: 600,
                     mt: 0.25,
                   }}
@@ -527,7 +527,7 @@ export function AccountTwoFA() {
                 <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                   1. Abra seu aplicativo autenticador e escaneie o código QR ao lado.
                 </Typography>
-                <Typography variant="caption" sx={{ color: 'text.secondary', fontFamily: 'monospace', fontSize: '0.85rem' }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontFamily: 'var(--font-monospace)', fontSize: '0.85rem' }}>
                   Chave manual de configuração: <strong>JBSWY3DPEHPK3PXP</strong>
                 </Typography>
 
