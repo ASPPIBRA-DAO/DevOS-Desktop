@@ -88,7 +88,7 @@ export function DividerSurfaceCard({
               borderRadius: '12px',
               backgroundColor: 'var(--surfaces-glassOverlay)',
               border: '1px solid var(--borders-subtle)',
-              borderLeft: '4px solid var(--palette-warning-main)',
+              borderLeft: '4px solid var(--palette-primary-main)',
               ...calloutStyle,
             }}
           >
