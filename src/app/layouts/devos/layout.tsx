@@ -540,7 +540,7 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
         spacing={2}
         sx={{ alignItems: 'center', justifyContent: 'space-between' }}
       >
-        <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>
+        <Typography variant="caption" sx={{ fontFamily: 'var(--font-monospace)' }}>
           ASPPIBRA DAO • {productName}
         </Typography>
       </Stack>
