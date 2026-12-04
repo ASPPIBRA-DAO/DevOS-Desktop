@@ -289,7 +289,7 @@ export function InfrastructurePage() {
                       variant="caption"
                       sx={{
                         fontWeight: 800,
-                        fontFamily: 'monospace',
+                        fontFamily: 'var(--font-monospace)',
                         color: 'text.primary',
                         fontSize: '0.82rem',
                       }}
@@ -356,7 +356,7 @@ export function InfrastructurePage() {
                       fontWeight: 800,
                       color: 'primary.dark',
                       fontSize: '0.82rem',
-                      fontFamily: 'monospace',
+                      fontFamily: 'var(--font-monospace)',
                       ...theme.applyStyles('dark', { color: 'primary.light' }),
                     }}
                   >
@@ -396,7 +396,7 @@ export function InfrastructurePage() {
                       fontWeight: 700,
                       color: 'text.primary',
                       fontSize: '0.76rem',
-                      fontFamily: 'monospace',
+                      fontFamily: 'var(--font-monospace)',
                     }}
                   >
                     {node.latency} • {node.uptime}
@@ -544,7 +544,7 @@ export function InfrastructurePage() {
                         sx={{
                           fontWeight: 800,
                           color: 'text.primary',
-                          fontFamily: 'monospace',
+                          fontFamily: 'var(--font-monospace)',
                           fontSize: '0.875rem',
                         }}
                       >
@@ -570,7 +570,7 @@ export function InfrastructurePage() {
                       variant="caption"
                       sx={{
                         color: 'text.secondary',
-                        fontFamily: 'monospace',
+                        fontFamily: 'var(--font-monospace)',
                         fontSize: '0.74rem',
                         display: 'block',
                         mt: 0.25,
