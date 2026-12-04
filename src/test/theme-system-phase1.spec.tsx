@@ -221,7 +221,9 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(theme.colorSchemes.light?.palette.secondary.mainChannel).toBe('142 51 255');
       expect(theme.colorSchemes.light?.palette.info.mainChannel).toBe('0 184 217');
       expect(theme.colorSchemes.light?.palette.success.mainChannel).toBe('14 203 129');
-      expect(theme.colorSchemes.light?.palette.warning.mainChannel).toBe('240 185 11');
+      expect(theme.colorSchemes.light?.palette.warning.mainChannel).toBe('245 158 11');
+      expect(themeConfig.palette.warning.main).toBe('#F59E0B');
+      expect(themeConfig.palette.warning.main).not.toBe(themeConfig.palette.primary.main);
       expect(theme.colorSchemes.light?.palette.error.mainChannel).toBe('246 70 93');
 
       expect(theme.vars.palette.primary.mainChannel).toContain('--palette-primary-mainChannel');
@@ -1622,6 +1624,10 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
         'buildCarbonSvg',
         'getCarbonTextureSx',
         'carbonTextureVariants',
+        'buildNativeSchemeCssVars',
+        'buildNativeTypographyCss',
+        'buildNativeThemeStyleSheet',
+        'injectNativeThemeStyleSheet',
       ];
 
       for (const exportName of requiredThemeExports) {
@@ -1842,6 +1848,101 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect((reactiveSx['@media print'] as Record<string, unknown>)?.backgroundImage).toBe(
         'none !important'
       );
+    });
+
+    it('G.21: deve gerar e injetar 100% da Paleta e Tipografia nativamente no DOM sem depender de runtime MUI ou minimal-shared', () => {
+      const rootDir = process.cwd();
+      const pureFoundationFiles = [
+        'src/theme/theme-config.ts',
+        'src/theme/native/native-theme-utils.ts',
+        'src/theme/native/native-theme-vars.ts',
+        'src/theme/core/opacity.ts',
+        'src/theme/core/palette.ts',
+        'src/theme/core/typography.ts',
+        'src/theme/core/shadows.ts',
+        'src/theme/core/custom-shadows.ts',
+      ];
+
+      for (const relPath of pureFoundationFiles) {
+        const source = fs.readFileSync(path.join(rootDir, relPath), 'utf-8');
+        expect(source, `Import de minimal-shared proibido em ${relPath}`).not.toContain(
+          'minimal-shared'
+        );
+        // Zero imports de runtime de @mui/* (apenas import type permitido nas pontes core/*)
+        expect(source, `Import de runtime @mui proibido em ${relPath}`).not.toMatch(
+          /^import\s+(?!type\b).*from\s+['"]@mui\//m
+        );
+      }
+
+      // theme-config.ts e src/theme/native/* devem ter ZERO referências a @mui (nem mesmo import type)
+      for (const strictPurePath of [
+        'src/theme/theme-config.ts',
+        'src/theme/native/native-theme-utils.ts',
+        'src/theme/native/native-theme-vars.ts',
+      ]) {
+        const source = fs.readFileSync(path.join(rootDir, strictPurePath), 'utf-8');
+        expect(source).not.toContain('@mui/');
+        expect(source).not.toContain('@emotion/');
+      }
+
+      // Verifica geração 100% nativa das variáveis Light/Dark e Tipografia sem <ThemeProvider>
+      const lightVars = ThemePublicExports.buildNativeSchemeCssVars('light');
+      const darkVars = ThemePublicExports.buildNativeSchemeCssVars('dark');
+      const fullCss = ThemePublicExports.buildNativeThemeStyleSheet();
+
+      expect(lightVars['--palette-primary-main']).toBe('#F0B90B');
+      expect(lightVars['--palette-primary-mainChannel']).toBe('240 185 11');
+      expect(lightVars['--palette-warning-main']).toBe('#F59E0B');
+      expect(lightVars['--palette-warning-mainChannel']).toBe('245 158 11');
+      expect(lightVars['--palette-background-default']).toBe('#E9EDF3');
+      expect(darkVars['--palette-background-default']).toBe('#0B0E11');
+      expect(lightVars['--surfaces-primary']).toBe('#FFFFFF');
+      expect(darkVars['--surfaces-primary']).toBe('#1E2329');
+      expect(lightVars['--borders-focus']).toBeDefined();
+      expect(lightVars['--gradients-primary']).toContain('linear-gradient');
+      expect(lightVars['--liquidGlass-blur']).toContain('blur(');
+      expect(lightVars['--shadows-24']).toContain('rgba(');
+      expect(lightVars['--customShadows-warning']).toContain('245 158 11');
+
+      expect(fullCss).toContain('--font-primary: "Public Sans Variable"');
+      expect(fullCss).toContain('--font-secondary: "Barlow"');
+      expect(fullCss).toContain('--font-display: "Orbitron"');
+      expect(fullCss).toContain('--font-orbitron: "Orbitron"');
+      expect(fullCss).toContain('--font-monospace: "Liberation Mono"');
+      expect(fullCss).toContain('.devos-typography-mono');
+      expect(fullCss).toContain('font-variant-numeric: tabular-nums');
+      expect(fullCss).toContain('[data-color-scheme="dark"]');
+
+      // Injeção idempotente em DOM mockado puro (sem React nem MUI)
+      const headChildren: Array<{ id: string; textContent: string; attrs: Record<string, string> }> =
+        [];
+      const mockDoc = {
+        createElement: () => ({
+          id: '',
+          textContent: '',
+          attrs: {} as Record<string, string>,
+          setAttribute(k: string, v: string) {
+            this.attrs[k] = v;
+          },
+        }),
+        getElementById: (id: string) => headChildren.find((el) => el.id === id) ?? null,
+        head: {
+          prepend(el: { id: string; textContent: string; attrs: Record<string, string> }) {
+            headChildren.unshift(el);
+          },
+          appendChild(el: { id: string; textContent: string; attrs: Record<string, string> }) {
+            headChildren.push(el);
+          },
+        },
+      } as unknown as Document;
+
+      const injectedFirst = ThemePublicExports.injectNativeThemeStyleSheet(mockDoc);
+      const injectedSecond = ThemePublicExports.injectNativeThemeStyleSheet(mockDoc);
+      expect(injectedFirst).not.toBeNull();
+      expect(injectedSecond).toBe(injectedFirst);
+      expect(headChildren).toHaveLength(1);
+      expect(headChildren[0].id).toBe(ThemePublicExports.NATIVE_THEME_STYLE_ID);
+      expect(headChildren[0].textContent).toContain('--palette-warning-main: #F59E0B;');
     });
   });
 });
