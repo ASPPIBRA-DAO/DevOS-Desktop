@@ -4,15 +4,15 @@
  * ============================================================================
  * Mapa Oficial de Responsabilidades dos Tokens:
  * 1. Cores Primitivas e Semânticas (#RRGGBB): `src/theme/theme-config.ts` (themeConfig.palette)
- *    -> Derivado com canais RGB em `src/theme/core/palette.ts` -> `theme.vars.palette.*`
+ *    -> Derivado 100% nativamente em `src/theme/core/palette.ts` e injetado no DOM via `src/theme/native/native-theme-vars.ts`
  * 2. Superfícies e Bordas por Esquema: `src/theme/theme-config.ts` (themeConfig.surfaces / borders)
- *    -> Derivado em `src/theme/core/palette.ts` e exposto em `theme.vars.surfaces` e `theme.vars.borders`
+ *    -> Exposto nativamente como `--surfaces-*` e `--borders-*` (e em `theme.vars` para coexistência legada)
  * 3. Gradientes Institucionais: `src/theme/theme-config.ts` (themeConfig.gradients)
- *    -> Exposto por esquema em `theme.vars.gradients` e `theme.gradients`
+ *    -> Exposto nativamente como `--gradients-*`
  * 4. Infraestrutura Liquid Glass: `src/theme/theme-config.ts` (themeConfig.liquidGlass)
- *    -> Consumido por `getLiquidGlassSx` e exposto em `theme.liquidGlass`
+ *    -> Exposto nativamente como `--liquidGlass-*`
  * 5. Tipografia (Famílias, Pesos, Escalas): `src/theme/theme-config.ts` (themeConfig.typography)
- *    -> Derivado em `src/theme/core/typography.ts` e variáveis `--font-*` via `MuiCssBaseline`
+ *    -> Derivado nativamente em `src/theme/core/typography.ts` e injetado em `:root` (`--font-*` + `.devos-typography-*`)
  * 6. Sombras Padrão (25 níveis): `src/theme/core/shadows.ts` -> `theme.vars.shadows`
  * 7. Sombras Customizadas: `src/theme/core/custom-shadows.ts` -> `theme.vars.customShadows`
  * 8. Opacidades: `src/theme/core/opacity.ts` -> `theme.vars.opacity`
@@ -26,6 +26,7 @@
 
 export * from './core';
 export * from './types';
+export * from './native';
 export * from './theme-config';
 export * from './create-theme';
 export * from './with-settings';
