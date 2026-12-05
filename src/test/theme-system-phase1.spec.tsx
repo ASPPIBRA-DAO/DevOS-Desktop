@@ -26,7 +26,7 @@ import { AuthGlobeBackground } from 'src/app/layouts/authentication/auth-centere
 
 import { useChart } from 'src/shared/components/chart';
 import { Iconify } from 'src/shared/components/iconify';
-import { HardwareSwitch } from 'src/shared/components/buttons';
+import { SkeuoSwitch } from 'src/shared/components/buttons';
 import { NumberInput } from 'src/shared/components/number-input';
 import { PowerButton } from 'src/shared/components/power-button';
 import { EmptyContent } from 'src/shared/components/empty-content';
@@ -1950,12 +1950,12 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(headChildren[0].textContent).toContain('--palette-warning-main: #F59E0B;');
     });
 
-    it('G.22: deve renderizar HardwareSwitch e PowerButton 100% nativos (Zero MUI/Emotion, role="switch", zonas data-zone e suporte às 21 variantes de carbono)', () => {
+    it('G.22: deve renderizar SkeuoSwitch e PowerButton 100% nativos (Zero MUI/Emotion, role="switch", 5 silhuetas Skeuomorphism, zonas data-zone e suporte às 21 variantes de carbono)', () => {
       const rootDir = process.cwd();
       for (const relPath of [
         'src/shared/components/buttons/types.ts',
-        'src/shared/components/buttons/hardware-switch.css',
-        'src/shared/components/buttons/hardware-switch.tsx',
+        'src/shared/components/buttons/skeuo-switch.css',
+        'src/shared/components/buttons/skeuo-switch.tsx',
         'src/shared/components/buttons/index.ts',
         'src/shared/components/power-button/power-button.tsx',
       ]) {
@@ -1969,7 +1969,7 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       }
 
       const htmlBluetooth = renderToString(
-        <HardwareSwitch
+        <SkeuoSwitch
           checked
           onChange={() => {}}
           size="xl"
@@ -1980,16 +1980,31 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
           ariaLabel="Ativar Bluetooth"
         />
       );
-      expect(htmlBluetooth).toContain('data-component="hardware-switch"');
+      expect(htmlBluetooth).toContain('data-component="skeuo-switch"');
       expect(htmlBluetooth).toContain('data-zone="root"');
       expect(htmlBluetooth).toContain('data-zone="body"');
       expect(htmlBluetooth).toContain('role="switch"');
       expect(htmlBluetooth).toContain('aria-checked="true"');
-      expect(htmlBluetooth).toContain('devos-hw-switch--xl');
-      expect(htmlBluetooth).toContain('devos-hw-switch--round');
-      expect(htmlBluetooth).toContain('devos-hw-switch--tone-cyan');
-      expect(htmlBluetooth).not.toContain('devos-hw-switch__led');
+      expect(htmlBluetooth).toContain('devos-skeuo-switch--xl');
+      expect(htmlBluetooth).toContain('devos-skeuo-switch--round');
+      expect(htmlBluetooth).toContain('devos-skeuo-switch__svg--bluetooth');
+      expect(htmlBluetooth).toContain('devos-skeuo-switch--tone-cyan');
       expect(htmlBluetooth).toContain('data:image/svg+xml');
+
+      for (const shapeVariant of ['rect', 'pill', 'vertical'] as const) {
+        const htmlShape = renderToString(
+          <SkeuoSwitch
+            checked
+            onChange={() => {}}
+            size="md"
+            shape={shapeVariant}
+            tone="gold"
+            symbol="power"
+          />
+        );
+        expect(htmlShape).toContain(`devos-skeuo-switch--${shapeVariant}`);
+        expect(htmlShape).toContain('devos-skeuo-switch__svg--power');
+      }
 
       const htmlPower = renderToString(
         <PowerButton
@@ -2002,10 +2017,10 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
           tooltip="Ligar nó local"
         />
       );
-      expect(htmlPower).toContain('devos-hw-switch--sm');
-      expect(htmlPower).not.toContain('devos-hw-switch--round');
-      expect(htmlPower).toContain('devos-hw-switch--tone-emerald');
-      expect(htmlPower).not.toContain('devos-hw-switch__led');
+      expect(htmlPower).toContain('devos-skeuo-switch--sm');
+      expect(htmlPower).not.toContain('devos-skeuo-switch--round');
+      expect(htmlPower).toContain('devos-skeuo-switch__svg--power');
+      expect(htmlPower).toContain('devos-skeuo-switch--tone-emerald');
       expect(htmlPower).toContain('aria-checked="false"');
       expect(htmlPower).toContain('title="Ligar nó local"');
     });
