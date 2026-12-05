@@ -1,4 +1,4 @@
-import type { ThemeColorScheme } from '../types';
+import type { ThemeColorScheme } from './native-types';
 
 import { opacity } from '../core/opacity';
 import { shadows } from '../core/shadows';
