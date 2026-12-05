@@ -1,0 +1,704 @@
+/* ==========================================================================
+ * DEVOS NATIVE SKEUOMORPHISM — SKEUO SWITCH (SQUARE, ROUND, RECT, PILL, VERTICAL)
+ * 100% HTML + CSS + SVG Nativo (Zero Dependências Externas / Zero Hex Literals)
+ * Parametrização desacoplada (--skeuo-w, --skeuo-h, --skeuo-min) em sm/md/lg/xl
+ * ========================================================================== */
+
+.devos-skeuo-switch {
+  --skeuo-size: 64px;
+  --skeuo-w: var(--skeuo-size);
+  --skeuo-h: var(--skeuo-size);
+  --skeuo-min: min(var(--skeuo-w), var(--skeuo-h));
+  --skeuo-radius: calc(var(--skeuo-size) * 0.195);
+  --skeuo-cradle-pad: max(3px, calc(var(--skeuo-size) * 0.046));
+  --skeuo-bevel-v: calc(var(--skeuo-h) * 0.325);
+  --skeuo-bevel-h: calc(var(--skeuo-w) * 0.26);
+  --skeuo-bevel-blur: max(2px, calc(var(--skeuo-min) * 0.039));
+  --skeuo-inner-y: max(5px, calc(var(--skeuo-h) * 0.143));
+  --skeuo-inner-x: max(5px, calc(var(--skeuo-w) * 0.13));
+
+  /* Estado Standby (OFF) via tokens canônicos */
+  --skeuo-accent: var(--palette-warning-main);
+  --skeuo-accent-channel: var(--palette-warning-mainChannel);
+  --skeuo-glow: var(--palette-warning-dark);
+
+  /* Estado Ativo (ON) padrão */
+  --skeuo-on-accent: var(--palette-success-light);
+  --skeuo-on-channel: var(--palette-success-mainChannel);
+  --skeuo-on-glow: var(--palette-success-dark);
+
+  position: relative;
+  display: inline-block;
+  width: calc(var(--skeuo-w) + (var(--skeuo-cradle-pad) * 2));
+  height: calc(var(--skeuo-h) + (var(--skeuo-cradle-pad) * 2));
+  isolation: isolate;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Escalas Geométricas Oficiais */
+.devos-skeuo-switch--sm {
+  --skeuo-size: 40px;
+}
+
+.devos-skeuo-switch--md {
+  --skeuo-size: 64px;
+}
+
+.devos-skeuo-switch--lg {
+  --skeuo-size: 96px;
+}
+
+.devos-skeuo-switch--xl {
+  --skeuo-size: 154px;
+}
+
+/* Formato: Círculo (shape="round") */
+.devos-skeuo-switch--round {
+  --skeuo-radius: 50%;
+  --skeuo-bevel-v: calc(var(--skeuo-h) * 0.28);
+  --skeuo-bevel-h: calc(var(--skeuo-w) * 0.28);
+  --skeuo-inner-y: max(5px, calc(var(--skeuo-h) * 0.135));
+  --skeuo-inner-x: max(5px, calc(var(--skeuo-w) * 0.135));
+}
+
+.devos-skeuo-switch--round .devos-skeuo-switch__background,
+.devos-skeuo-switch--round .devos-skeuo-switch__outer-glow,
+.devos-skeuo-switch--round .devos-skeuo-switch__frame,
+.devos-skeuo-switch--round .devos-skeuo-switch__inner,
+.devos-skeuo-switch--round .devos-skeuo-switch__noise {
+  border-radius: 50%;
+}
+
+.devos-skeuo-switch--round .devos-skeuo-switch__frame::after {
+  bottom: calc(var(--skeuo-h) * -0.16);
+  width: calc(var(--skeuo-w) * 0.72);
+  height: calc(var(--skeuo-h) * 0.34);
+  border-radius: 50%;
+}
+
+.devos-skeuo-switch--round .devos-skeuo-switch__corner::before {
+  left: calc(var(--skeuo-w) * 0.12);
+  transform: rotate(-32deg);
+}
+
+.devos-skeuo-switch--round .devos-skeuo-switch__corner::after {
+  right: calc(var(--skeuo-w) * 0.12);
+  transform: rotate(32deg);
+}
+
+/* Formato: Retângulo Horizontal (shape="rect" — simétrico 90° com vertical) */
+.devos-skeuo-switch--rect {
+  --skeuo-h: calc(var(--skeuo-size) * 0.643);
+  --skeuo-radius: calc(var(--skeuo-h) * 0.24);
+  --skeuo-bevel-v: calc(var(--skeuo-h) * 0.28);
+  --skeuo-bevel-h: calc(var(--skeuo-w) * 0.22);
+  --skeuo-inner-y: max(4px, calc(var(--skeuo-h) * 0.16));
+  --skeuo-inner-x: max(5px, calc(var(--skeuo-w) * 0.115));
+}
+
+.devos-skeuo-switch--rect .devos-skeuo-switch__svg {
+  height: 74%;
+}
+
+/* Formato: Pílula / Cápsula Concêntrica (shape="pill") */
+.devos-skeuo-switch--pill {
+  --skeuo-h: calc(var(--skeuo-size) * 0.58);
+  --skeuo-radius: 9999px;
+  --skeuo-bevel-v: calc(var(--skeuo-h) * 0.28);
+  --skeuo-bevel-h: calc(var(--skeuo-h) * 0.34);
+  --skeuo-inner-y: max(4px, calc(var(--skeuo-h) * 0.155));
+  --skeuo-inner-x: max(6px, calc(var(--skeuo-h) * 0.19));
+}
+
+.devos-skeuo-switch--pill .devos-skeuo-switch__corner::before {
+  left: calc(var(--skeuo-w) * 0.11);
+  transform: rotate(-30deg);
+}
+
+.devos-skeuo-switch--pill .devos-skeuo-switch__corner::after {
+  right: calc(var(--skeuo-w) * 0.11);
+  transform: rotate(30deg);
+}
+
+.devos-skeuo-switch--pill .devos-skeuo-switch__svg {
+  height: 76%;
+}
+
+/* Formato: Vertical / Rocker (shape="vertical" — simétrico 90° com rect) */
+.devos-skeuo-switch--vertical {
+  --skeuo-w: calc(var(--skeuo-size) * 0.643);
+  --skeuo-radius: calc(var(--skeuo-w) * 0.24);
+  --skeuo-bevel-v: calc(var(--skeuo-h) * 0.22);
+  --skeuo-bevel-h: calc(var(--skeuo-w) * 0.28);
+  --skeuo-inner-y: max(5px, calc(var(--skeuo-h) * 0.115));
+  --skeuo-inner-x: max(4px, calc(var(--skeuo-w) * 0.16));
+}
+
+.devos-skeuo-switch--vertical .devos-skeuo-switch__svg {
+  width: 74%;
+  height: auto;
+  max-height: 76%;
+}
+
+.devos-skeuo-switch--vertical .devos-skeuo-switch__custom-icon {
+  width: 68%;
+  height: auto;
+  aspect-ratio: 1;
+  max-height: 62%;
+}
+
+/* Mapeamento Semântico de Tons Ligados (ON) */
+.devos-skeuo-switch--tone-emerald {
+  --skeuo-on-accent: var(--palette-success-light);
+  --skeuo-on-channel: var(--palette-success-mainChannel);
+  --skeuo-on-glow: var(--palette-success-dark);
+}
+
+.devos-skeuo-switch--tone-cyan {
+  --skeuo-on-accent: var(--palette-info-light);
+  --skeuo-on-channel: var(--palette-info-mainChannel);
+  --skeuo-on-glow: var(--palette-info-dark);
+}
+
+.devos-skeuo-switch--tone-gold {
+  --skeuo-on-accent: var(--palette-primary-light);
+  --skeuo-on-channel: var(--palette-primary-mainChannel);
+  --skeuo-on-glow: var(--palette-primary-dark);
+}
+
+.devos-skeuo-switch--tone-indigo {
+  --skeuo-on-accent: var(--palette-secondary-light);
+  --skeuo-on-channel: var(--palette-secondary-mainChannel);
+  --skeuo-on-glow: var(--palette-secondary-dark);
+}
+
+.devos-skeuo-switch--tone-warning {
+  --skeuo-on-accent: var(--palette-warning-light);
+  --skeuo-on-channel: var(--palette-warning-mainChannel);
+  --skeuo-on-glow: var(--palette-warning-dark);
+}
+
+.devos-skeuo-switch--tone-danger {
+  --skeuo-on-accent: var(--palette-error-light);
+  --skeuo-on-channel: var(--palette-error-mainChannel);
+  --skeuo-on-glow: var(--palette-error-dark);
+}
+
+/* Input acessível real (WAI-ARIA role="switch") */
+.devos-skeuo-switch__input {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.devos-skeuo-switch__visual {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Camada 1: Berço / Alojamento Escuro Concêntrico */
+.devos-skeuo-switch__background {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: calc(var(--skeuo-radius) + var(--skeuo-cradle-pad));
+  background: var(--palette-common-black);
+  box-shadow: 0 calc(var(--skeuo-min) * 0.12) calc(var(--skeuo-min) * 0.12) calc(var(--skeuo-min) * -0.07)
+    rgba(var(--palette-common-blackChannel) / 0.72);
+  transition: box-shadow 0.3s ease;
+}
+
+.devos-skeuo-switch__background::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 -2px 0 -1px rgba(var(--palette-info-mainChannel) / 0.22),
+    inset 0 0 5px 1px var(--palette-common-black),
+    inset 0 0 0 1px rgba(var(--palette-common-whiteChannel) / 0.08);
+  transition: box-shadow 0.3s ease;
+}
+
+.devos-skeuo-switch__shine {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 0;
+  width: max(4px, calc(var(--skeuo-min) * 0.065));
+  height: max(4px, calc(var(--skeuo-min) * 0.065));
+  border-radius: 50%;
+  background: var(--skeuo-accent);
+  filter: blur(2px);
+  transform: translateX(-50%) scale(0);
+  animation: devos-skeuo-rise 2.4s 0.25s ease-out both;
+}
+
+/* Halo Luminoso Externo Contido */
+.devos-skeuo-switch__outer-glow {
+  position: absolute;
+  inset: calc(var(--skeuo-cradle-pad) * -0.5);
+  z-index: 2;
+  border-radius: calc(var(--skeuo-radius) + (var(--skeuo-cradle-pad) * 1.5));
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.devos-skeuo-switch__outer-glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(to bottom, var(--skeuo-glow), var(--palette-common-black) 100%);
+  filter: blur(max(6px, calc(var(--skeuo-min) * 0.12)));
+  opacity: 0.78;
+}
+
+/* Camada 2: Moldura e Chanfros 3D */
+.devos-skeuo-switch__frame {
+  position: absolute;
+  inset: var(--skeuo-cradle-pad);
+  z-index: 3;
+  overflow: hidden;
+  border: 1px solid rgba(var(--palette-common-whiteChannel) / 0.09);
+  border-radius: var(--skeuo-radius);
+  background: var(--palette-common-black);
+  box-shadow:
+    inset 0 1px 1px rgba(var(--palette-common-whiteChannel) / 0.38),
+    inset 0 calc(var(--skeuo-min) * -0.04) 1px calc(var(--skeuo-min) * -0.025) var(--skeuo-accent),
+    inset 0 calc(var(--skeuo-min) * -0.1) calc(var(--skeuo-min) * 0.04) calc(var(--skeuo-min) * -0.05) var(--skeuo-glow);
+  transition:
+    transform 0.25s ease,
+    background-color 0.3s ease,
+    box-shadow 0.3s ease,
+    filter 0.25s ease;
+}
+
+.devos-skeuo-switch__frame::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  border-top: var(--skeuo-bevel-v) solid var(--palette-grey-600);
+  border-right: var(--skeuo-bevel-h) solid var(--palette-grey-700);
+  border-bottom: var(--skeuo-bevel-v) solid var(--palette-grey-900);
+  border-left: var(--skeuo-bevel-h) solid var(--palette-grey-700);
+  filter: blur(var(--skeuo-bevel-blur));
+}
+
+.devos-skeuo-switch__frame::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: calc(var(--skeuo-h) * -0.14);
+  width: calc(var(--skeuo-w) * 0.76);
+  height: calc(var(--skeuo-h) * 0.31);
+  border-radius: 50% 50% 0 0;
+  background: var(--skeuo-accent);
+  filter: blur(max(3px, calc(var(--skeuo-h) * 0.05)));
+  opacity: 0.75;
+  transform: translateX(-50%);
+  transition:
+    background 0.3s ease,
+    opacity 0.3s ease;
+}
+
+/* Reflexos Especulares Superiores */
+.devos-skeuo-switch__corner {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  opacity: 0.12;
+  transition: opacity 0.25s ease;
+}
+
+.devos-skeuo-switch__corner::before,
+.devos-skeuo-switch__corner::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  border-top: calc(var(--skeuo-h) * 0.35) solid rgba(var(--palette-common-whiteChannel) / 0.92);
+  border-right: calc(var(--skeuo-w) * 0.1) solid transparent;
+  border-left: calc(var(--skeuo-w) * 0.1) solid transparent;
+  filter: blur(var(--skeuo-bevel-blur));
+}
+
+.devos-skeuo-switch__corner::before {
+  left: calc(var(--skeuo-w) * 0.05);
+  transform: rotate(-40deg);
+}
+
+.devos-skeuo-switch__corner::after {
+  right: calc(var(--skeuo-w) * 0.05);
+  transform: rotate(40deg);
+}
+
+/* Camada 3: Prato Central da Tecla (Concêntrico Simétrico em X e Y) */
+.devos-skeuo-switch__inner {
+  position: absolute;
+  inset: var(--skeuo-inner-y) var(--skeuo-inner-x);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  border-radius: max(
+    4px,
+    calc(var(--skeuo-radius) - ((var(--skeuo-inner-x) + var(--skeuo-inner-y)) * 0.12))
+  );
+  background: linear-gradient(180deg, var(--palette-grey-800) 5%, var(--palette-grey-600) 100%);
+  color: var(--skeuo-accent);
+  box-shadow:
+    inset 0 -5px 12px -1px rgba(var(--palette-common-blackChannel) / 0.35),
+    inset 0 -3px 3px -2px var(--palette-common-black),
+    inset 0 -8px 16px -8px rgba(var(--palette-common-whiteChannel) / 0.38),
+    inset 0 1px 0 1px rgba(var(--palette-common-whiteChannel) / 0.2);
+  transition:
+    transform 0.25s ease,
+    background 0.3s ease,
+    box-shadow 0.3s ease,
+    color 0.3s ease;
+}
+
+/* Símbolo Vetorial 3 Camadas (Sulco Escuro + Halo + Núcleo Animado) */
+.devos-skeuo-switch__svg {
+  --skeuo-core-w: 5.5;
+  --skeuo-glow-w: 24;
+  --skeuo-glow-blur: max(2px, calc(var(--skeuo-min) * 0.085));
+
+  display: block;
+  flex-shrink: 0;
+  width: auto;
+  height: 68%;
+  max-width: 80%;
+  max-height: 82%;
+  overflow: visible;
+}
+
+.devos-skeuo-switch__svg--power {
+  --skeuo-core-w: 5;
+  --skeuo-glow-w: 13;
+  --skeuo-glow-blur: max(1.5px, calc(var(--skeuo-min) * 0.026));
+}
+
+.devos-skeuo-switch__symbol {
+  fill: var(--palette-grey-900);
+  stroke: var(--palette-grey-900);
+  filter: drop-shadow(0 1px 1px rgba(var(--palette-common-blackChannel) / 0.5));
+}
+
+.devos-skeuo-switch__glow path,
+.devos-skeuo-switch__glow line {
+  fill: none;
+  stroke: var(--skeuo-glow);
+  stroke-width: var(--skeuo-glow-w);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  opacity: 0.42;
+  filter: blur(var(--skeuo-glow-blur));
+  transition:
+    stroke 0.3s ease,
+    opacity 0.3s ease;
+}
+
+.devos-skeuo-switch__glow circle {
+  fill: var(--skeuo-glow);
+  opacity: 0.35;
+  filter: blur(var(--skeuo-glow-blur));
+  transition: fill 0.3s ease;
+}
+
+.devos-skeuo-switch__core path,
+.devos-skeuo-switch__core line {
+  fill: none;
+  stroke: var(--skeuo-accent);
+  stroke-width: var(--skeuo-core-w);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  opacity: 0.55;
+  transition:
+    stroke 0.3s ease,
+    stroke-width 0.3s ease,
+    opacity 0.3s ease;
+}
+
+.devos-skeuo-switch__core circle {
+  fill: var(--skeuo-accent);
+  opacity: 0.55;
+  transition:
+    fill 0.3s ease,
+    opacity 0.3s ease;
+}
+
+.devos-skeuo-switch__custom-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  height: 68%;
+  aspect-ratio: 1;
+  max-width: 62%;
+  color: var(--skeuo-accent);
+  filter: drop-shadow(0 0 6px rgba(var(--skeuo-accent-channel) / 0.55));
+  transition:
+    color 0.3s ease,
+    filter 0.3s ease;
+}
+
+.devos-skeuo-switch__custom-icon > svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Textura Micro-Granulada Leve (Zero SVG feTurbulence) */
+.devos-skeuo-switch__noise {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: calc(var(--skeuo-radius) + var(--skeuo-cradle-pad));
+  opacity: 0.065;
+  pointer-events: none;
+  background-image:
+    radial-gradient(rgba(var(--palette-common-whiteChannel) / 0.75) 0.55px, transparent 0.85px),
+    radial-gradient(rgba(var(--palette-common-blackChannel) / 0.75) 0.55px, transparent 0.85px);
+  background-position:
+    0 0,
+    2px 2px;
+  background-size:
+    4px 4px,
+    5px 5px;
+  mix-blend-mode: screen;
+}
+
+/* ==========================================================================
+ * ESTADO LIGADO (CHECKED) + INTERAÇÕES TÁTEIS
+ * ========================================================================== */
+
+.devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual {
+  --skeuo-accent: var(--skeuo-on-accent);
+  --skeuo-accent-channel: var(--skeuo-on-channel);
+  --skeuo-glow: var(--skeuo-on-glow);
+}
+
+.devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__frame {
+  background: var(--palette-grey-700);
+  box-shadow:
+    inset 0 1px 1px rgba(var(--palette-common-whiteChannel) / 0.6),
+    inset 0 calc(var(--skeuo-min) * -0.04) 1px calc(var(--skeuo-min) * -0.025) var(--skeuo-on-accent),
+    inset 0 calc(var(--skeuo-min) * -0.1) calc(var(--skeuo-min) * 0.04) calc(var(--skeuo-min) * -0.05) var(--skeuo-on-glow),
+    0 0 calc(var(--skeuo-min) * 0.11) calc(var(--skeuo-min) * 0.03) rgba(var(--skeuo-on-channel) / 0.42);
+}
+
+.devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__frame::after {
+  opacity: 0.95;
+}
+
+.devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__core path,
+.devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__core line {
+  opacity: 1;
+  animation: devos-skeuo-draw 0.8s ease-out both;
+}
+
+.devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__core circle {
+  opacity: 0.95;
+}
+
+.devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__glow path,
+.devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__glow line {
+  animation: devos-skeuo-draw 0.8s 0.04s ease-out both;
+  opacity: 0.58;
+}
+
+.devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__background {
+  box-shadow:
+    0 calc(var(--skeuo-min) * 0.12) calc(var(--skeuo-min) * 0.12) calc(var(--skeuo-min) * -0.07)
+      rgba(var(--palette-common-blackChannel) / 0.75),
+    0 0 calc(var(--skeuo-min) * 0.12) 2px rgba(var(--skeuo-on-channel) / 0.18);
+}
+
+.devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__background::before {
+  box-shadow:
+    inset 0 -2px 0 -1px rgba(var(--skeuo-on-channel) / 0.42),
+    inset 0 0 5px 1px var(--palette-common-black),
+    inset 0 0 0 1px var(--palette-common-black);
+}
+
+.devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__outer-glow {
+  opacity: 0.8;
+  will-change: opacity;
+  animation: devos-skeuo-glow-pulse 2s ease-in-out infinite alternate;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .devos-skeuo-switch__input:not(:disabled):hover ~ .devos-skeuo-switch__visual .devos-skeuo-switch__frame {
+    transform: scale(1.02);
+  }
+
+  .devos-skeuo-switch__input:not(:disabled):hover ~ .devos-skeuo-switch__visual .devos-skeuo-switch__corner {
+    opacity: 0.18;
+  }
+}
+
+.devos-skeuo-switch__input:not(:disabled):active ~ .devos-skeuo-switch__visual .devos-skeuo-switch__frame {
+  transform: scale(0.97);
+  filter: contrast(1.07);
+}
+
+.devos-skeuo-switch__input:not(:disabled):active ~ .devos-skeuo-switch__visual .devos-skeuo-switch__inner {
+  transform: scale(0.95);
+}
+
+.devos-skeuo-switch__input:focus-visible ~ .devos-skeuo-switch__visual .devos-skeuo-switch__frame {
+  outline: 2px solid var(--borders-focus);
+  outline-offset: 4px;
+}
+
+.devos-skeuo-switch:has(.devos-skeuo-switch__input:disabled),
+.devos-skeuo-switch__input:disabled {
+  cursor: not-allowed;
+}
+
+.devos-skeuo-switch__input:disabled ~ .devos-skeuo-switch__visual {
+  opacity: 0.42;
+  filter: grayscale(0.75);
+}
+
+/* Keyframes Isolados */
+@keyframes devos-skeuo-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes devos-skeuo-glow-pulse {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0.9;
+  }
+}
+
+@keyframes devos-skeuo-rise {
+  0% {
+    opacity: 0.9;
+    transform: translate(-50%, 0) scale(0);
+  }
+  14% {
+    opacity: 0.9;
+    transform: translate(-50%, 0) scale(8);
+  }
+  65% {
+    opacity: 0.4;
+    transform: translate(-50%, calc(var(--skeuo-h) * -1.4)) scale(6, 5);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, calc(var(--skeuo-h) * -1.4)) scale(6, 5);
+  }
+}
+
+/* Acessibilidade: Redução de Movimento */
+@media (prefers-reduced-motion: reduce) {
+  .devos-skeuo-switch,
+  .devos-skeuo-switch *,
+  .devos-skeuo-switch *::before,
+  .devos-skeuo-switch *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__outer-glow {
+    animation: none !important;
+    will-change: auto;
+    opacity: 0.75;
+  }
+}
+
+/* Acessibilidade: Alto Contraste do Sistema Operacional */
+@media (forced-colors: active) {
+  .devos-skeuo-switch__frame {
+    forced-color-adjust: none;
+    border: 2px solid ButtonText;
+    background: ButtonFace;
+  }
+
+  .devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__frame {
+    background: Highlight;
+    border-color: HighlightText;
+  }
+
+  .devos-skeuo-switch__core path,
+  .devos-skeuo-switch__core line {
+    stroke: ButtonText;
+  }
+
+  .devos-skeuo-switch__core circle {
+    fill: ButtonText;
+  }
+
+  .devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__core path,
+  .devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__core line {
+    stroke: HighlightText;
+  }
+
+  .devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__core circle {
+    fill: HighlightText;
+  }
+
+  .devos-skeuo-switch__custom-icon {
+    color: ButtonText;
+    filter: none;
+  }
+
+  .devos-skeuo-switch__input:checked ~ .devos-skeuo-switch__visual .devos-skeuo-switch__custom-icon {
+    color: HighlightText;
+  }
+
+  .devos-skeuo-switch__input:focus-visible ~ .devos-skeuo-switch__visual .devos-skeuo-switch__frame {
+    outline-color: Highlight;
+  }
+}
+
+/* Isolamento de Impressão (@media print) */
+@media print {
+  .devos-skeuo-switch__outer-glow,
+  .devos-skeuo-switch__noise,
+  .devos-skeuo-switch__shine,
+  .devos-skeuo-switch__frame::before,
+  .devos-skeuo-switch__frame::after {
+    display: none !important;
+  }
+
+  .devos-skeuo-switch__background,
+  .devos-skeuo-switch__frame,
+  .devos-skeuo-switch__inner {
+    background: var(--palette-common-white) !important;
+    box-shadow: none !important;
+    border: 1px solid var(--palette-grey-500) !important;
+    color: var(--palette-common-black) !important;
+  }
+}
