@@ -1,16 +1,16 @@
 import type { CarbonVariant } from 'src/theme/native';
-import type { HardwareSwitchShape } from 'src/shared/components/buttons';
+import type { SkeuoSwitchShape } from 'src/shared/components/buttons';
 
 import React from 'react';
 
-import { HardwareSwitch } from 'src/shared/components/buttons';
+import { SkeuoSwitch } from 'src/shared/components/buttons';
 
 // ----------------------------------------------------------------------
-// Tipos públicos do PowerButton (100% Nativo HTML5 — Zero dependências legadas)
+// Tipos públicos do PowerButton (100% Nativo HTML5 — Padrão Skeuomorphism)
 // ----------------------------------------------------------------------
 
 export type PowerButtonSize = 'sm' | 'md' | 'lg';
-export type PowerButtonShape = HardwareSwitchShape;
+export type PowerButtonShape = SkeuoSwitchShape;
 export type PowerButtonVariant = 'emerald' | 'indigo' | 'gold' | 'cyan';
 
 export interface PowerButtonProps {
@@ -37,7 +37,7 @@ export function PowerButton({
   tooltip,
 }: PowerButtonProps) {
   return (
-    <HardwareSwitch
+    <SkeuoSwitch
       checked={checked}
       onChange={(nextChecked) => onChange(nextChecked)}
       size={size}
