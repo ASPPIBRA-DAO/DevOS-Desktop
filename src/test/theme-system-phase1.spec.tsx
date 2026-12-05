@@ -26,7 +26,9 @@ import { AuthGlobeBackground } from 'src/app/layouts/authentication/auth-centere
 
 import { useChart } from 'src/shared/components/chart';
 import { Iconify } from 'src/shared/components/iconify';
+import { HardwareSwitch } from 'src/shared/components/buttons';
 import { NumberInput } from 'src/shared/components/number-input';
+import { PowerButton } from 'src/shared/components/power-button';
 import { EmptyContent } from 'src/shared/components/empty-content';
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 import { UploadArea } from 'src/shared/components/upload/default/styles';
@@ -1877,12 +1879,15 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       // theme-config.ts e src/theme/native/* devem ter ZERO referências a @mui (nem mesmo import type)
       for (const strictPurePath of [
         'src/theme/theme-config.ts',
+        'src/theme/native/native-types.ts',
+        'src/theme/native/native-carbon.ts',
         'src/theme/native/native-theme-utils.ts',
         'src/theme/native/native-theme-vars.ts',
       ]) {
         const source = fs.readFileSync(path.join(rootDir, strictPurePath), 'utf-8');
         expect(source).not.toContain('@mui/');
         expect(source).not.toContain('@emotion/');
+        expect(source).not.toContain('minimal-shared');
       }
 
       // Verifica geração 100% nativa das variáveis Light/Dark e Tipografia sem <ThemeProvider>
@@ -1943,6 +1948,66 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(headChildren).toHaveLength(1);
       expect(headChildren[0].id).toBe(ThemePublicExports.NATIVE_THEME_STYLE_ID);
       expect(headChildren[0].textContent).toContain('--palette-warning-main: #F59E0B;');
+    });
+
+    it('G.22: deve renderizar HardwareSwitch e PowerButton 100% nativos (Zero MUI/Emotion, role="switch", zonas data-zone e suporte às 21 variantes de carbono)', () => {
+      const rootDir = process.cwd();
+      for (const relPath of [
+        'src/shared/components/buttons/types.ts',
+        'src/shared/components/buttons/hardware-switch.css',
+        'src/shared/components/buttons/hardware-switch.tsx',
+        'src/shared/components/buttons/index.ts',
+        'src/shared/components/power-button/power-button.tsx',
+      ]) {
+        const src = fs.readFileSync(path.join(rootDir, relPath), 'utf-8');
+        expect(src, `MUI proibido em ${relPath}`).not.toContain('@mui/');
+        expect(src, `Emotion proibido em ${relPath}`).not.toContain('@emotion/');
+        expect(src, `minimal-shared proibido em ${relPath}`).not.toContain('minimal-shared');
+        expect(src, `Barrel misto 'src/theme' proibido em ${relPath}`).not.toMatch(
+          /from\s+['"]src\/theme['"]/
+        );
+      }
+
+      const htmlBluetooth = renderToString(
+        <HardwareSwitch
+          checked
+          onChange={() => {}}
+          size="xl"
+          shape="round"
+          tone="cyan"
+          symbol="bluetooth"
+          carbonVariant="twill-2x2"
+          ariaLabel="Ativar Bluetooth"
+        />
+      );
+      expect(htmlBluetooth).toContain('data-component="hardware-switch"');
+      expect(htmlBluetooth).toContain('data-zone="root"');
+      expect(htmlBluetooth).toContain('data-zone="body"');
+      expect(htmlBluetooth).toContain('role="switch"');
+      expect(htmlBluetooth).toContain('aria-checked="true"');
+      expect(htmlBluetooth).toContain('devos-hw-switch--xl');
+      expect(htmlBluetooth).toContain('devos-hw-switch--round');
+      expect(htmlBluetooth).toContain('devos-hw-switch--tone-cyan');
+      expect(htmlBluetooth).not.toContain('devos-hw-switch__led');
+      expect(htmlBluetooth).toContain('data:image/svg+xml');
+
+      const htmlPower = renderToString(
+        <PowerButton
+          checked={false}
+          onChange={() => {}}
+          size="sm"
+          shape="square"
+          variant="emerald"
+          ariaLabel="Ligar nó local"
+          tooltip="Ligar nó local"
+        />
+      );
+      expect(htmlPower).toContain('devos-hw-switch--sm');
+      expect(htmlPower).not.toContain('devos-hw-switch--round');
+      expect(htmlPower).toContain('devos-hw-switch--tone-emerald');
+      expect(htmlPower).not.toContain('devos-hw-switch__led');
+      expect(htmlPower).toContain('aria-checked="false"');
+      expect(htmlPower).toContain('title="Ligar nó local"');
     });
   });
 });
