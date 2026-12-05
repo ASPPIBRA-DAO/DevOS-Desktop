@@ -3,18 +3,18 @@ import type {
   ThemeTextTokens,
   ThemeColorScheme,
   ThemeCommonColors,
-  ThemeCssVariables,
   ThemeFontFamilies,
   ThemeGradientsTokens,
   ThemeTypographyTokens,
   ThemeBackgroundTokens,
+  ThemeCssVariablesBase,
   PaletteColorNoChannels,
   ThemeLiquidGlassTokens,
   ThemeBorderSchemeTokens,
   ThemeSurfaceSchemeTokens,
   ThemeBorderOpacityTokens,
   ThemeCarbonTextureTokens,
-} from './types';
+} from './native/native-types';
 
 // ----------------------------------------------------------------------
 
@@ -41,14 +41,14 @@ export type {
   ThemeCarbonTextureTokens,
   ThemeGradientSchemeTokens,
   ThemeLiquidGlassSchemeTokens,
-} from './types';
+} from './native/native-types';
 
 export type ThemeConfig = {
   direction: ThemeDirection;
   classesPrefix: string;
   modeStorageKey: string;
   defaultMode: ThemeColorScheme;
-  cssVariables: ThemeCssVariables;
+  cssVariables: ThemeCssVariablesBase;
   fontFamily: ThemeFontFamilies;
   typography: ThemeTypographyTokens;
   palette: Record<
