@@ -26,13 +26,13 @@ import { AuthGlobeBackground } from 'src/app/layouts/authentication/auth-centere
 
 import { useChart } from 'src/shared/components/chart';
 import { Iconify } from 'src/shared/components/iconify';
-import { SkeuoSwitch } from 'src/shared/components/buttons';
 import { NumberInput } from 'src/shared/components/number-input';
 import { PowerButton } from 'src/shared/components/power-button';
 import { EmptyContent } from 'src/shared/components/empty-content';
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 import { UploadArea } from 'src/shared/components/upload/default/styles';
 import { HUBS, ThreeSplashView } from 'src/shared/components/three-splash';
+import { SkeuoSwitch, SkeuoSegmented } from 'src/shared/components/buttons';
 import { allIconNames } from 'src/shared/components/iconify/register-icons';
 import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
 import { ConfirmDialog } from 'src/shared/components/custom-dialog/confirm-dialog';
@@ -1950,12 +1950,14 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(headChildren[0].textContent).toContain('--palette-warning-main: #F59E0B;');
     });
 
-    it('G.22: deve renderizar SkeuoSwitch e PowerButton 100% nativos (Zero MUI/Emotion, role="switch", 5 silhuetas Skeuomorphism, zonas data-zone e suporte às 21 variantes de carbono)', () => {
+    it('G.22: deve renderizar SkeuoSwitch, SkeuoSegmented e PowerButton 100% nativos (Zero MUI/Emotion, WAI-ARIA, geometria concêntrica R_in = R_out - pad e suporte às 21 variantes de carbono)', () => {
       const rootDir = process.cwd();
       for (const relPath of [
         'src/shared/components/buttons/types.ts',
         'src/shared/components/buttons/skeuo-switch.css',
         'src/shared/components/buttons/skeuo-switch.tsx',
+        'src/shared/components/buttons/skeuo-segmented.css',
+        'src/shared/components/buttons/skeuo-segmented.tsx',
         'src/shared/components/buttons/index.ts',
         'src/shared/components/power-button/power-button.tsx',
       ]) {
@@ -1991,7 +1993,7 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(htmlBluetooth).toContain('devos-skeuo-switch--tone-cyan');
       expect(htmlBluetooth).toContain('data:image/svg+xml');
 
-      for (const shapeVariant of ['rect', 'pill', 'vertical'] as const) {
+      for (const shapeVariant of ['rect', 'pill', 'vertical', 'diamond', 'squircle'] as const) {
         const htmlShape = renderToString(
           <SkeuoSwitch
             checked
@@ -2023,6 +2025,58 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(htmlPower).toContain('devos-skeuo-switch--tone-emerald');
       expect(htmlPower).toContain('aria-checked="false"');
       expect(htmlPower).toContain('title="Ligar nó local"');
+
+      // Validação de SkeuoSegmented nas 6 variantes visuais + fluid + vertical + tabs + carbono
+      for (const segVariant of [
+        'classic',
+        'bezel-led',
+        'keycap',
+        'pill-glass',
+        'neon-rail',
+        'icon-dock',
+      ] as const) {
+        const htmlSeg = renderToString(
+          <SkeuoSegmented
+            variant={segVariant}
+            size="md"
+            tone="gold"
+            fluid={segVariant === 'bezel-led'}
+            orientation={segVariant === 'neon-rail' ? 'vertical' : 'horizontal'}
+            semantics={segVariant === 'neon-rail' ? 'tabs' : 'filter'}
+            carbonVariant={segVariant === 'keycap' ? 'twill-2x2' : undefined}
+            value="cumulative"
+            onChange={() => {}}
+            ariaLabel="Modo de gráfico"
+            items={[
+              { value: 'flow', label: 'Fluxo Mensal', badge: 12 },
+              { value: 'cumulative', label: 'Reserva Cumulativa', shortcut: 'Alt+2' },
+              { value: 'accounts', label: 'Distribuição', disabled: true },
+            ]}
+          />
+        );
+        expect(htmlSeg).toContain('data-component="skeuo-segmented"');
+        expect(htmlSeg).toContain(`data-variant="${segVariant}"`);
+        expect(htmlSeg).toContain('data-zone="thumb"');
+        if (segVariant !== 'classic') {
+          expect(htmlSeg).toContain(`devos-skeuo-segmented--variant-${segVariant}`);
+        }
+        if (segVariant === 'neon-rail') {
+          expect(htmlSeg).toContain('role="tablist"');
+          expect(htmlSeg).toContain('role="tab"');
+          expect(htmlSeg).toContain('aria-selected="true"');
+          expect(htmlSeg).toContain('devos-skeuo-segmented--vertical');
+        } else {
+          expect(htmlSeg).toContain('role="radiogroup"');
+          expect(htmlSeg).toContain('role="radio"');
+          expect(htmlSeg).toContain('aria-checked="true"');
+        }
+        if (segVariant === 'keycap') {
+          expect(htmlSeg).toContain('data:image/svg+xml');
+        }
+        if (segVariant === 'icon-dock') {
+          expect(htmlSeg).toContain('data-tooltip="Reserva Cumulativa"');
+        }
+      }
     });
   });
 });
