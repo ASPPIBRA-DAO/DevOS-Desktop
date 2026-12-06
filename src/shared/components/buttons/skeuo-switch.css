@@ -1,7 +1,7 @@
 /* ==========================================================================
- * DEVOS NATIVE SKEUOMORPHISM — SKEUO SWITCH (SQUARE, ROUND, RECT, PILL, VERTICAL)
+ * DEVOS NATIVE SKEUOMORPHISM — SKEUO SWITCH (7 SILHUETAS GEOMÉTRICAS)
+ * Formatos: square | round | rect | pill | vertical | diamond | squircle
  * 100% HTML + CSS + SVG Nativo (Zero Dependências Externas / Zero Hex Literals)
- * Parametrização desacoplada (--skeuo-w, --skeuo-h, --skeuo-min) em sm/md/lg/xl
  * ========================================================================== */
 
 .devos-skeuo-switch {
@@ -149,6 +149,121 @@
   height: auto;
   aspect-ratio: 1;
   max-height: 62%;
+}
+
+/* Formato: Losango / Diamante (shape="diamond" — quadrado a 45° com luz zenital às 12h/6h) */
+.devos-skeuo-switch--diamond {
+  --skeuo-radius: calc(var(--skeuo-size) * 0.14);
+  --skeuo-bevel-v: calc(var(--skeuo-h) * 0.28);
+  --skeuo-bevel-h: calc(var(--skeuo-w) * 0.28);
+  --skeuo-inner-y: max(5px, calc(var(--skeuo-h) * 0.14));
+  --skeuo-inner-x: max(5px, calc(var(--skeuo-w) * 0.14));
+}
+
+.devos-skeuo-switch--diamond .devos-skeuo-switch__visual {
+  transform: rotate(45deg) scale(0.73);
+}
+
+.devos-skeuo-switch--diamond .devos-skeuo-switch__background {
+  box-shadow: calc(var(--skeuo-min) * 0.085) calc(var(--skeuo-min) * 0.085)
+    calc(var(--skeuo-min) * 0.12) calc(var(--skeuo-min) * -0.07)
+    rgba(var(--palette-common-blackChannel) / 0.72);
+}
+
+.devos-skeuo-switch--diamond
+  .devos-skeuo-switch__input:checked
+  ~ .devos-skeuo-switch__visual
+  .devos-skeuo-switch__background {
+  box-shadow:
+    calc(var(--skeuo-min) * 0.085) calc(var(--skeuo-min) * 0.085)
+      calc(var(--skeuo-min) * 0.12) calc(var(--skeuo-min) * -0.07)
+      rgba(var(--palette-common-blackChannel) / 0.75),
+    0 0 calc(var(--skeuo-min) * 0.12) 2px rgba(var(--skeuo-on-channel) / 0.18);
+}
+
+.devos-skeuo-switch--diamond .devos-skeuo-switch__outer-glow::before {
+  background: linear-gradient(135deg, var(--skeuo-glow), var(--palette-common-black) 100%);
+}
+
+.devos-skeuo-switch--diamond .devos-skeuo-switch__frame {
+  box-shadow:
+    inset 1px 1px 1px rgba(var(--palette-common-whiteChannel) / 0.38),
+    inset calc(var(--skeuo-min) * -0.03) calc(var(--skeuo-min) * -0.03) 1px
+      calc(var(--skeuo-min) * -0.025) var(--skeuo-accent),
+    inset calc(var(--skeuo-min) * -0.07) calc(var(--skeuo-min) * -0.07)
+      calc(var(--skeuo-min) * 0.04) calc(var(--skeuo-min) * -0.05) var(--skeuo-glow);
+}
+
+.devos-skeuo-switch--diamond
+  .devos-skeuo-switch__input:checked
+  ~ .devos-skeuo-switch__visual
+  .devos-skeuo-switch__frame {
+  box-shadow:
+    inset 1px 1px 1px rgba(var(--palette-common-whiteChannel) / 0.6),
+    inset calc(var(--skeuo-min) * -0.03) calc(var(--skeuo-min) * -0.03) 1px
+      calc(var(--skeuo-min) * -0.025) var(--skeuo-on-accent),
+    inset calc(var(--skeuo-min) * -0.07) calc(var(--skeuo-min) * -0.07)
+      calc(var(--skeuo-min) * 0.04) calc(var(--skeuo-min) * -0.05) var(--skeuo-on-glow),
+    0 0 calc(var(--skeuo-min) * 0.11) calc(var(--skeuo-min) * 0.03)
+      rgba(var(--skeuo-on-channel) / 0.42);
+}
+
+.devos-skeuo-switch--diamond .devos-skeuo-switch__frame::before {
+  border-top-color: var(--palette-grey-600);
+  border-left-color: var(--palette-grey-600);
+  border-right-color: var(--palette-grey-900);
+  border-bottom-color: var(--palette-grey-900);
+}
+
+.devos-skeuo-switch--diamond .devos-skeuo-switch__frame::after {
+  left: auto;
+  right: calc(var(--skeuo-w) * -0.18);
+  bottom: calc(var(--skeuo-h) * -0.18);
+  width: calc(var(--skeuo-w) * 0.58);
+  height: calc(var(--skeuo-h) * 0.58);
+  border-radius: 50%;
+  transform: none;
+}
+
+.devos-skeuo-switch--diamond .devos-skeuo-switch__inner {
+  background: linear-gradient(135deg, var(--palette-grey-800) 5%, var(--palette-grey-600) 100%);
+}
+
+.devos-skeuo-switch--diamond .devos-skeuo-switch__svg {
+  height: 76%;
+  transform: rotate(-45deg);
+}
+
+.devos-skeuo-switch--diamond .devos-skeuo-switch__custom-icon {
+  height: 72%;
+  transform: rotate(-45deg);
+}
+
+/* Formato: Squircle (shape="squircle" — superelipse entre square e round) */
+.devos-skeuo-switch--squircle {
+  --skeuo-radius: calc(var(--skeuo-size) * 0.34);
+  --skeuo-bevel-v: calc(var(--skeuo-h) * 0.3);
+  --skeuo-bevel-h: calc(var(--skeuo-w) * 0.27);
+  --skeuo-inner-y: max(5px, calc(var(--skeuo-h) * 0.14));
+  --skeuo-inner-x: max(5px, calc(var(--skeuo-w) * 0.135));
+}
+
+.devos-skeuo-switch--squircle .devos-skeuo-switch__background,
+.devos-skeuo-switch--squircle .devos-skeuo-switch__outer-glow,
+.devos-skeuo-switch--squircle .devos-skeuo-switch__frame,
+.devos-skeuo-switch--squircle .devos-skeuo-switch__inner,
+.devos-skeuo-switch--squircle .devos-skeuo-switch__noise {
+  corner-shape: squircle;
+}
+
+.devos-skeuo-switch--squircle .devos-skeuo-switch__corner::before {
+  left: calc(var(--skeuo-w) * 0.09);
+  transform: rotate(-35deg);
+}
+
+.devos-skeuo-switch--squircle .devos-skeuo-switch__corner::after {
+  right: calc(var(--skeuo-w) * 0.09);
+  transform: rotate(35deg);
 }
 
 /* Mapeamento Semântico de Tons Ligados (ON) */
