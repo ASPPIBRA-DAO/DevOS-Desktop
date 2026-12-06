@@ -1,0 +1,548 @@
+/* ==========================================================================
+ * DEVOS NATIVE SKEUOMORPHISM — SKEUO SEGMENTED (CONCENTRIC TRACK)
+ * Equação Canônica: R_in = R_out - pad (sm: 10/8px | md: 12/9px | lg: 14/10px)
+ * Variantes: classic | bezel-led | keycap | pill-glass | neon-rail | icon-dock
+ * 100% HTML + CSS Nativo (Zero Dependências Externas / Zero Hex Literals)
+ * ========================================================================== */
+
+.devos-skeuo-segmented {
+  --skeuo-seg-r-out: 12px;
+  --skeuo-seg-pad: 3px;
+  --skeuo-seg-gap: 3px;
+  --skeuo-seg-r-in: calc(var(--skeuo-seg-r-out) - var(--skeuo-seg-pad));
+  --skeuo-seg-item-h: 28px;
+  --skeuo-seg-font-size: 12px;
+  --skeuo-seg-pad-x: 12px;
+
+  --skeuo-seg-count: 1;
+  --skeuo-seg-index: 0;
+
+  --skeuo-seg-accent: var(--palette-success-light);
+  --skeuo-seg-accent-channel: var(--palette-success-mainChannel);
+  --skeuo-seg-glow: var(--palette-success-dark);
+
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: var(--skeuo-seg-gap);
+  padding: var(--skeuo-seg-pad);
+  border-radius: var(--skeuo-seg-r-out);
+  background: var(--palette-common-black);
+  box-shadow:
+    inset 0 0 5px 1px var(--palette-common-black),
+    inset 0 0 0 1px rgba(var(--palette-common-whiteChannel) / 0.08),
+    inset 0 -2px 0 -1px rgba(var(--skeuo-seg-accent-channel) / 0.22),
+    0 6px 10px -6px rgba(var(--palette-common-blackChannel) / 0.7);
+  isolation: isolate;
+  vertical-align: middle;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Escalas / Densidades Concêntricas */
+.devos-skeuo-segmented--size-sm {
+  --skeuo-seg-r-out: 10px;
+  --skeuo-seg-pad: 2px;
+  --skeuo-seg-gap: 2px;
+  --skeuo-seg-item-h: 24px;
+  --skeuo-seg-font-size: 11px;
+  --skeuo-seg-pad-x: 9px;
+}
+
+.devos-skeuo-segmented--size-md {
+  --skeuo-seg-r-out: 12px;
+  --skeuo-seg-pad: 3px;
+  --skeuo-seg-gap: 3px;
+  --skeuo-seg-item-h: 28px;
+  --skeuo-seg-font-size: 12px;
+  --skeuo-seg-pad-x: 12px;
+}
+
+.devos-skeuo-segmented--size-lg {
+  --skeuo-seg-r-out: 14px;
+  --skeuo-seg-pad: 4px;
+  --skeuo-seg-gap: 4px;
+  --skeuo-seg-item-h: 34px;
+  --skeuo-seg-font-size: 13px;
+  --skeuo-seg-pad-x: 14px;
+}
+
+/* Tons Semânticos */
+.devos-skeuo-segmented--tone-emerald {
+  --skeuo-seg-accent: var(--palette-success-light);
+  --skeuo-seg-accent-channel: var(--palette-success-mainChannel);
+  --skeuo-seg-glow: var(--palette-success-dark);
+}
+
+.devos-skeuo-segmented--tone-cyan {
+  --skeuo-seg-accent: var(--palette-info-light);
+  --skeuo-seg-accent-channel: var(--palette-info-mainChannel);
+  --skeuo-seg-glow: var(--palette-info-dark);
+}
+
+.devos-skeuo-segmented--tone-gold {
+  --skeuo-seg-accent: var(--palette-primary-light);
+  --skeuo-seg-accent-channel: var(--palette-primary-mainChannel);
+  --skeuo-seg-glow: var(--palette-primary-dark);
+}
+
+.devos-skeuo-segmented--tone-indigo {
+  --skeuo-seg-accent: var(--palette-secondary-light);
+  --skeuo-seg-accent-channel: var(--palette-secondary-mainChannel);
+  --skeuo-seg-glow: var(--palette-secondary-dark);
+}
+
+.devos-skeuo-segmented--tone-warning {
+  --skeuo-seg-accent: var(--palette-warning-light);
+  --skeuo-seg-accent-channel: var(--palette-warning-mainChannel);
+  --skeuo-seg-glow: var(--palette-warning-dark);
+}
+
+.devos-skeuo-segmented--tone-danger {
+  --skeuo-seg-accent: var(--palette-error-light);
+  --skeuo-seg-accent-channel: var(--palette-error-mainChannel);
+  --skeuo-seg-glow: var(--palette-error-dark);
+}
+
+/* Cursor Deslizante Base (Variante Classic) */
+.devos-skeuo-segmented__thumb {
+  position: absolute;
+  z-index: 0;
+  top: var(--skeuo-seg-pad);
+  left: var(--skeuo-seg-pad);
+  width: calc(
+    (
+        100% - (var(--skeuo-seg-pad) * 2) -
+          (var(--skeuo-seg-gap) * (var(--skeuo-seg-count) - 1))
+      ) /
+      var(--skeuo-seg-count)
+  );
+  height: var(--skeuo-seg-item-h);
+  border-radius: var(--skeuo-seg-r-in);
+  background: linear-gradient(180deg, var(--palette-grey-800) 5%, var(--palette-grey-600) 100%);
+  box-shadow:
+    inset 0 1px 0 1px rgba(var(--palette-common-whiteChannel) / 0.2),
+    inset 0 -3px 3px -2px var(--palette-common-black),
+    inset 0 -2px 0 -1px var(--skeuo-seg-accent),
+    0 0 10px -2px rgba(var(--skeuo-seg-accent-channel) / 0.45);
+  transform: translateX(calc(var(--skeuo-seg-index) * (100% + var(--skeuo-seg-gap))));
+  transition:
+    transform 0.28s cubic-bezier(0.3, 0.7, 0.2, 1),
+    width 0.28s cubic-bezier(0.3, 0.7, 0.2, 1),
+    height 0.28s cubic-bezier(0.3, 0.7, 0.2, 1),
+    box-shadow 0.3s ease,
+    opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.devos-skeuo-segmented--empty .devos-skeuo-segmented__thumb {
+  opacity: 0;
+}
+
+/* Opção Individual */
+.devos-skeuo-segmented__item {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--skeuo-seg-item-h);
+  padding: 0 var(--skeuo-seg-pad-x);
+  margin: 0;
+  border: 0;
+  border-radius: var(--skeuo-seg-r-in);
+  background: transparent;
+  color: var(--palette-grey-500);
+  font-family: inherit;
+  font-size: var(--skeuo-seg-font-size);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.devos-skeuo-segmented__item[aria-checked='true'],
+.devos-skeuo-segmented__item[aria-selected='true'] {
+  color: var(--palette-common-white);
+}
+
+.devos-skeuo-segmented__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0.75;
+  transition:
+    opacity 0.2s ease,
+    color 0.2s ease;
+}
+
+.devos-skeuo-segmented__item[aria-checked='true'] .devos-skeuo-segmented__icon,
+.devos-skeuo-segmented__item[aria-selected='true'] .devos-skeuo-segmented__icon {
+  opacity: 1;
+  color: var(--skeuo-seg-accent);
+}
+
+.devos-skeuo-segmented__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: rgba(var(--palette-common-whiteChannel) / 0.08);
+  color: var(--palette-grey-500);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.devos-skeuo-segmented__item[aria-checked='true'] .devos-skeuo-segmented__badge,
+.devos-skeuo-segmented__item[aria-selected='true'] .devos-skeuo-segmented__badge {
+  background: rgba(var(--skeuo-seg-accent-channel) / 0.22);
+  color: var(--skeuo-seg-accent);
+}
+
+.devos-skeuo-segmented__kbd {
+  margin-left: auto;
+  font-family: var(--font-monospace);
+  font-size: 10px;
+  color: var(--palette-grey-600);
+  background: rgba(var(--palette-common-whiteChannel) / 0.04);
+  border: 1px solid rgba(var(--palette-common-whiteChannel) / 0.07);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+.devos-skeuo-segmented__item[aria-checked='true'] .devos-skeuo-segmented__kbd,
+.devos-skeuo-segmented__item[aria-selected='true'] .devos-skeuo-segmented__kbd {
+  color: var(--skeuo-seg-accent);
+  border-color: rgba(var(--skeuo-seg-accent-channel) / 0.35);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .devos-skeuo-segmented__item:not(:disabled):not([aria-checked='true']):not([aria-selected='true']):hover {
+    background: rgba(var(--palette-common-whiteChannel) / 0.06);
+    color: var(--palette-common-white);
+  }
+}
+
+.devos-skeuo-segmented__item:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.devos-skeuo-segmented__item:focus-visible {
+  outline: 2px solid var(--borders-focus);
+  outline-offset: 1px;
+}
+
+.devos-skeuo-segmented__item:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+ * VARIANTE 1: BEZEL-LED (Hardware Modular com Pílula LED Superior)
+ * ========================================================================== */
+
+.devos-skeuo-segmented--variant-bezel-led {
+  background: linear-gradient(180deg, var(--palette-common-black) 0%, var(--palette-grey-900) 100%);
+  box-shadow:
+    inset 0 2px 6px rgba(var(--palette-common-blackChannel) / 0.9),
+    inset 0 0 0 1px rgba(var(--palette-common-whiteChannel) / 0.09),
+    0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.05);
+}
+
+.devos-skeuo-segmented--variant-bezel-led .devos-skeuo-segmented__thumb {
+  background: linear-gradient(180deg, var(--palette-grey-700) 0%, var(--palette-grey-900) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.14),
+    inset 0 -1px 0 rgba(var(--palette-common-blackChannel) / 0.8),
+    0 2px 6px rgba(var(--palette-common-blackChannel) / 0.65);
+}
+
+.devos-skeuo-segmented--variant-bezel-led .devos-skeuo-segmented__thumb::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 14px;
+  height: 2px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--skeuo-seg-accent);
+  box-shadow:
+    0 0 6px 1px rgba(var(--skeuo-seg-accent-channel) / 0.85),
+    0 2px 10px 1px rgba(var(--skeuo-seg-accent-channel) / 0.45);
+}
+
+.devos-skeuo-segmented--variant-bezel-led .devos-skeuo-segmented__item {
+  padding-top: 2px;
+}
+
+/* ==========================================================================
+ * VARIANTE 2: PILL-GLASS (Cápsula Translúcida Liquid Glass + Borda Prismática)
+ * ========================================================================== */
+
+.devos-skeuo-segmented--variant-pill-glass {
+  --skeuo-seg-r-out: 999px;
+  --skeuo-seg-r-in: 999px;
+  background: rgba(var(--palette-common-whiteChannel) / 0.04);
+  backdrop-filter: blur(var(--liquidGlass-blur, 10px));
+  -webkit-backdrop-filter: blur(var(--liquidGlass-blur, 10px));
+  box-shadow:
+    inset 0 1px 3px rgba(var(--palette-common-blackChannel) / 0.6),
+    inset 0 0 0 1px rgba(var(--palette-common-whiteChannel) / 0.12);
+}
+
+.devos-skeuo-segmented--variant-pill-glass .devos-skeuo-segmented__thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(var(--skeuo-seg-accent-channel) / 0.24) 0%,
+    rgba(var(--skeuo-seg-accent-channel) / 0.1) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(var(--skeuo-seg-accent-channel) / 0.55),
+    inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.25),
+    0 0 14px -3px rgba(var(--skeuo-seg-accent-channel) / 0.55);
+}
+
+.devos-skeuo-segmented--variant-pill-glass .devos-skeuo-segmented__item[aria-checked='true'],
+.devos-skeuo-segmented--variant-pill-glass .devos-skeuo-segmented__item[aria-selected='true'] {
+  color: var(--skeuo-seg-accent);
+  text-shadow: 0 0 10px rgba(var(--skeuo-seg-accent-channel) / 0.4);
+}
+
+/* ==========================================================================
+ * VARIANTE 3: KEYCAP (Tecla Mecânica Esculpida 3D)
+ * ========================================================================== */
+
+.devos-skeuo-segmented--variant-keycap {
+  --skeuo-seg-pad: 4px;
+  --skeuo-seg-gap: 4px;
+  background: var(--palette-common-black);
+  box-shadow:
+    inset 0 3px 8px rgba(var(--palette-common-blackChannel) / 0.95),
+    inset 0 0 0 1px rgba(var(--palette-common-whiteChannel) / 0.08),
+    0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.05);
+}
+
+.devos-skeuo-segmented--variant-keycap .devos-skeuo-segmented__thumb {
+  background: radial-gradient(
+    120% 90% at 50% 0%,
+    var(--palette-grey-600) 0%,
+    var(--palette-grey-800) 62%,
+    var(--palette-grey-900) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.32),
+    inset 0 -3px 0 rgba(var(--palette-common-blackChannel) / 0.7),
+    inset 0 0 0 1px rgba(var(--skeuo-seg-accent-channel) / 0.42),
+    0 3px 8px rgba(var(--palette-common-blackChannel) / 0.85),
+    0 0 12px -4px rgba(var(--skeuo-seg-accent-channel) / 0.45);
+}
+
+.devos-skeuo-segmented--variant-keycap .devos-skeuo-segmented__item {
+  padding-bottom: 2px;
+}
+
+.devos-skeuo-segmented--variant-keycap .devos-skeuo-segmented__item[aria-checked='true'],
+.devos-skeuo-segmented--variant-keycap .devos-skeuo-segmented__item[aria-selected='true'] {
+  text-shadow: 0 0 10px rgba(var(--skeuo-seg-accent-channel) / 0.55);
+}
+
+/* ==========================================================================
+ * VARIANTE 4: NEON-RAIL (Trilho Laser Minimalista para Abas / Tabs)
+ * ========================================================================== */
+
+.devos-skeuo-segmented--variant-neon-rail {
+  background: color-mix(in srgb, var(--palette-grey-900) 55%, var(--palette-common-black));
+  box-shadow:
+    inset 0 1px 4px rgba(var(--palette-common-blackChannel) / 0.85),
+    inset 0 0 0 1px rgba(var(--palette-common-whiteChannel) / 0.07);
+}
+
+.devos-skeuo-segmented--variant-neon-rail .devos-skeuo-segmented__thumb {
+  background: linear-gradient(
+    0deg,
+    rgba(var(--skeuo-seg-accent-channel) / 0.22) 0%,
+    rgba(var(--skeuo-seg-accent-channel) / 0.04) 65%,
+    transparent 100%
+  );
+  box-shadow: none;
+}
+
+.devos-skeuo-segmented--variant-neon-rail .devos-skeuo-segmented__thumb::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 12%;
+  right: 12%;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--skeuo-seg-accent);
+  box-shadow:
+    0 0 8px 1px rgba(var(--skeuo-seg-accent-channel) / 0.9),
+    0 -2px 12px 1px rgba(var(--skeuo-seg-accent-channel) / 0.5);
+}
+
+.devos-skeuo-segmented--variant-neon-rail .devos-skeuo-segmented__item[aria-checked='true'],
+.devos-skeuo-segmented--variant-neon-rail .devos-skeuo-segmented__item[aria-selected='true'] {
+  color: var(--skeuo-seg-accent);
+}
+
+/* ==========================================================================
+ * VARIANTE 5: ICON-DOCK (Células Somente Ícones + Tooltip Flutuante)
+ * ========================================================================== */
+
+.devos-skeuo-segmented--variant-icon-dock {
+  overflow: visible;
+}
+
+.devos-skeuo-segmented--variant-icon-dock .devos-skeuo-segmented__item {
+  padding: 0;
+  width: calc(var(--skeuo-seg-item-h) + 8px);
+}
+
+.devos-skeuo-segmented--variant-icon-dock .devos-skeuo-segmented__item[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--palette-grey-900);
+  border: 1px solid rgba(var(--palette-common-whiteChannel) / 0.14);
+  color: var(--palette-common-white);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 8px 18px rgba(var(--palette-common-blackChannel) / 0.65);
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+  z-index: 20;
+}
+
+.devos-skeuo-segmented--variant-icon-dock .devos-skeuo-segmented__item[data-tooltip]:hover::after,
+.devos-skeuo-segmented--variant-icon-dock .devos-skeuo-segmented__item[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ==========================================================================
+ * MODOS ESTRUTURAIS: FLUID (ResizeObserver) & VERTICAL
+ * ========================================================================== */
+
+.devos-skeuo-segmented--fluid {
+  display: inline-flex;
+  align-items: center;
+}
+
+.devos-skeuo-segmented--fluid[data-measured='true'] .devos-skeuo-segmented__thumb {
+  width: var(--skeuo-seg-thumb-w, 0px);
+  transform: translateX(var(--skeuo-seg-thumb-x, 0px));
+}
+
+.devos-skeuo-segmented--vertical {
+  display: inline-grid;
+  grid-auto-flow: row;
+  grid-auto-rows: var(--skeuo-seg-item-h);
+  grid-auto-columns: minmax(180px, 1fr);
+  box-shadow:
+    inset 0 0 6px 1px var(--palette-common-black),
+    inset 0 0 0 1px rgba(var(--palette-common-whiteChannel) / 0.08),
+    inset 2px 0 0 -1px rgba(var(--skeuo-seg-accent-channel) / 0.25);
+}
+
+.devos-skeuo-segmented--vertical .devos-skeuo-segmented__item {
+  justify-content: flex-start;
+  padding: 0 10px 0 14px;
+}
+
+.devos-skeuo-segmented--vertical .devos-skeuo-segmented__thumb {
+  width: calc(100% - (var(--skeuo-seg-pad) * 2));
+  height: var(--skeuo-seg-item-h);
+  background: linear-gradient(90deg, var(--palette-grey-800) 0%, var(--palette-grey-900) 100%);
+  box-shadow:
+    inset 3px 0 0 -1px var(--skeuo-seg-accent),
+    inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.12),
+    inset 0 -1px 0 rgba(var(--palette-common-blackChannel) / 0.6),
+    -4px 0 12px -4px rgba(var(--skeuo-seg-accent-channel) / 0.55);
+  transform: translateY(calc(var(--skeuo-seg-index) * (100% + var(--skeuo-seg-gap))));
+}
+
+/* Acessibilidade: Redução de Movimento */
+@media (prefers-reduced-motion: reduce) {
+  .devos-skeuo-segmented__thumb,
+  .devos-skeuo-segmented__item,
+  .devos-skeuo-segmented__item::after {
+    transition-duration: 0.01ms !important;
+    animation: none !important;
+  }
+}
+
+/* Acessibilidade: Alto Contraste do Sistema Operacional */
+@media (forced-colors: active) {
+  .devos-skeuo-segmented {
+    border: 1px solid ButtonText;
+  }
+
+  .devos-skeuo-segmented__thumb {
+    forced-color-adjust: none;
+    background: Highlight;
+    box-shadow: none;
+  }
+
+  .devos-skeuo-segmented__item {
+    forced-color-adjust: none;
+    color: ButtonText;
+  }
+
+  .devos-skeuo-segmented__item[aria-checked='true'],
+  .devos-skeuo-segmented__item[aria-selected='true'] {
+    color: HighlightText;
+  }
+}
+
+/* Isolamento de Impressão (@media print) */
+@media print {
+  .devos-skeuo-segmented {
+    background: var(--palette-common-white) !important;
+    box-shadow: none !important;
+    border: 1px solid var(--palette-grey-500) !important;
+  }
+
+  .devos-skeuo-segmented__thumb {
+    background: var(--palette-grey-500) !important;
+    box-shadow: none !important;
+    opacity: 0.18 !important;
+  }
+
+  .devos-skeuo-segmented__thumb::after {
+    display: none !important;
+  }
+
+  .devos-skeuo-segmented__item,
+  .devos-skeuo-segmented__item[aria-checked='true'],
+  .devos-skeuo-segmented__item[aria-selected='true'] {
+    color: var(--palette-common-black) !important;
+    text-shadow: none !important;
+  }
+}
