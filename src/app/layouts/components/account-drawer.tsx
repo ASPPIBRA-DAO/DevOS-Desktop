@@ -8,7 +8,6 @@ import { useBoolean } from 'minimal-shared/hooks';
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
-import Avatar from '@mui/material/Avatar';
 import Button from '@mui/material/Button';
 import Drawer from '@mui/material/Drawer';
 import Tooltip from '@mui/material/Tooltip';
@@ -25,6 +24,7 @@ import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
 import { Scrollbar } from 'src/shared/components/scrollbar';
 import { AnimateBorder } from 'src/shared/components/animate';
+import { UserAvatar } from 'src/shared/components/user-avatar';
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
 import { useAccountFacade, deriveDefaultUserNumber } from 'src/sections/account/use-account';
@@ -104,13 +104,6 @@ function formatWalletShort(address: string): string {
   const clean = address.trim();
   if (clean.length <= 16) return clean;
   return `${clean.slice(0, 8)}...${clean.slice(-6)}`;
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
-  return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toUpperCase();
 }
 
 // ----------------------------------------------------------------------
@@ -299,24 +292,7 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                 primaryBorder: { size: 94, sx: { color: 'primary.main' } },
               }}
             >
-              <Avatar
-                src={user.photoURL || '/default-avatar.png'}
-                alt={displayName}
-                sx={{
-                  width: 1,
-                  height: 1,
-                  bgcolor: 'grey.800',
-                  color: 'primary.light',
-                  fontSize: '1.35rem',
-                  fontWeight: 800,
-                  '& .MuiAvatar-img': {
-                    objectFit: 'cover',
-                    transform: user.photoURL ? 'none' : 'scale(1.14)',
-                  },
-                }}
-              >
-                {getInitials(displayName)}
-              </Avatar>
+              <UserAvatar src={user.photoURL} name={displayName} size="100%" ring="none" />
             </AnimateBorder>
 
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', maxWidth: 1 }}>
