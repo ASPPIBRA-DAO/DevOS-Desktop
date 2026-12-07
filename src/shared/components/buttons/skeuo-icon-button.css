@@ -1,0 +1,745 @@
+/* ==========================================================================
+ * DEVOS NATIVE SKEUOMORPHISM — SKEUO ICON BUTTON (GEOMETRIA #2: 1:1 SOMENTE ÍCONE)
+ * Variantes: ghost | bezel | floating | outlined | glass | solid | keycap
+ * Escalas 1:1: xs (28px) | sm (32px) | md (36px) | lg (44px)
+ * Silhuetas: round (50%) | square (6/8/10/12px) | squircle (34%)
+ * Recursos Nativos: Tooltip CSS (top/bottom) + Badge (99+/dot) + Status LED + Active
+ * ========================================================================== */
+
+@keyframes devos-skeuo-ib-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.devos-skeuo-ib {
+  --skeuo-ib-size: 36px;
+  --skeuo-ib-icon: 18px;
+  --skeuo-ib-r-square: 10px;
+  --skeuo-ib-bezel-pad: 2px;
+  --skeuo-ib-r-out: 50%;
+  --skeuo-ib-r-in: 50%;
+
+  /* Tom padrão (neutral para ícones de interface) */
+  --skeuo-ib-light: var(--palette-grey-300);
+  --skeuo-ib-main: var(--palette-grey-600);
+  --skeuo-ib-channel: var(--palette-grey-500Channel);
+  --skeuo-ib-dark: var(--palette-grey-800);
+  --skeuo-ib-contrast: var(--palette-common-white);
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--skeuo-ib-size);
+  height: var(--skeuo-ib-size);
+  min-width: var(--skeuo-ib-size);
+  min-height: var(--skeuo-ib-size);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: var(--skeuo-ib-r-out);
+  font-family: inherit;
+  line-height: 1;
+  text-decoration: none;
+  vertical-align: middle;
+  cursor: pointer;
+  user-select: none;
+  appearance: none;
+  -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  isolation: isolate;
+  transition:
+    transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.22s ease,
+    background 0.22s ease,
+    border-color 0.22s ease,
+    color 0.2s ease,
+    filter 0.2s ease;
+}
+
+/* ==========================================================================
+ * 4 ESCALAS 1:1 (xs · sm · md · lg)
+ * ========================================================================== */
+
+.devos-skeuo-ib--size-xs {
+  --skeuo-ib-size: 28px;
+  --skeuo-ib-icon: 14px;
+  --skeuo-ib-r-square: 6px;
+}
+
+.devos-skeuo-ib--size-sm {
+  --skeuo-ib-size: 32px;
+  --skeuo-ib-icon: 16px;
+  --skeuo-ib-r-square: 8px;
+}
+
+.devos-skeuo-ib--size-md {
+  --skeuo-ib-size: 36px;
+  --skeuo-ib-icon: 18px;
+  --skeuo-ib-r-square: 10px;
+}
+
+.devos-skeuo-ib--size-lg {
+  --skeuo-ib-size: 44px;
+  --skeuo-ib-icon: 22px;
+  --skeuo-ib-r-square: 12px;
+}
+
+/* ==========================================================================
+ * 3 SILHUETAS CONCÊNTRICAS (round · square · squircle)
+ * ========================================================================== */
+
+.devos-skeuo-ib--shape-round {
+  --skeuo-ib-r-out: 50%;
+  --skeuo-ib-r-in: 50%;
+}
+
+.devos-skeuo-ib--shape-square {
+  --skeuo-ib-r-out: var(--skeuo-ib-r-square);
+  --skeuo-ib-r-in: calc(var(--skeuo-ib-r-square) - var(--skeuo-ib-bezel-pad));
+}
+
+.devos-skeuo-ib--shape-squircle {
+  --skeuo-ib-r-out: 34%;
+  --skeuo-ib-r-in: 30%;
+  corner-shape: squircle;
+}
+
+.devos-skeuo-ib--shape-squircle .devos-skeuo-ib__cap {
+  corner-shape: squircle;
+}
+
+/* ==========================================================================
+ * 7 TONS (neutral padrão · gold · emerald · cyan · indigo · warning · danger)
+ * ========================================================================== */
+
+.devos-skeuo-ib--tone-neutral {
+  --skeuo-ib-light: var(--palette-grey-300);
+  --skeuo-ib-main: var(--palette-grey-600);
+  --skeuo-ib-channel: var(--palette-grey-500Channel);
+  --skeuo-ib-dark: var(--palette-grey-800);
+  --skeuo-ib-contrast: var(--palette-common-white);
+}
+
+.devos-skeuo-ib--tone-gold {
+  --skeuo-ib-light: var(--palette-primary-light);
+  --skeuo-ib-main: var(--palette-primary-main);
+  --skeuo-ib-channel: var(--palette-primary-mainChannel);
+  --skeuo-ib-dark: var(--palette-primary-dark);
+  --skeuo-ib-contrast: var(--palette-primary-contrastText);
+}
+
+.devos-skeuo-ib--tone-emerald {
+  --skeuo-ib-light: var(--palette-success-light);
+  --skeuo-ib-main: var(--palette-success-main);
+  --skeuo-ib-channel: var(--palette-success-mainChannel);
+  --skeuo-ib-dark: var(--palette-success-dark);
+  --skeuo-ib-contrast: var(--palette-success-contrastText);
+}
+
+.devos-skeuo-ib--tone-cyan {
+  --skeuo-ib-light: var(--palette-info-light);
+  --skeuo-ib-main: var(--palette-info-main);
+  --skeuo-ib-channel: var(--palette-info-mainChannel);
+  --skeuo-ib-dark: var(--palette-info-dark);
+  --skeuo-ib-contrast: var(--palette-info-contrastText);
+}
+
+.devos-skeuo-ib--tone-indigo {
+  --skeuo-ib-light: var(--palette-secondary-light);
+  --skeuo-ib-main: var(--palette-secondary-main);
+  --skeuo-ib-channel: var(--palette-secondary-mainChannel);
+  --skeuo-ib-dark: var(--palette-secondary-dark);
+  --skeuo-ib-contrast: var(--palette-secondary-contrastText);
+}
+
+.devos-skeuo-ib--tone-warning {
+  --skeuo-ib-light: var(--palette-warning-light);
+  --skeuo-ib-main: var(--palette-warning-main);
+  --skeuo-ib-channel: var(--palette-warning-mainChannel);
+  --skeuo-ib-dark: var(--palette-warning-dark);
+  --skeuo-ib-contrast: var(--palette-warning-contrastText);
+}
+
+.devos-skeuo-ib--tone-danger {
+  --skeuo-ib-light: var(--palette-error-light);
+  --skeuo-ib-main: var(--palette-error-main);
+  --skeuo-ib-channel: var(--palette-error-mainChannel);
+  --skeuo-ib-dark: var(--palette-error-dark);
+  --skeuo-ib-contrast: var(--palette-error-contrastText);
+}
+
+/* ==========================================================================
+ * SLOT DE ÍCONE & SPINNER 1:1
+ * ========================================================================== */
+
+.devos-skeuo-ib__icon {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--skeuo-ib-icon);
+  height: var(--skeuo-ib-icon);
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.devos-skeuo-ib__icon > svg {
+  width: var(--skeuo-ib-icon);
+  height: var(--skeuo-ib-icon);
+}
+
+.devos-skeuo-ib__spinner {
+  width: var(--skeuo-ib-icon);
+  height: var(--skeuo-ib-icon);
+  animation: devos-skeuo-ib-spin 0.75s linear infinite;
+}
+
+/* ==========================================================================
+ * VARIANTE 1: GHOST (Ação Discreta / Input Adornment / Tabela — padrão)
+ * ========================================================================== */
+
+.devos-skeuo-ib--variant-ghost {
+  color: var(--skeuo-ib-main);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px transparent;
+}
+
+.devos-skeuo-ib--variant-ghost.devos-skeuo-ib--tone-neutral {
+  color: var(--palette-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .devos-skeuo-ib--variant-ghost:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):hover {
+    color: var(--palette-text-primary);
+    background: rgba(var(--skeuo-ib-channel) / 0.16);
+    box-shadow:
+      inset 0 1px 2px rgba(var(--palette-common-blackChannel) / 0.28),
+      inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.28);
+  }
+}
+
+.devos-skeuo-ib--variant-ghost:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active,
+.devos-skeuo-ib--variant-ghost[aria-pressed='true'] {
+  color: var(--skeuo-ib-light);
+  background: rgba(var(--skeuo-ib-channel) / 0.22);
+  box-shadow:
+    inset 0 2px 4px rgba(var(--palette-common-blackChannel) / 0.42),
+    inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.45);
+}
+
+.devos-skeuo-ib--variant-ghost:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active {
+  transform: scale(0.94);
+}
+
+/* ==========================================================================
+ * VARIANTE 2: BEZEL (Chassi Duplo Concêntrico 1:1: R_in = R_out - 2px)
+ * ========================================================================== */
+
+.devos-skeuo-ib--variant-bezel {
+  padding: var(--skeuo-ib-bezel-pad);
+  color: var(--palette-common-white);
+  background: var(--palette-common-black);
+  box-shadow:
+    inset 0 2px 5px rgba(var(--palette-common-blackChannel) / 0.95),
+    inset 0 0 0 1px rgba(var(--palette-common-whiteChannel) / 0.1),
+    0 4px 10px -5px rgba(var(--palette-common-blackChannel) / 0.9);
+}
+
+.devos-skeuo-ib--variant-bezel .devos-skeuo-ib__cap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--skeuo-ib-r-in);
+  background: linear-gradient(180deg, var(--palette-grey-700) 0%, var(--palette-grey-900) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.22),
+    inset 0 -2px 2px rgba(var(--palette-common-blackChannel) / 0.78),
+    inset 0 -2px 0 -1px var(--skeuo-ib-light),
+    0 0 10px -3px rgba(var(--skeuo-ib-channel) / 0.42);
+  transition:
+    transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.22s ease,
+    background 0.22s ease;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.devos-skeuo-ib--variant-bezel .devos-skeuo-ib__icon {
+  color: var(--skeuo-ib-light);
+}
+
+.devos-skeuo-ib--variant-bezel.devos-skeuo-ib--tone-neutral .devos-skeuo-ib__icon {
+  color: var(--palette-grey-300);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .devos-skeuo-ib--variant-bezel:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):hover
+    .devos-skeuo-ib__cap {
+    filter: brightness(1.08);
+    box-shadow:
+      inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.3),
+      inset 0 -2px 2px rgba(var(--palette-common-blackChannel) / 0.72),
+      inset 0 -2px 0 -1px var(--skeuo-ib-light),
+      0 0 14px -2px rgba(var(--skeuo-ib-channel) / 0.68);
+  }
+}
+
+.devos-skeuo-ib--variant-bezel:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active
+  .devos-skeuo-ib__cap,
+.devos-skeuo-ib--variant-bezel[aria-pressed='true'] .devos-skeuo-ib__cap {
+  transform: translateY(1px) scale(0.95);
+  box-shadow:
+    inset 0 2px 5px rgba(var(--palette-common-blackChannel) / 0.85),
+    inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.65),
+    0 0 12px -2px rgba(var(--skeuo-ib-channel) / 0.55);
+}
+
+/* ==========================================================================
+ * VARIANTE 3: FLOATING (Cápsula Flutuante Elevada — NavToggle / Carrossel)
+ * ========================================================================== */
+
+.devos-skeuo-ib--variant-floating {
+  color: var(--palette-grey-300);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--palette-grey-700) 92%, transparent) 0%,
+    color-mix(in srgb, var(--palette-grey-900) 95%, transparent) 100%
+  );
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.24),
+    inset 0 0 0 1px rgba(var(--palette-common-whiteChannel) / 0.14),
+    0 6px 16px -3px rgba(var(--palette-common-blackChannel) / 0.85),
+    0 2px 6px rgba(var(--palette-common-blackChannel) / 0.6);
+}
+
+.devos-skeuo-ib--variant-floating:not(.devos-skeuo-ib--tone-neutral) {
+  color: var(--skeuo-ib-light);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.24),
+    inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.35),
+    0 6px 16px -3px rgba(var(--palette-common-blackChannel) / 0.85),
+    0 2px 10px -2px rgba(var(--skeuo-ib-channel) / 0.28);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .devos-skeuo-ib--variant-floating:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):hover {
+    color: var(--palette-common-white);
+    transform: scale(1.08);
+    box-shadow:
+      inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.36),
+      inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.8),
+      0 8px 20px -3px rgba(var(--palette-common-blackChannel) / 0.9),
+      0 0 16px -3px rgba(var(--skeuo-ib-channel) / 0.55);
+  }
+}
+
+.devos-skeuo-ib--variant-floating:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active {
+  transform: scale(0.96);
+  box-shadow:
+    inset 0 2px 4px rgba(var(--palette-common-blackChannel) / 0.7),
+    inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.85),
+    0 2px 6px rgba(var(--palette-common-blackChannel) / 0.75);
+}
+
+.devos-skeuo-ib--variant-floating[aria-pressed='true'] {
+  color: var(--skeuo-ib-light);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.25),
+    inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.75),
+    0 0 14px -3px rgba(var(--skeuo-ib-channel) / 0.55);
+}
+
+/* ==========================================================================
+ * VARIANTE 4: OUTLINED (Moldura Escavada Técnica 1:1 — PDF / Toolbars)
+ * ========================================================================== */
+
+.devos-skeuo-ib--variant-outlined {
+  color: var(--skeuo-ib-main);
+  background: rgba(var(--skeuo-ib-channel) / 0.06);
+  box-shadow:
+    inset 0 1px 2px rgba(var(--palette-common-blackChannel) / 0.25),
+    inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.4),
+    0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.06);
+}
+
+.devos-skeuo-ib--variant-outlined.devos-skeuo-ib--tone-neutral {
+  color: var(--palette-text-primary);
+  background: rgba(var(--palette-grey-500Channel) / 0.08);
+  box-shadow:
+    inset 0 1px 2px rgba(var(--palette-common-blackChannel) / 0.22),
+    inset 0 0 0 1px var(--borders-subtle),
+    0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.05);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .devos-skeuo-ib--variant-outlined:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):hover {
+    background: rgba(var(--skeuo-ib-channel) / 0.14);
+    box-shadow:
+      inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.14),
+      inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.8),
+      0 0 12px -4px rgba(var(--skeuo-ib-channel) / 0.5);
+  }
+}
+
+.devos-skeuo-ib--variant-outlined:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active,
+.devos-skeuo-ib--variant-outlined[aria-pressed='true'] {
+  color: var(--skeuo-ib-light);
+  background: rgba(var(--skeuo-ib-channel) / 0.22);
+  box-shadow:
+    inset 0 2px 5px rgba(var(--palette-common-blackChannel) / 0.55),
+    inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.88),
+    0 0 12px -4px rgba(var(--skeuo-ib-channel) / 0.5);
+}
+
+.devos-skeuo-ib--variant-outlined:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active {
+  transform: translateY(1px) scale(0.95);
+}
+
+/* ==========================================================================
+ * VARIANTE 5: GLASS (Liquid Glass 1:1 sobre Mídia / Capas / Fotos)
+ * ========================================================================== */
+
+.devos-skeuo-ib--variant-glass {
+  color: var(--palette-common-white);
+  background: linear-gradient(
+    180deg,
+    rgba(var(--skeuo-ib-channel) / 0.28) 0%,
+    rgba(var(--skeuo-ib-channel) / 0.12) 100%
+  );
+  backdrop-filter: blur(var(--liquidGlass-blur, 10px));
+  -webkit-backdrop-filter: blur(var(--liquidGlass-blur, 10px));
+  box-shadow:
+    inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.42),
+    inset 0 0 0 1px rgba(var(--palette-common-whiteChannel) / 0.22),
+    0 4px 14px -3px rgba(var(--palette-common-blackChannel) / 0.55);
+}
+
+.devos-skeuo-ib--variant-glass.devos-skeuo-ib--tone-neutral {
+  background: linear-gradient(
+    180deg,
+    rgba(var(--palette-common-blackChannel) / 0.56) 0%,
+    rgba(var(--palette-common-blackChannel) / 0.36) 100%
+  );
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .devos-skeuo-ib--variant-glass:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):hover {
+    background: linear-gradient(
+      180deg,
+      rgba(var(--skeuo-ib-channel) / 0.38) 0%,
+      rgba(var(--skeuo-ib-channel) / 0.18) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.55),
+      inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.65),
+      0 0 18px -4px rgba(var(--skeuo-ib-channel) / 0.6),
+      0 6px 16px -4px rgba(var(--palette-common-blackChannel) / 0.65);
+  }
+}
+
+.devos-skeuo-ib--variant-glass:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active,
+.devos-skeuo-ib--variant-glass[aria-pressed='true'] {
+  box-shadow:
+    inset 0 2px 5px rgba(var(--palette-common-blackChannel) / 0.45),
+    inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.8);
+}
+
+.devos-skeuo-ib--variant-glass:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active {
+  transform: scale(0.95);
+}
+
+/* ==========================================================================
+ * VARIANTE 6: SOLID (Bullion 3D 1:1)
+ * ========================================================================== */
+
+.devos-skeuo-ib--variant-solid {
+  color: var(--skeuo-ib-contrast);
+  background: linear-gradient(
+    180deg,
+    var(--skeuo-ib-light) 0%,
+    var(--skeuo-ib-main) 52%,
+    var(--skeuo-ib-dark) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.45),
+    inset 0 -2px 1px rgba(var(--palette-common-blackChannel) / 0.3),
+    inset 0 0 0 1px rgba(var(--palette-common-blackChannel) / 0.22),
+    0 2px 4px -1px rgba(var(--palette-common-blackChannel) / 0.6),
+    0 4px 12px -4px rgba(var(--skeuo-ib-channel) / 0.45);
+}
+
+.devos-skeuo-ib--variant-solid.devos-skeuo-ib--tone-neutral {
+  background: linear-gradient(
+    180deg,
+    var(--palette-grey-600) 0%,
+    var(--palette-grey-700) 55%,
+    var(--palette-grey-800) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.22),
+    inset 0 -2px 1px rgba(var(--palette-common-blackChannel) / 0.45),
+    inset 0 0 0 1px rgba(var(--palette-common-whiteChannel) / 0.08),
+    0 2px 5px -1px rgba(var(--palette-common-blackChannel) / 0.65);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .devos-skeuo-ib--variant-solid:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):hover {
+    filter: brightness(1.07);
+    box-shadow:
+      inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.55),
+      inset 0 -2px 1px rgba(var(--palette-common-blackChannel) / 0.28),
+      inset 0 0 0 1px rgba(var(--palette-common-blackChannel) / 0.2),
+      0 3px 6px -1px rgba(var(--palette-common-blackChannel) / 0.65),
+      0 6px 18px -4px rgba(var(--skeuo-ib-channel) / 0.62);
+  }
+}
+
+.devos-skeuo-ib--variant-solid:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active {
+  transform: translateY(1px) scale(0.95);
+  filter: brightness(0.96);
+  box-shadow:
+    inset 0 2px 4px rgba(var(--palette-common-blackChannel) / 0.35),
+    inset 0 0 0 1px rgba(var(--palette-common-blackChannel) / 0.28),
+    0 1px 2px rgba(var(--palette-common-blackChannel) / 0.55);
+}
+
+/* ==========================================================================
+ * VARIANTE 7: KEYCAP (Tecla Mecânica 1:1 com Curso Físico de 3px)
+ * ========================================================================== */
+
+.devos-skeuo-ib--variant-keycap {
+  color: var(--palette-common-white);
+  background: radial-gradient(
+    120% 95% at 50% 0%,
+    var(--palette-grey-600) 0%,
+    var(--palette-grey-800) 65%,
+    var(--palette-grey-900) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.32),
+    inset 0 -1px 0 rgba(var(--palette-common-blackChannel) / 0.55),
+    inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.32),
+    0 3px 0 var(--palette-common-black),
+    0 4px 0 rgba(var(--skeuo-ib-channel) / 0.35),
+    0 7px 12px -4px rgba(var(--palette-common-blackChannel) / 0.85);
+  transform: translateY(-1px);
+}
+
+.devos-skeuo-ib--variant-keycap:not(.devos-skeuo-ib--tone-neutral) .devos-skeuo-ib__icon {
+  color: var(--skeuo-ib-light);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .devos-skeuo-ib--variant-keycap:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):hover {
+    filter: brightness(1.08);
+    box-shadow:
+      inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.42),
+      inset 0 -1px 0 rgba(var(--palette-common-blackChannel) / 0.5),
+      inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.65),
+      0 3px 0 var(--palette-common-black),
+      0 4px 0 rgba(var(--skeuo-ib-channel) / 0.65),
+      0 8px 16px -4px rgba(var(--skeuo-ib-channel) / 0.4);
+  }
+}
+
+.devos-skeuo-ib--variant-keycap:not(:disabled):not([aria-disabled='true']):not([aria-busy='true']):active,
+.devos-skeuo-ib--variant-keycap[aria-pressed='true'] {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 4px rgba(var(--palette-common-blackChannel) / 0.72),
+    inset 0 0 0 1px rgba(var(--skeuo-ib-channel) / 0.8),
+    0 0 0 var(--palette-common-black),
+    0 1px 3px rgba(var(--palette-common-blackChannel) / 0.8);
+}
+
+/* ==========================================================================
+ * RECURSO 1: TOOLTIP CSS NATIVO EMBUTIDO (top | bottom)
+ * ========================================================================== */
+
+.devos-skeuo-ib[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  z-index: 60;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--palette-grey-900);
+  color: var(--palette-common-white);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  border: 1px solid rgba(var(--palette-common-whiteChannel) / 0.14);
+  box-shadow: 0 8px 18px -4px rgba(var(--palette-common-blackChannel) / 0.85);
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+
+.devos-skeuo-ib[data-tooltip][data-tooltip-placement='top']::after {
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%) translateY(4px);
+}
+
+.devos-skeuo-ib[data-tooltip][data-tooltip-placement='bottom']::after {
+  top: calc(100% + 8px);
+  transform: translateX(-50%) translateY(-4px);
+}
+
+.devos-skeuo-ib[data-tooltip]:not(:disabled):not([aria-disabled='true']):hover::after,
+.devos-skeuo-ib[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ==========================================================================
+ * RECURSO 2: BADGE CONTADOR (top-right) & PONTO LED DE STATUS (bottom-right)
+ * ========================================================================== */
+
+.devos-skeuo-ib__badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--palette-error-main);
+  color: var(--palette-error-contrastText);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow:
+    0 0 0 2px var(--palette-background-paper, var(--palette-grey-900)),
+    0 2px 6px rgba(var(--palette-error-mainChannel) / 0.55);
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.devos-skeuo-ib__badge--dot {
+  top: -1px;
+  right: -1px;
+  min-width: 8px;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+}
+
+.devos-skeuo-ib__status {
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+  z-index: 5;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px var(--palette-background-paper, var(--palette-grey-900));
+  pointer-events: none;
+}
+
+.devos-skeuo-ib__status--emerald {
+  background: var(--palette-success-light);
+  box-shadow:
+    0 0 0 2px var(--palette-background-paper, var(--palette-grey-900)),
+    0 0 8px rgba(var(--palette-success-mainChannel) / 0.85);
+}
+
+.devos-skeuo-ib__status--warning {
+  background: var(--palette-warning-light);
+  box-shadow:
+    0 0 0 2px var(--palette-background-paper, var(--palette-grey-900)),
+    0 0 8px rgba(var(--palette-warning-mainChannel) / 0.85);
+}
+
+.devos-skeuo-ib__status--danger {
+  background: var(--palette-error-main);
+  box-shadow:
+    0 0 0 2px var(--palette-background-paper, var(--palette-grey-900)),
+    0 0 8px rgba(var(--palette-error-mainChannel) / 0.85);
+}
+
+/* ==========================================================================
+ * ACESSIBILIDADE, ESTADOS GLOBAIS E IMPRESSÃO
+ * ========================================================================== */
+
+.devos-skeuo-ib:focus-visible {
+  outline: 2px solid var(--borders-focus);
+  outline-offset: 2px;
+}
+
+.devos-skeuo-ib:disabled,
+.devos-skeuo-ib[aria-disabled='true'] {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: saturate(0.7);
+}
+
+.devos-skeuo-ib[aria-busy='true'] {
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .devos-skeuo-ib,
+  .devos-skeuo-ib__cap,
+  .devos-skeuo-ib[data-tooltip]::after {
+    transition-duration: 0.01ms !important;
+  }
+
+  .devos-skeuo-ib__spinner {
+    animation-duration: 1.8s !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .devos-skeuo-ib {
+    forced-color-adjust: none;
+    border: 1px solid ButtonText;
+    box-shadow: none !important;
+    background: ButtonFace !important;
+    color: ButtonText !important;
+  }
+
+  .devos-skeuo-ib--variant-solid,
+  .devos-skeuo-ib[aria-pressed='true'] {
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+
+  .devos-skeuo-ib:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
+
+@media print {
+  .devos-skeuo-ib,
+  .devos-skeuo-ib--variant-bezel .devos-skeuo-ib__cap {
+    background: var(--palette-common-white) !important;
+    color: var(--palette-common-black) !important;
+    box-shadow: none !important;
+    border: 1px solid var(--palette-grey-500) !important;
+    backdrop-filter: none !important;
+  }
+
+  .devos-skeuo-ib[data-tooltip]::after {
+    display: none !important;
+  }
+}
