@@ -1,16 +1,10 @@
+import './postfeed-native.css';
+
 import type { UserProfileSocials } from './types';
 
 import React from 'react';
-import { varAlpha } from 'minimal-shared/utils';
 
-import Box from '@mui/material/Box';
-import Link from '@mui/material/Link';
-import Stack from '@mui/material/Stack';
-import Button from '@mui/material/Button';
-import Typography from '@mui/material/Typography';
-
-import { Iconify } from 'src/shared/components/iconify';
-import { DoubleSlotCard } from 'src/shared/components/double-slot-card';
+import { PostfeedIcon, POSTFEED_SURFACE_VARS } from './postfeed-diamond';
 
 // ----------------------------------------------------------------------
 
@@ -19,244 +13,114 @@ type Props = {
   onConfigure?: () => void;
 };
 
+function formatDisplayUrl(rawUrl: string): string {
+  return rawUrl.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
+}
+
 export function ProfileSocialInfo({ socials, onConfigure }: Props) {
   const socialList = [
     {
       name: 'Facebook',
+      shortLabel: 'f',
       url: socials.facebook,
-      icon: 'socials:facebook',
-      color: 'var(--palette-info-dark)',
-      bgTint: 'rgba(24, 119, 242, 0.1)',
     },
     {
       name: 'Instagram',
+      shortLabel: 'ig',
       url: socials.instagram,
-      icon: 'socials:instagram',
-      color: 'var(--palette-error-main)',
-      bgTint: 'rgba(225, 48, 108, 0.1)',
     },
     {
       name: 'LinkedIn',
+      shortLabel: 'in',
       url: socials.linkedin,
-      icon: 'socials:linkedin',
-      color: 'var(--palette-info-main)',
-      bgTint: 'rgba(10, 102, 194, 0.1)',
     },
     {
-      name: 'X / Twitter',
+      name: 'X',
+      shortLabel: '𝕏',
       url: socials.twitter,
-      icon: 'socials:twitter',
-      color: 'var(--palette-text-primary)',
-      bgTint: 'rgba(145, 158, 171, 0.12)',
     },
   ];
 
-  const activeSocials = socialList.filter((s) => Boolean(s.url));
+  const activeSocials = socialList.filter((item) => Boolean(item.url && item.url.trim()));
 
   return (
-    <DoubleSlotCard
-      model="1"
-      carbonVariant="twill-2x2"
-      icon="solar:global-bold-duotone"
-      title="Redes Sociais"
-      subtitle="Canais Públicos"
-      headerAction={
-        <Box
-          sx={(theme) => ({
-            px: 1.15,
-            py: 0.35,
-            borderRadius: '999px',
-            bgcolor:
-              activeSocials.length > 0
-                ? varAlpha(theme.vars.palette.primary.mainChannel, 0.14)
-                : theme.vars.surfaces.glassOverlay,
-            border: `1px solid ${
-              activeSocials.length > 0
-                ? theme.vars.borders.institutional
-                : theme.vars.borders.subtle
-            }`,
-          })}
-        >
-          <Typography
-            variant="caption"
-            sx={(theme) => ({
-              fontSize: '0.68rem',
-              fontWeight: 800,
-              color:
-                activeSocials.length > 0
-                  ? theme.vars.palette.primary.dark
-                  : theme.vars.palette.text.secondary,
-              ...theme.applyStyles('dark', {
-                color:
-                  activeSocials.length > 0
-                    ? theme.vars.palette.primary.light
-                    : theme.vars.palette.text.secondary,
-              }),
-            })}
-          >
-            {activeSocials.length}/{socialList.length}
-          </Typography>
-        </Box>
-      }
+    <article
+      className="devos-native-card pf-card pf-card--social"
+      data-component="social-channels"
+      data-zone="outer-shell"
+      style={POSTFEED_SURFACE_VARS}
     >
-      {activeSocials.length === 0 ? (
-        <Box>
-          <Stack direction="row" spacing={1} sx={{ mb: 1.5 }}>
-            {socialList.map((social) => (
-              <Box
-                key={social.name}
-                sx={(theme) => ({
-                  width: 34,
-                  height: 34,
-                  borderRadius: '9px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  bgcolor: theme.vars.surfaces.glassOverlay,
-                  border: `1px solid ${theme.vars.borders.subtle}`,
-                  color: 'var(--palette-text-secondary)',
-                  filter: 'grayscale(100%)',
-                  opacity: 0.65,
-                  transition: 'all 180ms ease',
-                  '&:hover': {
-                    filter: 'grayscale(0%)',
-                    opacity: 1,
-                    borderColor: theme.vars.borders.institutional,
-                  },
-                })}
-              >
-                <Iconify icon={social.icon} width={16} />
-              </Box>
-            ))}
-          </Stack>
+      <div className="pf-card__inlay" data-zone="inlay-frame">
+        <div className="pf-card__diamond" aria-hidden="true" />
 
-          <Typography
-            variant="body2"
-            sx={{
-              color: 'var(--palette-text-primary)',
-              fontWeight: 700,
-              fontSize: '0.82rem',
-            }}
-          >
-            Nenhuma rede social configurada.
-          </Typography>
-          <Typography
-            variant="caption"
-            sx={{
-              color: 'var(--palette-text-secondary)',
-              display: 'block',
-              mt: 0.25,
-            }}
-          >
-            Vincule seus perfis públicos na aba Redes Sociais.
-          </Typography>
+        <header className="pf-card__header" data-zone="header-slot">
+          <div className="pf-component-identity">
+            <div className="pf-identity-icon" aria-hidden="true">
+              <PostfeedIcon name="network" />
+            </div>
+            <div className="pf-component-identity__copy">
+              <h3 className="pf-component-identity__title">Redes Sociais</h3>
+              <p className="pf-component-identity__subtitle">Canais Públicos</p>
+            </div>
+          </div>
 
-          {onConfigure && (
-            <Button
-              size="small"
-              onClick={onConfigure}
-              endIcon={<Iconify icon="solar:alt-arrow-right-bold-duotone" width={15} />}
-              sx={(theme) => ({
-                mt: 1.5,
-                px: 1.5,
-                py: 0.5,
-                borderRadius: '999px',
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                color: theme.vars.palette.primary.darker,
-                bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.12),
-                border: `1px solid ${theme.vars.borders.institutional}`,
-                '& .MuiButton-endIcon': { ml: 0.4, color: theme.vars.palette.primary.dark },
-                ...theme.applyStyles('dark', {
-                  color: theme.vars.palette.primary.light,
-                  '& .MuiButton-endIcon': { color: theme.vars.palette.primary.light },
-                }),
-                '&:hover': {
-                  borderColor: theme.vars.palette.primary.main,
-                  bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.2),
-                },
-              })}
-            >
-              Vincular redes
-            </Button>
-          )}
-        </Box>
-      ) : (
-        <Stack spacing={1.1}>
-          {activeSocials.map((social) => (
-            <Link
-              key={social.name}
-              href={social.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              underline="none"
-              sx={(theme) => ({
-                display: 'flex',
-                alignItems: 'center',
-                gap: 1.5,
-                p: 1.15,
-                borderRadius: '11px',
-                bgcolor: theme.vars.surfaces.glassOverlay,
-                border: `1px solid ${theme.vars.borders.subtle}`,
-                transition: 'all 200ms cubic-bezier(0.22, 1, 0.36, 1)',
-                '&:hover': {
-                  transform: 'translateX(2px)',
-                  bgcolor: theme.vars.surfaces.translucent,
-                  borderColor: theme.vars.borders.institutional,
-                  boxShadow: '0 6px 16px -8px rgba(30, 35, 41, 0.14)',
-                },
-              })}
-            >
-              <Box
-                sx={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: '9px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                  bgcolor: social.bgTint,
-                  color: social.color,
-                }}
-              >
-                <Iconify icon={social.icon} width={18} />
-              </Box>
+          <span className="pf-card-badge">
+            {activeSocials.length}/{socialList.length}
+          </span>
+        </header>
 
-              <Box sx={{ minWidth: 0, flex: 1 }}>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    display: 'block',
-                    fontWeight: 800,
-                    color: 'var(--palette-text-primary)',
-                    lineHeight: 1.2,
-                  }}
-                >
-                  {social.name}
-                </Typography>
-                <Typography
-                  variant="caption"
-                  noWrap
-                  sx={{
-                    color: 'var(--palette-text-secondary)',
-                    display: 'block',
-                    fontSize: '0.76rem',
-                  }}
-                >
-                  {social.url}
-                </Typography>
-              </Box>
+        <div className="pf-card__body pf-card__body--tight" data-zone="body-slot">
+          <div className="pf-surface-slot pf-social-card__body" data-zone="field-slot">
+            {activeSocials.length === 0 ? (
+              <div className="pf-social-empty">
+                <div className="pf-social-card__icons" aria-label="Redes disponíveis">
+                  {socialList.map((social) => (
+                    <span
+                      key={social.name}
+                      className="pf-social-icon"
+                      aria-label={social.name}
+                    >
+                      {social.shortLabel}
+                    </span>
+                  ))}
+                </div>
 
-              <Iconify
-                icon="solar:alt-arrow-right-bold-duotone"
-                width={18}
-                sx={{ color: 'var(--palette-primary-main)', flexShrink: 0 }}
-              />
-            </Link>
-          ))}
-        </Stack>
-      )}
-    </DoubleSlotCard>
+                <div>
+                  <p className="pf-social-card__message">Nenhuma rede social configurada.</p>
+                  <p className="pf-social-card__hint">
+                    Vincule seus perfis públicos na aba Redes Sociais.
+                  </p>
+                </div>
+
+                {onConfigure && (
+                  <button className="pf-card-btn" type="button" onClick={onConfigure}>
+                    Vincular redes
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="pf-social-list">
+                {activeSocials.map((social) => (
+                  <a
+                    key={social.name}
+                    className="pf-social-link"
+                    href={social.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <span className="pf-social-link__name">
+                      {social.name} • {formatDisplayUrl(social.url || '')}
+                    </span>
+                    <span className="pf-social-link__arrow" aria-hidden="true">
+                      ↗
+                    </span>
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </article>
   );
 }
