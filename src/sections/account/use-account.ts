@@ -11,6 +11,8 @@ import { isTauriDesktop } from 'src/platform/tauri/core/invoke';
 import { WalletBridge } from 'src/platform/tauri/wallets/wallet-bridge';
 import { IdentityBridge } from 'src/platform/tauri/identity/identity-bridge';
 
+import { DEFAULT_USER_AVATAR_URL } from 'src/shared/components/user-avatar';
+
 // ----------------------------------------------------------------------
 // Tipos e Constantes Canônicas
 // ----------------------------------------------------------------------
@@ -394,8 +396,14 @@ export function userProfileToAccountData(profile: UserProfile, current?: UserAcc
     lastName: profile.lastName || '',
     username: resolvedUsername,
     email: profile.email || '',
-    photoURL: profile.photoUrl !== undefined ? profile.photoUrl : current?.photoURL ?? null,
-    coverURL: profile.coverUrl !== undefined ? profile.coverUrl : current?.coverURL ?? null,
+    photoURL: normalizePersistedMediaUrl(
+      profile.photoUrl !== undefined ? profile.photoUrl : current?.photoURL ?? null,
+      DEFAULT_USER_AVATAR_URL
+    ),
+    coverURL: normalizePersistedMediaUrl(
+      profile.coverUrl !== undefined ? profile.coverUrl : current?.coverURL ?? null,
+      '/banner-falback.jpeg'
+    ),
     phoneNumber: profile.phoneNumber || '',
     cpf: profile.cpf || '',
     rg: profile.rg || '',
@@ -444,6 +452,26 @@ export function userProfileToAccountData(profile: UserProfile, current?: UserAcc
 
 function normalizeText(value?: string | null): string {
   return value?.trim() ?? '';
+}
+
+export function normalizePersistedMediaUrl(
+  value?: string | null,
+  defaultFallbackSuffix?: string
+): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.startsWith('blob:')) {
+    return null;
+  }
+
+  if (defaultFallbackSuffix && trimmed.endsWith(defaultFallbackSuffix)) {
+    return null;
+  }
+
+  return trimmed;
 }
 
 export function accountDataToSavePayload(
@@ -496,8 +524,8 @@ export function accountDataToSavePayload(
     website: normalizeText(data.website),
     about: normalizeText(data.about),
     isPublic: data.isPublic ?? false,
-    photoUrl: data.photoURL ?? null,
-    coverUrl: data.coverURL ?? null,
+    photoUrl: normalizePersistedMediaUrl(data.photoURL, DEFAULT_USER_AVATAR_URL),
+    coverUrl: normalizePersistedMediaUrl(data.coverURL, '/banner-falback.jpeg'),
     socialLinks: data.socialLinks,
     expectedRevision: currentRevision !== undefined && currentRevision > 0 ? currentRevision : undefined,
   };
