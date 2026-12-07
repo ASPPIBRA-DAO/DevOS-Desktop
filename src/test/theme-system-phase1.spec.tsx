@@ -32,7 +32,6 @@ import { EmptyContent } from 'src/shared/components/empty-content';
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 import { UploadArea } from 'src/shared/components/upload/default/styles';
 import { HUBS, ThreeSplashView } from 'src/shared/components/three-splash';
-import { SkeuoSwitch, SkeuoSegmented } from 'src/shared/components/buttons';
 import { allIconNames } from 'src/shared/components/iconify/register-icons';
 import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
 import { ConfirmDialog } from 'src/shared/components/custom-dialog/confirm-dialog';
@@ -42,6 +41,12 @@ import {
   TableSelectedAction,
   TablePaginationCustom,
 } from 'src/shared/components/table';
+import {
+  SkeuoButton,
+  SkeuoSwitch,
+  SkeuoSegmented,
+  SkeuoIconButton,
+} from 'src/shared/components/buttons';
 
 import { Label } from 'src/components/label';
 import * as ThemePublicExports from 'src/theme';
@@ -1950,10 +1955,14 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(headChildren[0].textContent).toContain('--palette-warning-main: #F59E0B;');
     });
 
-    it('G.22: deve renderizar SkeuoSwitch, SkeuoSegmented e PowerButton 100% nativos (Zero MUI/Emotion, WAI-ARIA, geometria concêntrica R_in = R_out - pad e suporte às 21 variantes de carbono)', () => {
+    it('G.22: deve renderizar as 4 Geometrias Skeuomorphism 100% nativas (SkeuoButton, SkeuoIconButton, SkeuoSegmented, SkeuoSwitch) e PowerButton sem MUI/Emotion', () => {
       const rootDir = process.cwd();
       for (const relPath of [
         'src/shared/components/buttons/types.ts',
+        'src/shared/components/buttons/skeuo-button.css',
+        'src/shared/components/buttons/skeuo-button.tsx',
+        'src/shared/components/buttons/skeuo-icon-button.css',
+        'src/shared/components/buttons/skeuo-icon-button.tsx',
         'src/shared/components/buttons/skeuo-switch.css',
         'src/shared/components/buttons/skeuo-switch.tsx',
         'src/shared/components/buttons/skeuo-segmented.css',
@@ -2077,6 +2086,115 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
           expect(htmlSeg).toContain('data-tooltip="Reserva Cumulativa"');
         }
       }
+
+      // Validação de SkeuoButton nas 7 variantes oficiais + polimorfismo + loading + fullWidth + carbono
+      for (const btnVariant of [
+        'solid',
+        'bezel',
+        'outlined',
+        'glass',
+        'ghost',
+        'keycap',
+        'led-bar',
+      ] as const) {
+        const htmlBtn = renderToString(
+          <SkeuoButton
+            component={btnVariant === 'outlined' ? 'a' : 'button'}
+            href={btnVariant === 'outlined' ? '/devos/infrastructure' : undefined}
+            variant={btnVariant}
+            tone={btnVariant === 'ghost' ? 'neutral' : 'gold'}
+            size={btnVariant === 'solid' ? 'lg' : 'md'}
+            shape={btnVariant === 'glass' ? 'pill' : 'rounded'}
+            fullWidth={btnVariant === 'solid'}
+            carbonVariant={btnVariant === 'bezel' ? 'twill-2x2' : undefined}
+            loading={btnVariant === 'keycap'}
+            loadingPosition="center"
+            startIcon={<span data-icon="start" />}
+            endIcon={<span data-icon="end" />}
+          >
+            Confirmar Ação
+          </SkeuoButton>
+        );
+        expect(htmlBtn).toContain('data-component="skeuo-button"');
+        expect(htmlBtn).toContain(`devos-skeuo-btn--variant-${btnVariant}`);
+        if (btnVariant === 'outlined') {
+          expect(htmlBtn.startsWith('<a ')).toBe(true);
+          expect(htmlBtn).toContain('href="/devos/infrastructure"');
+        }
+        if (btnVariant === 'bezel') {
+          expect(htmlBtn).toContain('data-zone="cap"');
+          expect(htmlBtn).toContain('data:image/svg+xml');
+        }
+        if (btnVariant === 'keycap') {
+          expect(htmlBtn).toContain('aria-busy="true"');
+          expect(htmlBtn).toContain('devos-skeuo-btn--loading-center');
+        }
+      }
+
+      // Validação de SkeuoIconButton nas 7 variantes, 4 escalas, 3 silhuetas, badge 99+, statusTone, tooltip e polimorfismo label
+      const iconVariants = [
+        'ghost',
+        'bezel',
+        'floating',
+        'outlined',
+        'glass',
+        'solid',
+        'keycap',
+      ] as const;
+      const iconSizes = ['xs', 'sm', 'md', 'lg'] as const;
+      const iconShapes = ['round', 'square', 'squircle'] as const;
+
+      iconVariants.forEach((ibVariant, idx) => {
+        const ibSize = iconSizes[idx % iconSizes.length];
+        const ibShape = iconShapes[idx % iconShapes.length];
+        const htmlIconBtn = renderToString(
+          <SkeuoIconButton
+            component={ibVariant === 'glass' ? 'label' : 'button'}
+            variant={ibVariant}
+            tone={ibVariant === 'ghost' ? 'neutral' : 'gold'}
+            size={ibSize}
+            shape={ibShape}
+            carbonVariant={ibVariant === 'bezel' ? 'forged-carbon' : undefined}
+            badge={ibVariant === 'bezel' ? 128 : ibVariant === 'ghost'}
+            statusTone={ibVariant === 'floating' ? 'emerald' : undefined}
+            active={ibVariant === 'outlined' ? true : undefined}
+            loading={ibVariant === 'keycap'}
+            tooltip="Alternar ação rápida"
+            tooltipPlacement={ibVariant === 'bezel' ? 'bottom' : 'top'}
+            icon={<svg viewBox="0 0 24 24" />}
+          >
+            {ibVariant === 'glass' ? <input type="file" hidden /> : null}
+          </SkeuoIconButton>
+        );
+        expect(htmlIconBtn).toContain('data-component="skeuo-icon-button"');
+        expect(htmlIconBtn).toContain(`devos-skeuo-ib--variant-${ibVariant}`);
+        expect(htmlIconBtn).toContain(`devos-skeuo-ib--size-${ibSize}`);
+        expect(htmlIconBtn).toContain(`devos-skeuo-ib--shape-${ibShape}`);
+        expect(htmlIconBtn).toContain('data-tooltip="Alternar ação rápida"');
+        if (ibVariant === 'bezel') {
+          expect(htmlIconBtn).toContain('devos-skeuo-ib__badge');
+          expect(htmlIconBtn).toContain('>99+<');
+          expect(htmlIconBtn).toContain('data-tooltip-placement="bottom"');
+          expect(htmlIconBtn).toContain('data:image/svg+xml');
+        }
+        if (ibVariant === 'ghost') {
+          expect(htmlIconBtn).toContain('devos-skeuo-ib__badge--dot');
+        }
+        if (ibVariant === 'floating') {
+          expect(htmlIconBtn).toContain('devos-skeuo-ib__status--emerald');
+        }
+        if (ibVariant === 'outlined') {
+          expect(htmlIconBtn).toContain('aria-pressed="true"');
+        }
+        if (ibVariant === 'glass') {
+          expect(htmlIconBtn.startsWith('<label ')).toBe(true);
+          expect(htmlIconBtn).toContain('type="file"');
+        }
+        if (ibVariant === 'keycap') {
+          expect(htmlIconBtn).toContain('aria-busy="true"');
+          expect(htmlIconBtn).toContain('devos-skeuo-ib__spinner');
+        }
+      });
     });
   });
 });
