@@ -43,6 +43,18 @@ module.exports = {
         path: '^src/modules',
       },
     },
+    {
+      name: 'no-mui-avatar',
+      severity: 'error',
+      comment:
+        'O uso de @mui/material/Avatar foi erradicado. Utilize exclusivamente UserAvatar (src/shared/components/user-avatar).',
+      from: {
+        path: '^src/',
+      },
+      to: {
+        path: 'node_modules/@mui/material/Avatar',
+      },
+    },
   ],
   options: {
     doNotFollow: {
