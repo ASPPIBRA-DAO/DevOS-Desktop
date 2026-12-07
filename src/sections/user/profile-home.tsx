@@ -1,59 +1,157 @@
-import type { UserPostItem, UserProfileAbout, UserProfileSocials } from './types';
+import './postfeed-native.css';
 
-import { varAlpha } from 'minimal-shared/utils';
-import React, { useRef, useMemo, useState } from 'react';
+import type {
+  UserPostItem,
+  UserPostComment,
+  UserProfileAbout,
+  UserPostMediaItem,
+  UserProfileSocials,
+} from './types';
 
-import Box from '@mui/material/Box';
-import Card from '@mui/material/Card';
-import Grid from '@mui/material/Grid';
-import Stack from '@mui/material/Stack';
-import Button from '@mui/material/Button';
-import Typography from '@mui/material/Typography';
+import React, { useRef, useMemo, useState, useEffect } from 'react';
 
-import { Iconify } from 'src/shared/components/iconify';
-import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
+import { toast } from 'src/shared/components/snackbar';
 
 import { ProfileAbout } from './profile-about';
 import { ProfilePostItem } from './profile-post-item';
+import { PostfeedFacetDefs } from './postfeed-diamond';
 import { ProfilePostInput } from './profile-post-input';
 import { ProfileSocialInfo } from './profile-social-info';
 import { useAccountFacade, deriveDefaultUserNumber } from '../account/use-account';
 
 // ----------------------------------------------------------------------
 
+const FEED_STORAGE_KEY = 'devos:profile-postfeed:v1';
+const WELCOME_POST_TEXT = 'Bem-vindo ao mural! Publique a primeira atualização da rede.';
+
 type Props = {
   onNavigateTab?: (tab: string) => void;
 };
 
+function createPostId(): string {
+  return (
+    globalThis.crypto?.randomUUID?.() ??
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+  );
+}
+
+function normalizeStoredComment(raw: unknown): UserPostComment | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const record = raw as Record<string, unknown>;
+  const message = typeof record.message === 'string' ? record.message : '';
+  if (!message) {
+    return null;
+  }
+  const authorObj =
+    record.author && typeof record.author === 'object'
+      ? (record.author as Record<string, unknown>)
+      : {};
+
+  return {
+    id: typeof record.id === 'string' ? record.id : createPostId(),
+    author: {
+      name: typeof authorObj.name === 'string' ? authorObj.name : 'Você',
+      avatarUrl: typeof authorObj.avatarUrl === 'string' ? authorObj.avatarUrl : undefined,
+    },
+    createdAt: typeof record.createdAt === 'string' ? record.createdAt : 'Agora',
+    message,
+  };
+}
+
+function loadStoredFeedPosts(defaultAuthorName: string, defaultAvatarUrl: string): UserPostItem[] {
+  try {
+    const raw = localStorage.getItem(FEED_STORAGE_KEY);
+    if (raw !== null) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((entry): entry is Record<string, unknown> =>
+            Boolean(entry && typeof entry === 'object' && typeof (entry as Record<string, unknown>).id === 'string')
+          )
+          .map((entry) => {
+            const rawMs = Number(entry.createdAtMs);
+            const validMs =
+              Number.isFinite(rawMs) && rawMs > 0 && rawMs <= 8640000000000000
+                ? rawMs
+                : Date.now();
+            const authorObj =
+              entry.author && typeof entry.author === 'object'
+                ? (entry.author as Record<string, unknown>)
+                : {};
+            const rawComments = Array.isArray(entry.comments) ? entry.comments : [];
+
+            return {
+              id: String(entry.id),
+              author: {
+                name: typeof authorObj.name === 'string' ? authorObj.name : defaultAuthorName,
+                avatarUrl:
+                  typeof authorObj.avatarUrl === 'string' ? authorObj.avatarUrl : defaultAvatarUrl,
+              },
+              createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : 'Agora',
+              createdAtMs: validMs,
+              message: typeof entry.message === 'string' ? entry.message : '',
+              likes: Math.max(0, Number(entry.likes) || 0),
+              liked: Boolean(entry.liked),
+              comments: rawComments
+                .map(normalizeStoredComment)
+                .filter((item): item is UserPostComment => item !== null),
+            };
+          });
+      }
+    }
+  } catch {
+    // Ignora falha de leitura do armazenamento local
+  }
+
+  return [
+    {
+      id: createPostId(),
+      author: {
+        name: defaultAuthorName,
+        avatarUrl: defaultAvatarUrl,
+      },
+      createdAt: 'Agora',
+      createdAtMs: Date.now(),
+      message: WELCOME_POST_TEXT,
+      likes: 0,
+      liked: false,
+      comments: [],
+    },
+  ];
+}
+
+function revokePostMediaUrls(post: UserPostItem): void {
+  post.mediaItems?.forEach((item) => {
+    if (item.url.startsWith('blob:')) {
+      URL.revokeObjectURL(item.url);
+    }
+  });
+}
+
 export function ProfileHome({ onNavigateTab }: Props) {
   const postInputRef = useRef<HTMLTextAreaElement>(null);
-  const {
-    user,
-    publicWalletAddress,
-    publicWalletNetwork,
-    publicWalletLabel,
-  } = useAccountFacade();
+  const { user, publicWalletAddress, publicWalletNetwork, publicWalletLabel } = useAccountFacade();
 
   const rawConfiguredName =
     user.personType === 'PJ'
       ? user.companyName?.trim()
       : `${user.firstName} ${user.lastName}`.trim();
 
-  const displayName =
-    rawConfiguredName || user.username?.trim() || 'Perfil Não Configurado';
+  const displayName = rawConfiguredName || user.username?.trim() || 'Perfil Não Configurado';
 
   const hasConfiguredIdentity = Boolean(
     rawConfiguredName ||
-    user.username?.trim() ||
-    user.cpf?.trim() ||
-    user.cnpj?.trim() ||
-    user.email?.trim() ||
-    user.userNumber?.trim()
+      user.username?.trim() ||
+      user.cpf?.trim() ||
+      user.cnpj?.trim() ||
+      user.email?.trim() ||
+      user.userNumber?.trim()
   );
 
   const resolvedUserNumber =
-    user.userNumber?.trim() ||
-    (hasConfiguredIdentity ? deriveDefaultUserNumber(user) : '');
+    user.userNumber?.trim() || (hasConfiguredIdentity ? deriveDefaultUserNumber(user) : '');
 
   const aboutData: UserProfileAbout = useMemo(
     () => ({
@@ -97,28 +195,110 @@ export function ProfileHome({ onNavigateTab }: Props) {
     [user.socialLinks]
   );
 
-  const [posts, setPosts] = useState<UserPostItem[]>([]);
+  const [posts, setPosts] = useState<UserPostItem[]>(() =>
+    loadStoredFeedPosts(displayName, user.photoURL || '')
+  );
 
-  const handleAddPost = (content: string) => {
+  const postsRef = useRef<UserPostItem[]>(posts);
+  postsRef.current = posts;
+
+  useEffect(() => {
+    const serializable = posts.map(
+      ({ id, author, createdAt, createdAtMs, message, likes, liked, comments }) => ({
+        id,
+        author,
+        createdAt,
+        createdAtMs,
+        message,
+        likes,
+        liked,
+        comments,
+      })
+    );
+
+    try {
+      localStorage.setItem(FEED_STORAGE_KEY, JSON.stringify(serializable));
+    } catch {
+      // Falha silenciosa em ambientes sem cota de localStorage
+    }
+  }, [posts]);
+
+  useEffect(
+    () => () => {
+      postsRef.current.forEach(revokePostMediaUrls);
+    },
+    []
+  );
+
+  const handleAddPost = (content: string, mediaItems?: UserPostMediaItem[]) => {
     const newPost: UserPostItem = {
-      id: `post-${Date.now()}`,
+      id: createPostId(),
       author: {
         name: displayName,
         avatarUrl: user.photoURL || '',
       },
       createdAt: 'Agora',
+      createdAtMs: Date.now(),
       message: content,
+      mediaItems,
       likes: 0,
+      liked: false,
       comments: [],
     };
     setPosts((prev) => [newPost, ...prev]);
   };
 
+  const handleToggleLike = (postId: string) => {
+    setPosts((prev) =>
+      prev.map((item) => {
+        if (item.id !== postId) {
+          return item;
+        }
+        const nextLiked = !item.liked;
+        return {
+          ...item,
+          liked: nextLiked,
+          likes: Math.max(0, item.likes + (nextLiked ? 1 : -1)),
+        };
+      })
+    );
+  };
+
+  const handleAddComment = (postId: string, commentMessage: string) => {
+    const newComment: UserPostComment = {
+      id: createPostId(),
+      author: {
+        name: 'Você',
+        avatarUrl: user.photoURL || undefined,
+      },
+      createdAt: 'Agora',
+      message: commentMessage,
+    };
+
+    setPosts((prev) =>
+      prev.map((item) =>
+        item.id === postId ? { ...item, comments: [...item.comments, newComment] } : item
+      )
+    );
+  };
+
+  const handleDeletePost = (postId: string) => {
+    setPosts((prev) => {
+      const target = prev.find((item) => item.id === postId);
+      if (target) {
+        revokePostMediaUrls(target);
+      }
+      return prev.filter((item) => item.id !== postId);
+    });
+    toast.info('Publicação removida deste mural.');
+  };
+
   return (
-    <Grid container spacing={3}>
-      {/* Coluna Esquerda: Identificação & Sobre e Redes Sociais */}
-      <Grid size={{ xs: 12, md: 4 }}>
-        <Stack spacing={3}>
+    <>
+      <PostfeedFacetDefs />
+
+      <div className="devos-profile-grid">
+        <aside className="devos-profile-sidebar" aria-label="Informações do perfil">
           <ProfileAbout
             about={aboutData}
             onConfigure={onNavigateTab ? () => onNavigateTab('identity') : undefined}
@@ -128,208 +308,45 @@ export function ProfileHome({ onNavigateTab }: Props) {
             socials={socialsData}
             onConfigure={onNavigateTab ? () => onNavigateTab('socials') : undefined}
           />
-        </Stack>
-      </Grid>
+        </aside>
 
-      {/* Coluna Direita: Caixa de Publicação e Feed */}
-      <Grid size={{ xs: 12, md: 8 }} sx={{ display: 'flex', flexDirection: 'column' }}>
-        <Stack spacing={3} sx={{ flex: 1 }}>
+        <div className="devos-profile-main" aria-label="Comunicados e mural de publicações">
           <ProfilePostInput onPost={handleAddPost} inputRef={postInputRef} />
 
-          {posts.length === 0 ? (
-            <Card
-              sx={{
-                borderRadius: 2,
-                overflow: 'hidden',
-                flex: 1,
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              <SurfaceCardHeader
-                icon="solar:notes-bold-duotone"
-                title="Linha do Tempo"
-                subtitle="Histórico de Atividade"
-                action={
-                  <Box
-                    sx={(theme) => ({
-                      px: 1.15,
-                      py: 0.35,
-                      borderRadius: '999px',
-                      bgcolor: theme.vars.surfaces.glassOverlay,
-                      border: `1px solid ${theme.vars.borders.subtle}`,
-                    })}
-                  >
-                    <Typography
-                      variant="caption"
-                      sx={{
-                        fontSize: '0.68rem',
-                        fontWeight: 700,
-                        color: 'var(--palette-text-secondary)',
-                      }}
-                    >
-                      0 publicações
-                    </Typography>
-                  </Box>
-                }
-              />
-
-              {/* Palco Editorial Centralizado */}
-              <Box
-                sx={(theme) => ({
-                  position: 'relative',
-                  flex: 1,
-                  px: { xs: 3, sm: 5 },
-                  py: { xs: 6, sm: 8 },
-                  minHeight: 330,
-                  textAlign: 'center',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  overflow: 'hidden',
-                  '&::after': {
-                    content: '""',
-                    position: 'absolute',
-                    inset: 0,
-                    backgroundImage: `radial-gradient(${varAlpha(theme.vars.palette.grey['500Channel'], 0.14)} 1px, transparent 1px)`,
-                    backgroundSize: '20px 20px',
-                    maskImage:
-                      'radial-gradient(ellipse 68% 68% at 50% 48%, black 22%, transparent 82%)',
-                    WebkitMaskImage:
-                      'radial-gradient(ellipse 68% 68% at 50% 48%, black 22%, transparent 82%)',
-                    pointerEvents: 'none',
-                  },
-                })}
-              >
-                {/* Emblema Orbital Triplo de Precisão (Mostrador Carbono & Ouro 24k) */}
-                <Box
-                  sx={{
-                    position: 'relative',
-                    zIndex: 1,
-                    width: 122,
-                    height: 122,
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    mb: 2.5,
-                    background:
-                      'radial-gradient(circle, rgba(240, 185, 11, 0.08) 0%, rgba(240, 185, 11, 0.02) 60%, transparent 100%)',
-                    border: '1px solid rgba(240, 185, 11, 0.16)',
-                  }}
-                >
-                  <Box
-                    sx={{
-                      width: 86,
-                      height: 86,
-                      borderRadius: '50%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      bgcolor: 'rgba(240, 185, 11, 0.06)',
-                      border: '1px dashed rgba(240, 185, 11, 0.44)',
-                    }}
-                  >
-                    <Box
-                      sx={(theme) => ({
-                        width: 56,
-                        height: 56,
-                        borderRadius: '14px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        background: theme.vars.gradients.carbonCapsule,
-                        color: theme.vars.palette.primary.light,
-                        border: '1px solid rgba(252, 213, 53, 0.42)',
-                        boxShadow:
-                          '0 0 0 4px rgba(240, 185, 11, 0.12), 0 16px 30px -8px rgba(9, 12, 16, 0.46), 0 4px 16px -4px rgba(240, 185, 11, 0.3), inset 0 1px 0 rgba(252, 213, 53, 0.34)',
-                      })}
-                    >
-                      <Iconify icon="solar:notes-bold-duotone" width={26} />
-                    </Box>
-                  </Box>
-                </Box>
-
-                <Typography
-                  variant="subtitle1"
-                  sx={{
-                    position: 'relative',
-                    zIndex: 1,
-                    color: 'var(--palette-text-primary)',
-                    fontWeight: 800,
-                    letterSpacing: '-0.02em',
-                  }}
-                >
-                  Nenhuma publicação registrada neste perfil
-                </Typography>
-
-                <Typography
-                  variant="body2"
-                  sx={{
-                    position: 'relative',
-                    zIndex: 1,
-                    color: 'var(--palette-text-secondary)',
-                    maxWidth: 370,
-                    mt: 0.75,
-                    mb: 2.75,
-                    fontSize: '0.84rem',
-                    lineHeight: 1.6,
-                  }}
-                >
-                  As atualizações e comunicados publicados aparecerão aqui em ordem cronológica.
-                </Typography>
-
-                <Button
-                  size="small"
-                  onClick={() => postInputRef.current?.focus()}
-                  startIcon={
-                    <Iconify
-                      icon="solar:pen-new-round-bold-duotone"
-                      width={16}
-                      sx={{ color: 'var(--palette-primary-main)' }}
-                    />
-                  }
-                  sx={(theme) => ({
-                    position: 'relative',
-                    zIndex: 1,
-                    px: 2,
-                    py: 0.75,
-                    borderRadius: '8px',
-                    fontWeight: 700,
-                    fontSize: '0.8rem',
-                    color: theme.vars.palette.text.primary,
-                    bgcolor: theme.vars.surfaces.glassOverlay,
-                    border: `1px solid ${theme.vars.borders.institutional}`,
-                    transition: 'all 180ms ease',
-                    '&:hover': {
-                      borderColor: theme.vars.palette.primary.main,
-                      bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.14),
+          {posts.length > 0 ? (
+            <div className="devos-postfeed" aria-live="polite">
+              {posts.map((post) => (
+                <ProfilePostItem
+                  key={post.id}
+                  post={{
+                    ...post,
+                    author: {
+                      name: post.author.name || displayName,
+                      avatarUrl: post.author.avatarUrl || user.photoURL || '',
                     },
-                  })}
-                >
-                  Escrever primeira atualização
-                </Button>
-              </Box>
-            </Card>
+                  }}
+                  currentUserName={displayName}
+                  currentUserAvatar={user.photoURL || undefined}
+                  onToggleLike={handleToggleLike}
+                  onAddComment={handleAddComment}
+                  onDelete={handleDeletePost}
+                />
+              ))}
+            </div>
           ) : (
-            posts.map((post) => (
-              <ProfilePostItem
-                key={post.id}
-                post={{
-                  ...post,
-                  author: {
-                    name: post.author.name,
-                    avatarUrl: post.author.avatarUrl || user.photoURL || '',
-                  },
-                }}
-                currentUserName={displayName}
-                currentUserAvatar={user.photoURL || undefined}
-              />
-            ))
+            <div className="devos-postfeed-empty">
+              <div>Ainda não há publicações no mural. Escreva a primeira atualização acima.</div>
+              <button
+                type="button"
+                className="devos-postfeed-empty__cta"
+                onClick={() => postInputRef.current?.focus()}
+              >
+                Escrever primeira atualização
+              </button>
+            </div>
           )}
-        </Stack>
-      </Grid>
-    </Grid>
+        </div>
+      </div>
+    </>
   );
 }
