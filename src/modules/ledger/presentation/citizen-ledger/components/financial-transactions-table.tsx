@@ -129,13 +129,18 @@ function FinancialTransactionsTableRow({ row }: FinancialTransactionsTableRowPro
       <TableCell>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <IdentityAvatar
-            sx={{
-              width: 36,
-              height: 36,
-              fontSize: 14,
-              fontWeight: 800,
-              bgcolor: isOutbound ? 'warning.lighter' : 'success.lighter',
-              color: isOutbound ? 'warning.dark' : 'success.dark',
+            name={row.counterparty_name}
+            fallbackMode="initials"
+            size={36}
+            ring="none"
+            style={{
+              fontSize: '14px',
+              background: isOutbound
+                ? 'var(--palette-warning-lighter)'
+                : 'var(--palette-success-lighter)',
+              color: isOutbound
+                ? 'var(--palette-warning-dark)'
+                : 'var(--palette-success-dark)',
             }}
           >
             {row.counterparty_name?.charAt(0) || '?'}
