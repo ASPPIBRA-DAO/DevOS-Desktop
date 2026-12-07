@@ -1,9 +1,10 @@
 import type { IconButtonProps } from '@mui/material/IconButton';
 
 import Box from '@mui/material/Box';
-import Avatar from '@mui/material/Avatar';
 import Tooltip from '@mui/material/Tooltip';
 import IconButton from '@mui/material/IconButton';
+
+import { UserAvatar } from 'src/shared/components/user-avatar';
 
 // ----------------------------------------------------------------------
 
@@ -12,13 +13,6 @@ export type AccountButtonProps = IconButtonProps & {
   avatarUrl?: string;
   isConfigured?: boolean;
 };
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
-  return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toUpperCase();
-}
 
 /**
  * Gatilho circular de identidade no cabeçalho do DevOS Desktop.
@@ -68,24 +62,13 @@ export function AccountButton({
             transition: 'box-shadow 220ms ease',
           })}
         >
-          <Avatar
-            src={avatarUrl || '/default-avatar.png'}
-            alt={displayName}
-            sx={{
-              width: 1,
-              height: 1,
-              bgcolor: 'grey.800',
-              color: 'primary.light',
-              fontSize: '0.78rem',
-              fontWeight: 800,
-              '& .MuiAvatar-img': {
-                objectFit: 'cover',
-                transform: avatarUrl ? 'none' : 'scale(1.14)',
-              },
-            }}
-          >
-            {getInitials(displayName)}
-          </Avatar>
+          <UserAvatar
+            src={avatarUrl}
+            name={displayName}
+            size="100%"
+            ring="none"
+            decorative
+          />
         </Box>
 
         {/* Indicador real de status da identidade (Verde Positivo ou Ouro Pendente) */}
