@@ -5,6 +5,7 @@ import type { UserPostItem, UserPostMediaItem } from './types';
 import React, { useId, useRef, useState, useEffect } from 'react';
 
 import { toast } from 'src/shared/components/snackbar';
+import { UserAvatar } from 'src/shared/components/user-avatar';
 
 import { PostfeedIcon, POSTFEED_SURFACE_VARS } from './postfeed-diamond';
 
@@ -62,35 +63,6 @@ async function copyTextSafe(text: string): Promise<boolean> {
   }
   helper.remove();
   return copied;
-}
-
-function PostfeedAvatar({
-  src,
-  alt,
-  size = 'lg',
-}: {
-  src?: string;
-  alt: string;
-  size?: 'lg' | 'md' | 'sm';
-}) {
-  const [hasError, setHasError] = useState(false);
-
-  useEffect(() => {
-    setHasError(false);
-  }, [src]);
-
-  const sizeClass =
-    size === 'md' ? ' pf-avatar--md' : size === 'sm' ? ' pf-avatar--sm' : '';
-
-  return (
-    <span className={`pf-avatar${sizeClass}`} aria-hidden="true">
-      {src && !hasError ? (
-        <img src={src} alt={alt} onError={() => setHasError(true)} />
-      ) : (
-        <PostfeedIcon name="user" />
-      )}
-    </span>
-  );
 }
 
 export function ProfilePostItem({
@@ -237,7 +209,13 @@ export function ProfilePostItem({
 
         <header className="card__header carbon-slot" data-zone="header-slot">
           <div className="post__author">
-            <PostfeedAvatar src={post.author.avatarUrl} alt={post.author.name} size="lg" />
+            <UserAvatar
+              src={post.author.avatarUrl}
+              name={post.author.name}
+              size="lg"
+              ring="gold"
+              decorative
+            />
 
             <div className="post__author-copy">
               <div className="post__name">{post.author.name}</div>
@@ -368,10 +346,12 @@ export function ProfilePostItem({
               <ul className="comments__list" aria-live="polite" aria-label="Comentários">
                 {comments.map((comment) => (
                   <li key={comment.id} className="comment">
-                    <PostfeedAvatar
+                    <UserAvatar
                       src={comment.author.avatarUrl}
-                      alt={comment.author.name}
+                      name={comment.author.name}
                       size="sm"
+                      ring="gold"
+                      decorative
                     />
                     <div className="comment__bubble">
                       <div className="comment__header">
@@ -388,7 +368,13 @@ export function ProfilePostItem({
             )}
 
             <form className="comments__form" onSubmit={handleCommentSubmit}>
-              <PostfeedAvatar src={currentUserAvatar} alt={currentUserName} size="md" />
+              <UserAvatar
+                src={currentUserAvatar}
+                name={currentUserName}
+                size="md"
+                ring="gold"
+                decorative
+              />
               <div className="comments__field">
                 <input
                   ref={commentInputRef}
