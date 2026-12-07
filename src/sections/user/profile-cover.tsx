@@ -5,14 +5,13 @@ import Tab from '@mui/material/Tab';
 import Card from '@mui/material/Card';
 import Tabs from '@mui/material/Tabs';
 import Stack from '@mui/material/Stack';
-import Avatar from '@mui/material/Avatar';
 import Tooltip from '@mui/material/Tooltip';
-import { useTheme } from '@mui/material/styles';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 
 import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
+import { UserAvatar } from 'src/shared/components/user-avatar';
 
 // ----------------------------------------------------------------------
 
@@ -31,11 +30,66 @@ type Props = {
   onUpdateCover?: (url: string) => void;
 };
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
-  return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toUpperCase();
+const MAX_UPLOAD_IMAGE_BYTES = 25 * 1024 * 1024;
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Falha ao converter imagem.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Falha ao ler arquivo de imagem.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function fileToDurableImageDataUrl(
+  file: File,
+  maxDimension: number,
+  quality = 0.86
+): Promise<string> {
+  const objectUrl = URL.createObjectURL(file);
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error('Imagem inválida.'));
+      element.src = objectUrl;
+    });
+
+    const naturalW = img.naturalWidth || img.width;
+    const naturalH = img.naturalHeight || img.height;
+    if (!naturalW || !naturalH) {
+      return await readFileAsDataUrl(file);
+    }
+
+    const scale = Math.min(1, maxDimension / Math.max(naturalW, naturalH));
+    const targetW = Math.max(1, Math.round(naturalW * scale));
+    const targetH = Math.max(1, Math.round(naturalH * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return await readFileAsDataUrl(file);
+    }
+
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+    const webpUrl = canvas.toDataURL('image/webp', quality);
+    if (webpUrl.startsWith('data:image/')) {
+      return webpUrl;
+    }
+    return canvas.toDataURL('image/png');
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 export const TABS = [
@@ -57,23 +111,51 @@ export function ProfileCover({
   onUpdateAvatar,
   onUpdateCover,
 }: Props) {
-  const theme = useTheme();
-
-  const handleCoverChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCoverChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file) {
-      const url = URL.createObjectURL(file);
-      onUpdateCover?.(url);
+    event.target.value = '';
+    if (!file) {
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      toast.error('Selecione um arquivo de imagem válido.');
+      return;
+    }
+    if (file.size > MAX_UPLOAD_IMAGE_BYTES) {
+      toast.error('A imagem excede o limite de 25 MB.');
+      return;
+    }
+
+    try {
+      const durableUrl = await fileToDurableImageDataUrl(file, 1600, 0.86);
+      onUpdateCover?.(durableUrl);
       toast.success('Foto de capa atualizada!');
+    } catch {
+      toast.error('Não foi possível processar a imagem selecionada.');
     }
   };
 
-  const handleAvatarChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file) {
-      const url = URL.createObjectURL(file);
-      onUpdateAvatar?.(url);
+    event.target.value = '';
+    if (!file) {
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      toast.error('Selecione um arquivo de imagem válido.');
+      return;
+    }
+    if (file.size > MAX_UPLOAD_IMAGE_BYTES) {
+      toast.error('A imagem excede o limite de 25 MB.');
+      return;
+    }
+
+    try {
+      const durableUrl = await fileToDurableImageDataUrl(file, 512, 0.88);
+      onUpdateAvatar?.(durableUrl);
       toast.success('Foto de perfil atualizada!');
+    } catch {
+      toast.error('Não foi possível processar a foto selecionada.');
     }
   };
 
@@ -170,28 +252,7 @@ export function ProfileCover({
           sx={{ alignItems: 'center', mb: { xs: 1.5, md: 0 }, flexShrink: 0 }}
         >
           <Box sx={{ position: 'relative' }}>
-            <Avatar
-              src={avatarUrl || '/default-avatar.png'}
-              alt={name}
-              sx={{
-                width: { xs: 82, md: 100 },
-                height: { xs: 82, md: 100 },
-                border: avatarUrl
-                  ? '2.5px solid rgba(255, 255, 255, 0.35)'
-                  : '1.5px solid rgba(255, 255, 255, 0.25)',
-                bgcolor: 'rgba(4, 25, 18, 0.6)',
-                color: theme.palette.common.white,
-                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
-                fontSize: { xs: '1.5rem', md: '1.85rem' },
-                fontWeight: 800,
-                '& .MuiAvatar-img': {
-                  objectFit: 'cover',
-                  transform: avatarUrl ? 'none' : 'scale(1.14)',
-                },
-              }}
-            >
-              {getInitials(name)}
-            </Avatar>
+            <UserAvatar src={avatarUrl} name={name} size="hero" ring="glass" />
 
             <Tooltip title="Alterar foto de perfil" arrow>
               <IconButton
