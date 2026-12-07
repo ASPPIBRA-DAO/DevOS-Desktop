@@ -1,18 +1,12 @@
-import type { UserPostItem } from './types';
+import './postfeed-native.css';
 
-import React, { useState } from 'react';
-import { varAlpha } from 'minimal-shared/utils';
+import type { UserPostItem, UserPostMediaItem } from './types';
 
-import Box from '@mui/material/Box';
-import Card from '@mui/material/Card';
-import Stack from '@mui/material/Stack';
-import Avatar from '@mui/material/Avatar';
-import InputBase from '@mui/material/InputBase';
-import IconButton from '@mui/material/IconButton';
-import Typography from '@mui/material/Typography';
+import React, { useId, useRef, useState, useEffect } from 'react';
 
-import { Image } from 'src/shared/components/image';
-import { Iconify } from 'src/shared/components/iconify';
+import { toast } from 'src/shared/components/snackbar';
+
+import { PostfeedIcon, POSTFEED_SURFACE_VARS } from './postfeed-diamond';
 
 // ----------------------------------------------------------------------
 
@@ -20,289 +14,405 @@ type Props = {
   post: UserPostItem;
   currentUserName?: string;
   currentUserAvatar?: string;
+  onToggleLike?: (postId: string) => void;
+  onAddComment?: (postId: string, message: string) => void;
+  onDelete?: (postId: string) => void;
 };
+
+function formatRelativeTime(createdAtMs: number | undefined, fallback: string): string {
+  if (!createdAtMs || !Number.isFinite(createdAtMs)) {
+    return fallback;
+  }
+
+  const minutes = Math.max(0, Math.round((Date.now() - createdAtMs) / 60000));
+  if (minutes < 1) {
+    return 'Agora';
+  }
+
+  const formatter = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' });
+  if (minutes < 60) {
+    return formatter.format(-minutes, 'minute');
+  }
+  if (minutes < 1440) {
+    return formatter.format(-Math.round(minutes / 60), 'hour');
+  }
+  return formatter.format(-Math.round(minutes / 1440), 'day');
+}
+
+async function copyTextSafe(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback para ambientes restritos
+  }
+
+  const helper = document.createElement('textarea');
+  helper.value = text;
+  helper.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+  document.body.append(helper);
+  helper.select();
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch {
+    copied = false;
+  }
+  helper.remove();
+  return copied;
+}
+
+function PostfeedAvatar({
+  src,
+  alt,
+  size = 'lg',
+}: {
+  src?: string;
+  alt: string;
+  size?: 'lg' | 'md' | 'sm';
+}) {
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
+
+  const sizeClass =
+    size === 'md' ? ' pf-avatar--md' : size === 'sm' ? ' pf-avatar--sm' : '';
+
+  return (
+    <span className={`pf-avatar${sizeClass}`} aria-hidden="true">
+      {src && !hasError ? (
+        <img src={src} alt={alt} onError={() => setHasError(true)} />
+      ) : (
+        <PostfeedIcon name="user" />
+      )}
+    </span>
+  );
+}
 
 export function ProfilePostItem({
   post,
-  currentUserName = 'Usuário',
+  currentUserName = 'Você',
   currentUserAvatar,
+  onToggleLike,
+  onAddComment,
+  onDelete,
 }: Props) {
-  const [likes, setLikes] = useState(post.likes);
-  const [hasLiked, setHasLiked] = useState(false);
-  const [commentText, setCommentText] = useState('');
-  const [comments, setComments] = useState(post.comments);
+  const menuId = useId();
+  const menuContainerRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const deleteItemRef = useRef<HTMLButtonElement>(null);
+  const commentInputRef = useRef<HTMLInputElement>(null);
 
-  const handleLike = () => {
-    setLikes((prev) => (hasLiked ? prev - 1 : prev + 1));
-    setHasLiked(!hasLiked);
+  const [localLikes, setLocalLikes] = useState(post.likes);
+  const [localLiked, setLocalLiked] = useState(Boolean(post.liked));
+  const [localComments, setLocalComments] = useState(post.comments);
+  const [commentText, setCommentText] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const isControlledLikes = typeof onToggleLike === 'function';
+  const isControlledComments = typeof onAddComment === 'function';
+
+  const likeCount = isControlledLikes ? post.likes : localLikes;
+  const isLiked = isControlledLikes ? Boolean(post.liked) : localLiked;
+  const comments = isControlledComments ? post.comments : localComments;
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return undefined;
+    }
+
+    deleteItemRef.current?.focus();
+
+    const handleDocumentClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(target)
+      ) {
+        setMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        menuTriggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('click', handleDocumentClick);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('click', handleDocumentClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  const handleLikeClick = () => {
+    if (onToggleLike) {
+      onToggleLike(post.id);
+      return;
+    }
+
+    setLocalLikes((prev) => Math.max(0, prev + (localLiked ? -1 : 1)));
+    setLocalLiked((prev) => !prev);
   };
 
-  const handleAddComment = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && commentText.trim()) {
-      e.preventDefault();
-      setComments([
-        ...comments,
+  const handleDeleteClick = () => {
+    setMenuOpen(false);
+    onDelete?.(post.id);
+  };
+
+  const handleShareClick = async () => {
+    const shareText = post.message || 'Publicação na rede';
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Publicação na rede', text: shareText });
+        return;
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
+    }
+
+    const copied = await copyTextSafe(shareText);
+    if (copied) {
+      toast.success('Texto da publicação copiado.');
+    } else {
+      toast.warning('Compartilhamento não disponível neste navegador.');
+    }
+  };
+
+  const handleCommentSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = commentText.trim();
+    if (!trimmed) {
+      return;
+    }
+
+    if (onAddComment) {
+      onAddComment(post.id, trimmed);
+    } else {
+      setLocalComments((prev) => [
+        ...prev,
         {
           id: `c-${Date.now()}`,
           author: { name: currentUserName, avatarUrl: currentUserAvatar },
           createdAt: 'Agora',
-          message: commentText.trim(),
+          message: trimmed,
         },
       ]);
-      setCommentText('');
     }
+
+    setCommentText('');
   };
 
+  const resolvedMediaItems: UserPostMediaItem[] =
+    post.mediaItems && post.mediaItems.length > 0
+      ? post.mediaItems
+      : post.media
+        ? [{ id: `${post.id}-media`, url: post.media, type: 'image', name: 'Mídia da publicação' }]
+        : [];
+
+  const relativeTimeLabel = formatRelativeTime(post.createdAtMs, post.createdAt);
+  const isoDateTime = post.createdAtMs ? new Date(post.createdAtMs).toISOString() : undefined;
+
   return (
-    <Card sx={{ p: 3, borderRadius: 2 }}>
-      {/* Cabeçalho do Post */}
-      <Stack direction="row" sx={{ mb: 2, alignItems: 'center', justifyContent: 'space-between' }}>
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-          <Avatar
-            src={post.author.avatarUrl || '/default-avatar.png'}
-            alt={post.author.name}
-            sx={{
-              bgcolor: 'var(--palette-grey-800)',
-              color: 'var(--palette-primary-light)',
-              fontWeight: 700,
-              width: 42,
-              height: 42,
-              border: '2px solid rgba(240, 185, 11, 0.45)',
-              boxShadow: '0 4px 12px -4px rgba(11, 14, 17, 0.28)',
-            }}
-          />
+    <article
+      className="devos-native-card postfeed-card post-card"
+      data-component="postfeed-item"
+      data-zone="outer-shell"
+      data-post-id={post.id}
+      style={POSTFEED_SURFACE_VARS}
+    >
+      <div className="card__inlay" data-zone="inlay-frame">
+        <div className="card__diamond" aria-hidden="true" />
 
-          <Box>
-            <Typography
-              variant="subtitle2"
-              sx={{
-                fontWeight: 800,
-                letterSpacing: '-0.01em',
-                color: 'var(--palette-text-primary)',
-              }}
+        <header className="card__header carbon-slot" data-zone="header-slot">
+          <div className="post__author">
+            <PostfeedAvatar src={post.author.avatarUrl} alt={post.author.name} size="lg" />
+
+            <div className="post__author-copy">
+              <div className="post__name">{post.author.name}</div>
+              <time className="post__time" dateTime={isoDateTime}>
+                {relativeTimeLabel}
+              </time>
+            </div>
+          </div>
+
+          <div ref={menuContainerRef} className="pf-menu">
+            <button
+              ref={menuTriggerRef}
+              className="pf-btn pf-btn--carbon pf-btn--icon"
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-controls={menuId}
+              aria-label="Opções da publicação"
+              title="Opções"
+              onClick={() => setMenuOpen((prev) => !prev)}
             >
-              {post.author.name}
-            </Typography>
-            <Typography
-              variant="caption"
-              sx={{
-                color: 'var(--palette-text-secondary)',
-                fontWeight: 600,
-              }}
-            >
-              {post.createdAt}
-            </Typography>
-          </Box>
-        </Stack>
+              <PostfeedIcon name="dots" />
+            </button>
 
-        <IconButton
-          size="small"
-          sx={(theme) => ({
-            border: `1px solid ${theme.vars.borders.subtle}`,
-            bgcolor: theme.vars.surfaces.glassOverlay,
-            borderRadius: '10px',
-          })}
-        >
-          <Iconify icon="solar:menu-dots-bold-duotone" />
-        </IconButton>
-      </Stack>
+            {menuOpen && (
+              <div id={menuId} className="pf-menu__panel" role="menu">
+                <button
+                  ref={deleteItemRef}
+                  className="pf-menu__item"
+                  type="button"
+                  role="menuitem"
+                  onClick={handleDeleteClick}
+                >
+                  Excluir publicação
+                </button>
+              </div>
+            )}
+          </div>
+        </header>
 
-      {/* Mensagem */}
-      <Typography
-        variant="body2"
-        sx={{
-          color: 'var(--palette-text-primary)',
-          mb: 2,
-          lineHeight: 1.68,
-          fontSize: '0.92rem',
-        }}
-      >
-        {post.message}
-      </Typography>
+        <hr className="card__divider" />
 
-      {/* Mídia da Postagem */}
-      {post.media && (
-        <Box
-          sx={(theme) => ({
-            borderRadius: '12px',
-            overflow: 'hidden',
-            mb: 2,
-            border: `1px solid ${theme.vars.borders.subtle}`,
-          })}
-        >
-          <Image
-            alt="Post media"
-            src={post.media}
-            ratio="16/9"
-            sx={{ width: 1, borderRadius: '12px' }}
-          />
-        </Box>
-      )}
+        <div className="card__body" data-zone="body-slot">
+          {post.message && (
+            <div className="post__text" data-zone="callout-slot">
+              {post.message}
+            </div>
+          )}
 
-      {/* Barra de Reações (Vidro sobre Vidro) */}
-      <Stack
-        direction="row"
-        sx={{
-          py: 1,
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <Box
-          onClick={handleLike}
-          sx={(theme) => ({
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 0.75,
-            px: 1.25,
-            py: 0.5,
-            borderRadius: '999px',
-            cursor: 'pointer',
-            bgcolor: hasLiked
-              ? varAlpha(theme.vars.palette.error.mainChannel, 0.16)
-              : theme.vars.surfaces.glassOverlay,
-            border: `1px solid ${
-              hasLiked
-                ? varAlpha(theme.vars.palette.error.mainChannel, 0.4)
-                : theme.vars.borders.subtle
-            }`,
-            transition: 'all 180ms ease',
-            '&:hover': {
-              borderColor: varAlpha(theme.vars.palette.error.mainChannel, 0.45),
-            },
-          })}
-        >
-          <Iconify icon="solar:heart-bold-duotone" width={18} sx={{ color: 'var(--palette-error-main)' }} />
-          <Typography variant="caption" sx={{ fontWeight: 800, color: 'var(--palette-text-primary)' }}>
-            {likes}
-          </Typography>
-        </Box>
-
-        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-          <IconButton
-            size="small"
-            sx={(theme) => ({
-              borderRadius: '10px',
-              bgcolor: theme.vars.surfaces.glassOverlay,
-              border: `1px solid ${theme.vars.borders.subtle}`,
-            })}
-          >
-            <Iconify icon="solar:chat-round-dots-bold-duotone" width={17} sx={{ color: 'var(--palette-text-secondary)' }} />
-          </IconButton>
-          <IconButton
-            size="small"
-            sx={(theme) => ({
-              borderRadius: '10px',
-              bgcolor: theme.vars.surfaces.glassOverlay,
-              border: `1px solid ${theme.vars.borders.subtle}`,
-            })}
-          >
-            <Iconify icon="solar:share-bold-duotone" width={17} sx={{ color: 'var(--palette-text-secondary)' }} />
-          </IconButton>
-        </Stack>
-      </Stack>
-
-      {/* Lista de Comentários */}
-      {comments.length > 0 && (
-        <Stack
-          spacing={1.5}
-          sx={(theme) => ({
-            mt: 1.5,
-            pt: 1.75,
-            borderTop: `1px solid ${theme.vars.borders.subtle}`,
-          })}
-        >
-          {comments.map((comment) => (
-            <Stack key={comment.id} direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-              <Avatar
-                src={comment.author.avatarUrl || '/default-avatar.png'}
-                alt={comment.author.name}
-                sx={{
-                  width: 32,
-                  height: 32,
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  bgcolor: 'var(--palette-grey-800)',
-                  color: 'var(--palette-primary-light)',
-                }}
-              />
-
-              <Box
-                sx={(theme) => ({
-                  flexGrow: 1,
-                  p: 1.5,
-                  borderRadius: '11px',
-                  bgcolor: theme.vars.surfaces.glassOverlay,
-                  border: `1px solid ${theme.vars.borders.subtle}`,
-                })}
+          <div data-zone="field-slot">
+            {resolvedMediaItems.length === 0 ? (
+              <div className="media-empty">
+                <div className="media-empty__icon" aria-hidden="true">
+                  <PostfeedIcon name="image" />
+                </div>
+                <div className="media-empty__title">Área de mídia • 16:9</div>
+              </div>
+            ) : (
+              <div
+                className={`media-grid${
+                  resolvedMediaItems.length > 1 ? ' media-grid--multiple' : ''
+                }`}
               >
-                <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 800, fontSize: '0.8rem' }}>
-                    {comment.author.name}
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: 'var(--palette-text-secondary)', fontSize: '0.7rem' }}>
-                    {comment.createdAt}
-                  </Typography>
-                </Stack>
-                <Typography variant="body2" sx={{ color: 'var(--palette-text-secondary)', fontSize: '0.82rem', lineHeight: 1.5 }}>
-                  {comment.message}
-                </Typography>
-              </Box>
-            </Stack>
-          ))}
-        </Stack>
-      )}
+                {resolvedMediaItems.map((mediaItem) => (
+                  <figure key={mediaItem.id} className="media-slot">
+                    {mediaItem.type === 'video' ? (
+                      <video
+                        controls
+                        preload="metadata"
+                        src={mediaItem.url}
+                        aria-label={`Vídeo anexado: ${mediaItem.name}`}
+                      />
+                    ) : (
+                      <img
+                        src={mediaItem.url}
+                        alt={mediaItem.name || 'Imagem anexada à publicação'}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    )}
+                  </figure>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
 
-      {/* Input de Novo Comentário */}
-      <Stack direction="row" spacing={1.5} sx={{ mt: 2, alignItems: 'center' }}>
-        <Avatar
-          src={currentUserAvatar || '/default-avatar.png'}
-          alt={currentUserName}
-          sx={{
-            width: 34,
-            height: 34,
-            fontSize: '0.75rem',
-            fontWeight: 700,
-            bgcolor: 'var(--palette-grey-800)',
-            color: 'var(--palette-primary-light)',
-          }}
-        />
+        <hr className="card__divider" />
 
-        <Box
-          sx={(theme) => ({
-            flexGrow: 1,
-            display: 'flex',
-            alignItems: 'center',
-            borderRadius: '11px',
-            bgcolor: theme.vars.surfaces.glassOverlay,
-            border: `1px solid ${theme.vars.borders.subtle}`,
-            px: 1.5,
-            py: 0.5,
-            transition: 'all 180ms ease',
-            '&:focus-within': {
-              bgcolor: theme.vars.surfaces.translucent,
-              borderColor: theme.vars.palette.primary.main,
-              boxShadow: `0 0 0 3px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.18)}`,
-            },
-          })}
-        >
-          <InputBase
-            fullWidth
-            placeholder="Escreva um comentário..."
-            value={commentText}
-            onChange={(e) => setCommentText(e.target.value)}
-            onKeyDown={handleAddComment}
-            sx={{ fontSize: '0.85rem' }}
-          />
+        <footer className="card__footer carbon-slot post__footer" data-zone="footer-slot">
+          <div className="post__actions">
+            <button
+              className={`pf-btn pf-btn--carbon pf-btn--like${isLiked ? ' is-liked' : ''}`}
+              type="button"
+              aria-pressed={isLiked}
+              aria-label={`Curtir (${likeCount} curtidas)`}
+              onClick={handleLikeClick}
+            >
+              <PostfeedIcon name="heart" />
+              <span>{likeCount}</span>
+            </button>
 
-          <IconButton size="small" sx={{ color: 'var(--palette-text-secondary)' }}>
-            <Iconify icon="solar:gallery-add-bold-duotone" width={18} />
-          </IconButton>
-          <IconButton size="small" sx={{ color: 'var(--palette-text-secondary)' }}>
-            <Iconify icon="solar:smile-circle-bold-duotone" width={18} />
-          </IconButton>
-        </Box>
-      </Stack>
-    </Card>
+            <div className="post__actions-group">
+              <button
+                className="pf-btn pf-btn--carbon pf-btn--icon"
+                type="button"
+                aria-label="Ir para comentários"
+                title="Comentar"
+                onClick={() => commentInputRef.current?.focus()}
+              >
+                <PostfeedIcon name="chat" />
+              </button>
+
+              <button
+                className="pf-btn pf-btn--carbon pf-btn--icon"
+                type="button"
+                aria-label="Compartilhar publicação"
+                title="Compartilhar"
+                onClick={handleShareClick}
+              >
+                <PostfeedIcon name="share" />
+              </button>
+            </div>
+          </div>
+
+          <div className="comments">
+            {comments.length > 0 && (
+              <ul className="comments__list" aria-live="polite" aria-label="Comentários">
+                {comments.map((comment) => (
+                  <li key={comment.id} className="comment">
+                    <PostfeedAvatar
+                      src={comment.author.avatarUrl}
+                      alt={comment.author.name}
+                      size="sm"
+                    />
+                    <div className="comment__bubble">
+                      <div className="comment__header">
+                        <span className="comment__author">{comment.author.name}</span>
+                        {comment.createdAt && (
+                          <span className="comment__time">{comment.createdAt}</span>
+                        )}
+                      </div>
+                      <div>{comment.message}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <form className="comments__form" onSubmit={handleCommentSubmit}>
+              <PostfeedAvatar src={currentUserAvatar} alt={currentUserName} size="md" />
+              <div className="comments__field">
+                <input
+                  ref={commentInputRef}
+                  className="comments__input"
+                  type="text"
+                  maxLength={240}
+                  placeholder="Escreva um comentário..."
+                  aria-label="Escreva um comentário"
+                  value={commentText}
+                  onChange={(event) => setCommentText(event.target.value)}
+                />
+                <button
+                  className="comments__submit"
+                  type="submit"
+                  aria-label="Enviar comentário"
+                  title="Enviar"
+                >
+                  <PostfeedIcon name="send" />
+                </button>
+              </div>
+            </form>
+          </div>
+        </footer>
+      </div>
+    </article>
   );
 }
