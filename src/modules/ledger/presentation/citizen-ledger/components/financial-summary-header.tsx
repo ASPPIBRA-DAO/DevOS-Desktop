@@ -44,11 +44,6 @@ export function FinancialSummaryHeader({
   const user = profile.associate;
   const fullName = user.name;
   const displayName = searchQuery || fullName;
-  const avatarInitials = isEmptyState
-    ? ''
-    : user.name
-    ? user.name.split(' ')[0].charAt(0).toUpperCase() + (user.name.split(' ')[1]?.charAt(0).toUpperCase() || '')
-    : 'NI';
 
   const [showCpf, setShowCpf] = useState(false);
   const [showRg, setShowRg] = useState(false);
@@ -100,23 +95,12 @@ export function FinancialSummaryHeader({
               </Typography>
               <Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
                 <IdentityAvatar
-                  src={user.photoURL || ''}
-                  sx={{
-                    width: 64,
-                    height: 64,
-                    mr: 2,
-                    border: '2px solid',
-                    borderColor: 'primary.main',
-                    bgcolor: theme.vars
-                      ? varAlpha(theme.vars.palette.primary.mainChannel, 0.12)
-                      : alpha(theme.palette.primary.main, 0.12),
-                    color: isDark ? 'primary.light' : 'primary.dark',
-                    fontWeight: 700,
-                    fontSize: '1.25rem',
-                  }}
-                >
-                  {avatarInitials}
-                </IdentityAvatar>
+                  src={user.photoURL}
+                  name={isEmptyState ? undefined : displayName}
+                  size="xl"
+                  ring="gold"
+                  style={{ marginRight: 16 }}
+                />
                 <Box>
                   <Typography variant="h6" sx={{ color: 'text.primary', mb: 0.5 }}>
                     {isEmptyState ? '—' : displayName}
