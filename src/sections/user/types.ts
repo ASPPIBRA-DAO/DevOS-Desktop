@@ -29,6 +29,13 @@ export type UserProfileSocials = {
   twitter?: string;
 };
 
+export type UserPostMediaItem = {
+  id: string;
+  url: string;
+  type: 'image' | 'video';
+  name: string;
+};
+
 export type UserPostComment = {
   id: string;
   author: {
@@ -46,8 +53,11 @@ export type UserPostItem = {
     avatarUrl?: string;
   };
   createdAt: string;
+  createdAtMs?: number;
   message: string;
   media?: string;
+  mediaItems?: UserPostMediaItem[];
   likes: number;
+  liked?: boolean;
   comments: UserPostComment[];
 };
