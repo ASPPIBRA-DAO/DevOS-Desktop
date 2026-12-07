@@ -6,13 +6,13 @@ import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
-import Avatar from '@mui/material/Avatar';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 
 import { Image } from 'src/shared/components/image';
 import { Iconify } from 'src/shared/components/iconify';
+import { UserAvatar } from 'src/shared/components/user-avatar';
 
 import { fToNow } from '../utils/format-time';
 
@@ -44,9 +44,13 @@ function FeedPostCard({ post }: { post: CommunityFeedPost }) {
       {/* Cabeçalho do Post */}
       <Stack direction="row" sx={{ mb: 2, alignItems: 'center', justifyContent: 'space-between' }}>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-          <Avatar src={post.author.avatarUrl} alt={post.author.name}>
-            {post.author.name.charAt(0)}
-          </Avatar>
+          <UserAvatar
+            src={post.author.avatarUrl}
+            name={post.author.name}
+            size={40}
+            ring="gold"
+            decorative
+          />
           <Box>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 'bold' }}>
