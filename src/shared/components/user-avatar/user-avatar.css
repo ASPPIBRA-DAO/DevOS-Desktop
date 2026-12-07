@@ -1,0 +1,168 @@
+/* ==========================================================================
+ * DEVOS NATIVE USER AVATAR — FONTE ÚNICA DE VERDADE (ZERO MUI / ZERO HEX)
+ * Cascata em 3 níveis: Foto Real -> Imagem Padrão (scale 1.14) -> Iniciais/SVG
+ * ========================================================================== */
+
+.devos-user-avatar {
+  --user-avatar-size: 40px;
+  --user-avatar-radius: 50%;
+  --user-avatar-fallback-scale: 1.14;
+  --user-avatar-object-position: center;
+  --user-avatar-font-size: calc(var(--user-avatar-size) * 0.34);
+
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--user-avatar-size);
+  height: var(--user-avatar-size);
+  min-width: var(--user-avatar-size);
+  min-height: var(--user-avatar-size);
+  flex: 0 0 var(--user-avatar-size);
+  overflow: hidden;
+  box-sizing: border-box;
+  border-radius: var(--user-avatar-radius);
+  background: linear-gradient(
+    145deg,
+    var(--palette-grey-800) 0%,
+    var(--palette-grey-900) 100%
+  );
+  color: var(--palette-primary-light);
+  font-family: var(--font-primary);
+  font-size: var(--user-avatar-font-size);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  user-select: none;
+  vertical-align: middle;
+}
+
+/* ==========================================================================
+ * ESCALAS PADRONIZADAS (xs · sm · md · lg · xl · hero)
+ * ========================================================================== */
+
+.devos-user-avatar--size-xs {
+  --user-avatar-size: 28px;
+}
+
+.devos-user-avatar--size-sm {
+  --user-avatar-size: 31px;
+}
+
+.devos-user-avatar--size-md {
+  --user-avatar-size: 34px;
+}
+
+.devos-user-avatar--size-lg {
+  --user-avatar-size: 42px;
+}
+
+.devos-user-avatar--size-xl {
+  --user-avatar-size: 64px;
+}
+
+.devos-user-avatar--size-hero {
+  --user-avatar-size: 82px;
+}
+
+@media (min-width: 900px) {
+  .devos-user-avatar--size-hero {
+    --user-avatar-size: 100px;
+  }
+}
+
+/* ==========================================================================
+ * FORMATOS GEOMÉTRICOS (circle · rounded · square)
+ * ========================================================================== */
+
+.devos-user-avatar--variant-circle {
+  --user-avatar-radius: 50%;
+}
+
+.devos-user-avatar--variant-rounded {
+  --user-avatar-radius: 26%;
+}
+
+.devos-user-avatar--variant-square {
+  --user-avatar-radius: 8px;
+}
+
+/* ==========================================================================
+ * ANÉIS PERIMETRAIS (gold · subtle · neutral · glass · none)
+ * ========================================================================== */
+
+.devos-user-avatar--ring-gold {
+  border: 2px solid rgb(var(--palette-primary-mainChannel) / 0.55);
+  box-shadow:
+    inset 0 1px 3px rgb(var(--palette-common-whiteChannel) / 0.28),
+    0 3px 10px -3px rgb(var(--palette-common-blackChannel) / 0.36);
+}
+
+.devos-user-avatar--ring-subtle {
+  border: 1px solid var(--borders-subtle);
+  box-shadow: 0 2px 6px -2px rgb(var(--palette-common-blackChannel) / 0.2);
+}
+
+.devos-user-avatar--ring-neutral {
+  border: 1.5px solid rgb(var(--palette-grey-500Channel) / 0.38);
+}
+
+.devos-user-avatar--ring-glass {
+  border: 2px solid rgb(var(--palette-common-whiteChannel) / 0.34);
+  box-shadow: 0 8px 24px rgb(var(--palette-common-blackChannel) / 0.45);
+}
+
+.devos-user-avatar--ring-none {
+  border: 0;
+  box-shadow: none;
+}
+
+/* ==========================================================================
+ * MÍDIA INTERNA, ESCALA EXCLUSIVA DO FALLBACK E FAIL-SAFE SIMBÓLICO
+ * ========================================================================== */
+
+.devos-user-avatar__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: var(--user-avatar-object-position);
+  transform: none;
+}
+
+.devos-user-avatar__img--default-fallback {
+  transform: scale(var(--user-avatar-fallback-scale));
+  transform-origin: center center;
+}
+
+.devos-user-avatar__initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.devos-user-avatar__silhouette {
+  width: 62%;
+  height: 62%;
+  display: block;
+  fill: currentColor;
+  opacity: 0.88;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .devos-user-avatar,
+  .devos-user-avatar__img {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .devos-user-avatar {
+    box-shadow: none !important;
+    border-color: var(--palette-grey-400) !important;
+  }
+}
