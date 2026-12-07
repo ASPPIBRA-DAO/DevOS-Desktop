@@ -1,7 +1,11 @@
-import type { AvatarProps } from '@mui/material/Avatar';
+import type { UserAvatarProps } from 'src/shared/components/user-avatar';
 
-import Avatar from '@mui/material/Avatar';
+import React from 'react';
 
-export function IdentityAvatar({ children, ...other }: AvatarProps) {
-  return <Avatar {...other}>{children}</Avatar>;
+import { UserAvatar } from 'src/shared/components/user-avatar';
+
+export type IdentityAvatarProps = UserAvatarProps;
+
+export function IdentityAvatar(props: IdentityAvatarProps) {
+  return <UserAvatar {...props} />;
 }
