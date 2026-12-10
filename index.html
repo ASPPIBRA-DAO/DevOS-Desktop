@@ -115,6 +115,241 @@
         transform: scale(0.96);
       }
     }
+
+    /* Liquid Comet Ribbon — Estilo Oficial Liquid Glass (idêntico ao card de Login) */
+    .devos-comet-ribbon {
+      --comet-lg-bg: var(--liquidGlass-background, linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.06) 100%));
+      --comet-lg-shadow: var(--liquidGlass-boxShadow, inset 0 0.11em 0.12em rgba(0, 0, 0, 0.42), inset 0 -0.14em 0.14em rgba(255, 255, 255, 0.22), inset 0 0 0.14em 0.18em rgba(255, 255, 255, 0.1), inset 0 1.5px 1px rgba(255, 255, 255, 0.34), 0 0.28em 0.22em -0.12em rgba(0, 0, 0, 0.58), 0 0.55em 0.65em -0.2em rgba(0, 0, 0, 0.42));
+      --comet-lg-blur: var(--liquidGlass-blur, blur(0.6px) saturate(145%) contrast(104%));
+      --comet-lg-rim-bg: var(--liquidGlass-rimBackground, conic-gradient(from -75deg at 50% 50%, rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0.05) 8% 38%, rgba(255, 255, 255, 0.48) 50%, rgba(255, 255, 255, 0.05) 62% 92%, rgba(255, 255, 255, 0.48)), linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.14)));
+      --comet-lg-rim-shadow: var(--liquidGlass-rimBoxShadow, inset 0 0 0 0.75px rgba(255, 255, 255, 0.28));
+      --comet-lg-inner-rim: var(--liquidGlass-innerRimBackground, linear-gradient(155deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.05) 36%, rgba(0, 0, 0, 0.38) 68%, rgba(255, 255, 255, 0.22) 100%));
+      --comet-radius: 20px;
+      --comet-inner-radius: 17px;
+      --comet-rim-width: 1.5px;
+
+      --comet-text-primary: var(--palette-text-primary, rgb(234 236 239));
+      --comet-text-secondary: var(--palette-text-secondary, rgb(132 142 156));
+      --comet-track-bg: rgb(var(--palette-common-whiteChannel, 255 255 255) / 0.08);
+      --comet-track-shadow: inset 0 0.5px 1px rgb(var(--palette-common-blackChannel, 0 0 0) / 0.55);
+
+      --comet-gold-text: var(--palette-primary-light, rgb(252 213 53));
+      --comet-ssi-text: var(--palette-secondary-light, rgb(198 132 255));
+      --comet-success-text: var(--palette-success-main, rgb(14 203 129));
+      --comet-danger-text: var(--palette-error-light, rgb(255 143 156));
+
+      --phase-dark: var(--palette-primary-dark, rgb(201 148 0));
+      --phase-main: var(--palette-primary-main, rgb(240 185 11));
+      --phase-light: var(--palette-primary-light, rgb(252 213 53));
+      --phase-accent: var(--palette-primary-light, rgb(252 213 53));
+      --phase-text: var(--comet-gold-text);
+      --phase-glow-rgb: var(--palette-primary-mainChannel, 240 185 11);
+      --phase-light-rgb: var(--palette-primary-lightChannel, 252 213 53);
+
+      --devos-scan-duration: 1.4s;
+      --devos-ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --devos-ease-ms: 140ms;
+      --comet-core: var(--palette-common-white, rgb(255 255 255));
+      --tail-end: var(--palette-common-white, rgb(255 255 255));
+      --head-ring: 0 0 0 0 transparent;
+      --mod-base: var(--phase-dark);
+      --mod-hi: var(--phase-light);
+      --mod-hi2: var(--phase-accent);
+      --mod-sheen: var(--palette-common-white, rgb(255 255 255));
+      --mod-glow: 0.78;
+      --mod-flash: var(--palette-common-white, rgb(255 255 255));
+      --mod-done-glow: 0.55;
+      --pct-glow: 0.42;
+
+      position: relative;
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 540px;
+      padding: 20px 22px;
+      border: none;
+      border-radius: var(--comet-radius);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      font-family: var(--font-primary, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+      background: var(--comet-lg-bg);
+      box-shadow: var(--comet-lg-shadow);
+      backdrop-filter: var(--comet-lg-blur);
+      -webkit-backdrop-filter: var(--comet-lg-blur);
+      overflow: hidden;
+      contain: layout paint style;
+      container: devos-comet / inline-size;
+    }
+    html[data-color-scheme='light'] .devos-comet-ribbon:not([data-scheme='dark']) {
+      --comet-track-bg: rgb(var(--palette-grey-800Channel, 30 35 41) / 0.11);
+      --comet-track-shadow: none;
+      --comet-gold-text: var(--palette-primary-darker, rgb(122 89 0));
+      --comet-ssi-text: var(--palette-secondary-dark, rgb(81 25 183));
+      --comet-success-text: var(--palette-success-dark, rgb(8 153 97));
+      --comet-danger-text: var(--palette-error-dark, rgb(196 37 66));
+      --tail-end: var(--phase-light);
+      --head-ring: 0 0 0 1px rgb(var(--phase-glow-rgb) / 0.9);
+      --mod-base: var(--phase-text);
+      --mod-hi: var(--phase-text);
+      --mod-hi2: var(--phase-text);
+      --mod-sheen: var(--phase-main);
+      --mod-glow: 0.3;
+      --mod-flash: var(--palette-success-light, rgb(88 229 164));
+      --mod-done-glow: 0;
+      --pct-glow: 0;
+    }
+    .devos-comet-ribbon[data-scheme='dark'] {
+      --comet-lg-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.06) 100%);
+      --comet-lg-shadow: inset 0 0.11em 0.12em rgba(0, 0, 0, 0.42), inset 0 -0.14em 0.14em rgba(255, 255, 255, 0.22), inset 0 0 0.14em 0.18em rgba(255, 255, 255, 0.1), inset 0 1.5px 1px rgba(255, 255, 255, 0.34), 0 0.28em 0.22em -0.12em rgba(0, 0, 0, 0.58), 0 0.55em 0.65em -0.2em rgba(0, 0, 0, 0.42);
+      --comet-lg-rim-bg: conic-gradient(from -75deg at 50% 50%, rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0.05) 8% 38%, rgba(255, 255, 255, 0.48) 50%, rgba(255, 255, 255, 0.05) 62% 92%, rgba(255, 255, 255, 0.48)), linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.14));
+      --comet-lg-rim-shadow: inset 0 0 0 0.75px rgba(255, 255, 255, 0.28);
+      --comet-lg-inner-rim: linear-gradient(155deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.05) 36%, rgba(0, 0, 0, 0.38) 68%, rgba(255, 255, 255, 0.22) 100%);
+      --comet-text-primary: var(--palette-grey-200, rgb(234 236 239));
+      --comet-text-secondary: var(--palette-grey-400, rgb(132 142 156));
+    }
+    .devos-comet-ribbon[data-glass='false'] { backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .devos-comet-ribbon[data-rim='false']::before,
+    .devos-comet-ribbon[data-rim='false']::after { display: none; }
+    .devos-comet-ribbon[data-phase='ssi'] {
+      --phase-dark: var(--palette-secondary-dark, rgb(81 25 183));
+      --phase-main: var(--palette-secondary-main, rgb(142 51 255));
+      --phase-light: var(--palette-secondary-light, rgb(198 132 255));
+      --phase-accent: var(--palette-info-main, rgb(0 184 217));
+      --phase-text: var(--comet-ssi-text);
+      --phase-glow-rgb: var(--palette-secondary-mainChannel, 142 51 255);
+      --phase-light-rgb: var(--palette-info-mainChannel, 0 184 217);
+    }
+    .devos-comet-ribbon[data-complete='true'] {
+      --phase-dark: var(--palette-success-dark, rgb(8 153 97));
+      --phase-main: var(--palette-success-main, rgb(14 203 129));
+      --phase-light: var(--palette-success-light, rgb(88 229 164));
+      --phase-accent: var(--palette-success-lighter, rgb(211 252 210));
+      --phase-text: var(--comet-success-text);
+      --phase-glow-rgb: var(--palette-success-mainChannel, 14 203 129);
+      --phase-light-rgb: var(--palette-success-lightChannel, 88 229 164);
+    }
+    .devos-comet-ribbon[data-error='true'] {
+      --phase-dark: var(--palette-error-dark, rgb(196 37 66));
+      --phase-main: var(--palette-error-main, rgb(246 70 93));
+      --phase-light: var(--palette-error-light, rgb(255 143 156));
+      --phase-accent: var(--palette-error-lighter, rgb(255 233 213));
+      --phase-text: var(--comet-danger-text);
+      --phase-glow-rgb: var(--palette-error-mainChannel, 246 70 93);
+      --phase-light-rgb: var(--palette-error-lightChannel, 255 143 156);
+    }
+    /* Aro refrativo duplo Liquid Glass (::before = borda interna 3D, ::after = anel cônico -75deg) */
+    .devos-comet-ribbon::before {
+      content: '';
+      position: absolute;
+      inset: 3px;
+      border-radius: var(--comet-inner-radius);
+      padding: var(--comet-rim-width);
+      box-sizing: border-box;
+      pointer-events: none;
+      background: var(--comet-lg-inner-rim);
+      -webkit-mask: linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0);
+      mask-composite: exclude;
+    }
+    .devos-comet-ribbon::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: var(--comet-rim-width);
+      box-sizing: border-box;
+      pointer-events: none;
+      background: var(--comet-lg-rim-bg);
+      -webkit-mask: linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0);
+      mask-composite: exclude;
+      box-shadow: var(--comet-lg-rim-shadow);
+    }
+    .devos-comet-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+    .devos-comet-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .devos-comet-label { font-size: 12px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--comet-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .devos-comet-pct { flex-shrink: 0; font-family: var(--font-monospace, 'Liberation Mono', ui-monospace, monospace); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--phase-text); text-shadow: 0 0 10px rgb(var(--phase-glow-rgb) / var(--pct-glow)); }
+    .devos-comet-stage { --p: 0; position: relative; width: 100%; padding: 12px 0; isolation: isolate; }
+    .devos-comet-bloom { position: absolute; top: 50%; left: 0; width: 100%; height: 22px; border-radius: 999px; background: linear-gradient(90deg, transparent 0%, rgb(var(--phase-glow-rgb) / 0.07) 35%, rgb(var(--phase-glow-rgb) / 0.24) 76%, rgb(var(--phase-light-rgb) / 0.42) 100%); filter: blur(11px); transform-origin: left center; transform: translateY(-50%) scaleX(var(--p, 0)); transition: transform var(--devos-ease-ms) var(--devos-ease); pointer-events: none; z-index: 0; }
+    .devos-comet-track { position: relative; width: 100%; height: 2px; border-radius: 999px; background: var(--comet-track-bg); box-shadow: var(--comet-track-shadow); }
+    .devos-comet-tail-clip { position: relative; width: 100%; height: 100%; border-radius: 999px; overflow: hidden; z-index: 1; }
+    .devos-comet-tail { position: relative; width: 100%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, rgb(var(--phase-glow-rgb) / 0.08) 0%, rgb(var(--phase-glow-rgb) / 0.5) 48%, var(--phase-accent) 88%, var(--tail-end) 100%); transform-origin: left center; transform: scaleX(var(--p, 0)); transition: transform var(--devos-ease-ms) var(--devos-ease); overflow: hidden; }
+    .devos-comet-tail::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, rgb(var(--palette-common-whiteChannel, 255 255 255) / 0.62) 50%, transparent 100%); transform: translateX(-100%); animation: devos-comet-shimmer var(--devos-scan-duration) linear infinite; }
+    .devos-comet-ribbon:not([data-complete='true']):not([data-error='true']) :is(.devos-comet-bloom, .devos-comet-tail, .devos-comet-rail) { will-change: transform; }
+    .devos-comet-rail { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; transform: translate3d(calc(var(--p, 0) * 100%), 0, 0); transition: transform var(--devos-ease-ms) var(--devos-ease); }
+    .devos-comet-head { position: absolute; top: 50%; left: 0; width: 6px; height: 6px; border-radius: 50%; opacity: 0; background: radial-gradient(circle, var(--comet-core) 0%, var(--comet-core) 45%, var(--phase-light) 100%); box-shadow: var(--head-ring), 0 0 4px 0 var(--comet-core), 0 0 11px 1px rgb(var(--phase-light-rgb) / 0.88), 0 0 24px 2px rgb(var(--phase-glow-rgb) / 0.46); transform: translate(-50%, -50%); transition: opacity 0.22s ease; }
+    .devos-comet-ribbon[data-started='true'] .devos-comet-head { opacity: 1; }
+    .devos-comet-head::before { content: ''; position: absolute; top: 50%; left: 50%; width: 72px; height: 1px; border-radius: 999px; background: linear-gradient(90deg, transparent 0%, rgb(var(--phase-glow-rgb) / 0.32) 28%, var(--comet-core) 50%, rgb(var(--phase-light-rgb) / 0.32) 72%, transparent 100%); transform: translate(-50%, -50%); filter: blur(0.35px); animation: devos-flare-breathe var(--devos-scan-duration) ease-in-out infinite; }
+    .devos-comet-head::after { content: ''; position: absolute; top: 50%; right: 2px; width: 74px; height: 7px; border-radius: 999px; background: linear-gradient(270deg, rgb(var(--palette-common-whiteChannel, 255 255 255) / 0.65) 0%, rgb(var(--phase-light-rgb) / 0.28) 36%, transparent 100%); transform: translateY(-50%); filter: blur(3.5px); }
+    .devos-comet-spark { position: absolute; top: 50%; left: 50%; width: 1.8px; height: 1.8px; border-radius: 50%; background: var(--palette-primary-lighter, rgb(255 248 214)); box-shadow: 0 0 4px rgb(var(--phase-light-rgb) / 0.9); opacity: 0; pointer-events: none; }
+    .devos-comet-spark--1 { animation: devos-spark-a 1.25s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+    .devos-comet-spark--2 { width: 1.4px; height: 1.4px; animation: devos-spark-b 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.45s infinite; }
+    .devos-comet-spark--3 { width: 1.6px; height: 1.6px; animation: devos-spark-c 1.35s cubic-bezier(0.16, 1, 0.3, 1) 0.8s infinite; }
+    .devos-comet-ribbon[data-complete='true'] .devos-comet-tail::after,
+    .devos-comet-ribbon[data-error='true'] .devos-comet-tail::after,
+    .devos-comet-ribbon[data-complete='true'] .devos-comet-head::before,
+    .devos-comet-ribbon[data-error='true'] .devos-comet-head::before { animation: none; }
+    .devos-comet-ribbon[data-complete='true'] .devos-comet-spark,
+    .devos-comet-ribbon[data-error='true'] .devos-comet-spark { animation: none; opacity: 0; }
+    .devos-comet-ribbon[data-paused='true'] *,
+    .devos-comet-ribbon[data-paused='true'] *::before,
+    .devos-comet-ribbon[data-paused='true'] *::after { animation-play-state: paused !important; }
+    .devos-comet-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-family: var(--font-monospace, 'Liberation Mono', ui-monospace, monospace); font-size: 11px; color: var(--comet-text-secondary); }
+    .devos-comet-mods { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
+    .devos-comet-mod { display: inline-flex; align-items: center; gap: 5px; }
+    .devos-comet-mod:not(:last-child)::after { content: '·'; content: '·' / ''; opacity: 0.45; user-select: none; }
+    .devos-comet-mod-name { display: inline-block; font-weight: 700; letter-spacing: 0.06em; color: var(--comet-text-secondary); transition: color 0.3s ease; }
+    .devos-comet-mod[data-state='active'] .devos-comet-mod-name { color: transparent; background: linear-gradient(110deg, var(--mod-base) 18%, var(--mod-hi) 42%, var(--mod-sheen) 50%, var(--mod-hi2) 58%, var(--mod-base) 82%); background-size: 240% 100%; -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 6px rgb(var(--phase-glow-rgb) / var(--mod-glow))); transform: translate3d(0, -0.5px, 0); animation: devos-title-scan var(--devos-scan-duration) linear infinite; }
+    .devos-comet-mod[data-state='done'] .devos-comet-mod-name { color: var(--comet-success-text); text-shadow: 0 0 8px rgb(var(--palette-success-mainChannel, 14 203 129) / var(--mod-done-glow)); animation: devos-title-approved 0.65s var(--devos-ease) forwards; }
+    .devos-comet-mod[data-state='error'] .devos-comet-mod-name { color: var(--comet-danger-text); text-shadow: 0 0 8px rgb(var(--palette-error-mainChannel, 246 70 93) / var(--mod-done-glow)); }
+    .devos-comet-footer-end { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; min-width: 0; }
+    .devos-comet-retry { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; max-width: 260px; min-width: 0; min-height: 25px; padding: 5px 9px; border-radius: 7px; font-family: var(--font-monospace, 'Liberation Mono', ui-monospace, monospace); font-size: 10px; font-weight: 700; line-height: 1.2; text-align: left; white-space: nowrap; color: var(--phase-text); background: rgb(var(--phase-glow-rgb) / 0.14); border: 1px solid rgb(var(--phase-glow-rgb) / 0.5); cursor: pointer; }
+    .devos-comet-retry[hidden] { display: none; }
+    .devos-comet-retry:hover:not(:disabled) { background: rgb(var(--phase-glow-rgb) / 0.24); }
+    .devos-comet-retry:focus-visible { outline: 2px solid var(--phase-text); outline-offset: 2px; }
+    .devos-comet-retry:disabled { cursor: default; opacity: 1; }
+    .devos-comet-retry[data-state='error'] { color: var(--comet-danger-text); background: rgb(var(--palette-error-mainChannel, 246 70 93) / 0.12); border-color: rgb(var(--palette-error-mainChannel, 246 70 93) / 0.48); }
+    .devos-comet-retry[data-state='retrying'] { color: var(--phase-text); background: rgb(var(--phase-glow-rgb) / 0.12); }
+    .devos-comet-retry[data-state='complete'] { color: var(--comet-success-text); background: rgb(var(--palette-success-mainChannel, 14 203 129) / 0.12); border-color: rgb(var(--palette-success-mainChannel, 14 203 129) / 0.42); }
+    .devos-comet-retry [data-ref='retry-message'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .devos-comet-retry-action { flex: 0 0 auto; font-size: 9px; letter-spacing: 0.035em; white-space: nowrap; opacity: 0.9; }
+    .devos-comet-retry[data-state='error'] .devos-comet-retry-action { color: var(--comet-danger-text); }
+    @container devos-comet (max-width: 420px) {
+      .devos-comet-label { white-space: normal; text-overflow: clip; }
+      .devos-comet-footer { flex-direction: column; align-items: flex-start; gap: 8px; }
+    }
+    @keyframes devos-title-scan { 0% { background-position: 120% 50%; } 100% { background-position: -120% 50%; } }
+    @keyframes devos-title-approved {
+      0% { color: var(--mod-flash); text-shadow: 0 0 18px rgb(var(--palette-success-mainChannel, 14 203 129) / calc(var(--mod-done-glow) * 1.6)); transform: scale(1.1); }
+      55% { color: var(--palette-success-light, rgb(88 229 164)); text-shadow: 0 0 12px rgb(var(--palette-success-mainChannel, 14 203 129) / calc(var(--mod-done-glow) * 1.5)); transform: scale(1.03); }
+      100% { color: var(--comet-success-text); text-shadow: 0 0 8px rgb(var(--palette-success-mainChannel, 14 203 129) / var(--mod-done-glow)); transform: scale(1); }
+    }
+    @keyframes devos-comet-shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(160%); } }
+    @keyframes devos-flare-breathe { 0%, 100% { opacity: 0.65; transform: translate(-50%, -50%) scaleX(0.88); } 50% { opacity: 1; transform: translate(-50%, -50%) scaleX(1.12); } }
+    @keyframes devos-spark-a { 0% { opacity: 0.8; transform: translate(-1px, -1px) scale(1); } 100% { opacity: 0; transform: translate(-38px, -6px) scale(0.15); } }
+    @keyframes devos-spark-b { 0% { opacity: 0.72; transform: translate(-1px, 1px) scale(1); } 100% { opacity: 0; transform: translate(-46px, 5px) scale(0.15); } }
+    @keyframes devos-spark-c { 0% { opacity: 0.68; transform: translate(-3px, 0) scale(1); } 100% { opacity: 0; transform: translate(-28px, -3px) scale(0.1); } }
+    @media (prefers-reduced-transparency: reduce) { .devos-comet-ribbon { backdrop-filter: none; -webkit-backdrop-filter: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      .devos-comet-ribbon, .devos-comet-ribbon *, .devos-comet-ribbon *::before, .devos-comet-ribbon *::after { animation: none !important; transition: none !important; }
+      .devos-comet-mod[data-state='active'] .devos-comet-mod-name { color: var(--phase-text); background: none; filter: none; }
+    }
+    @media (forced-colors: active) {
+      .devos-comet-ribbon { border-color: CanvasText; background: Canvas; box-shadow: none; }
+      .devos-comet-ribbon::before, .devos-comet-ribbon::after, .devos-comet-bloom, .devos-comet-head::before, .devos-comet-head::after, .devos-comet-spark { display: none; }
+      .devos-comet-track { background: GrayText; forced-color-adjust: none; }
+      .devos-comet-tail { background: Highlight; forced-color-adjust: none; }
+      .devos-comet-head { background: HighlightText; box-shadow: none; forced-color-adjust: none; }
+      .devos-comet-retry { border-color: CanvasText; color: CanvasText; }
+      .devos-comet-mod[data-state] .devos-comet-mod-name { background: none; filter: none; text-shadow: none; color: CanvasText; }
+      .devos-comet-mod[data-state='active'] .devos-comet-mod-name,
+      .devos-comet-mod[data-state='done'] .devos-comet-mod-name { color: Highlight; }
+      .devos-comet-mod[data-state='active'] .devos-comet-mod-name { text-decoration: underline; }
+      .devos-comet-mod[data-state='error'] .devos-comet-mod-name { text-decoration: line-through; }
+    }
+    @media print { .devos-comet-ribbon { display: none !important; } }
   </style>
 </head>
 
@@ -164,24 +399,60 @@
       SUAS CHAVES • SUA INFRAESTRUTURA • PRIVACIDADE SOB SEU CONTROLE
     </div>
 
-    <!-- HUD Inferior: Barra de Telemetria e Progresso + Ação Pular -->
+    <!-- HUD Inferior: Barra de Telemetria Liquid Comet Ribbon + Ação Pular -->
     <div
-      style="position:absolute;bottom:36px;left:40px;right:40px;display:flex;align-items:center;justify-content:space-between;gap:24px;">
-      <div style="flex:1;max-width:440px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <span id="splash-stage-label"
-            style="color:rgba(234,236,239,0.78);font-size:11px;letter-spacing:1px;font-weight:600;">
-            VALIDANDO AMBIENTE DE SEGURANÇA...
-          </span>
-          <span id="splash-progress-counter" style="color:#F0B90B;font-weight:700;font-size:11px;">
-            0%
-          </span>
+      style="position:absolute;bottom:36px;left:40px;right:40px;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;">
+      <div id="devos-comet-loader" class="devos-comet-ribbon" data-component="comet-ribbon" data-scheme="dark"
+        data-phase="gold" data-complete="false" data-error="false" data-started="false">
+        <div class="devos-comet-header">
+          <span class="devos-comet-label" data-ref="label">Validando ambiente de segurança…</span>
+          <span class="devos-comet-pct" data-ref="pct" aria-hidden="true">0%</span>
         </div>
-        <div style="width:100%;height:4px;border-radius:2px;background:rgba(255,255,255,0.08);overflow:hidden;">
-          <div id="splash-progress-bar"
-            style="width:0%;height:100%;background:linear-gradient(90deg, #C99400 0%, #F0B90B 55%, #FCD535 100%);transition:width 0.12s ease-out;">
+        <div class="devos-comet-stage" data-ref="stage" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+          aria-valuenow="0">
+          <div class="devos-comet-bloom" aria-hidden="true"></div>
+          <div class="devos-comet-track">
+            <div class="devos-comet-tail-clip">
+              <div class="devos-comet-tail" data-ref="tail"></div>
+            </div>
+            <div class="devos-comet-rail" aria-hidden="true">
+              <div class="devos-comet-head">
+                <span class="devos-comet-spark devos-comet-spark--1"></span>
+                <span class="devos-comet-spark devos-comet-spark--2"></span>
+                <span class="devos-comet-spark devos-comet-spark--3"></span>
+              </div>
+            </div>
           </div>
         </div>
+        <div class="devos-comet-footer">
+          <ol class="devos-comet-mods" data-ref="mods" role="list">
+            <li class="devos-comet-mod" data-mod="sec" data-state="pending">
+              <span class="devos-comet-mod-name">SEC</span>
+            </li>
+            <li class="devos-comet-mod" data-mod="vault" data-state="pending">
+              <span class="devos-comet-mod-name">VAULT</span>
+            </li>
+            <li class="devos-comet-mod" data-mod="wallets" data-state="pending">
+              <span class="devos-comet-mod-name">WALLETS</span>
+            </li>
+            <li class="devos-comet-mod" data-mod="ssi" data-state="pending">
+              <span class="devos-comet-mod-name">SSI</span>
+            </li>
+            <li class="devos-comet-mod" data-mod="ipfs" data-state="pending">
+              <span class="devos-comet-mod-name">IPFS</span>
+            </li>
+            <li class="devos-comet-mod" data-mod="core" data-state="pending">
+              <span class="devos-comet-mod-name">CORE</span>
+            </li>
+          </ol>
+          <div class="devos-comet-footer-end">
+            <button class="devos-comet-retry" data-ref="retry" data-state="progress" type="button" disabled>
+              <span data-ref="retry-message">0 / 6 concluídas</span>
+              <span class="devos-comet-retry-action" data-ref="retry-action" hidden></span>
+            </button>
+          </div>
+        </div>
+        <span class="devos-comet-sr" data-ref="status" role="status" aria-live="polite"></span>
       </div>
 
       <button id="splash-skip-button" type="button">
