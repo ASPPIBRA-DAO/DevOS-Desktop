@@ -1,15 +1,90 @@
-//! Testes unitários e de integração do Módulo IPFS / DePIN.
+//! Testes unitários, de regressão de protocolo e de integração do Módulo IPFS / DePIN.
 //!
-//! REQUISITO DE HOMOLOGAÇÃO:
-//! Os testes de `cargo test` não dependem de um daemon Kubo instalado ou ativo na máquina.
-//! A resiliência a nós offline e a computação determinística dos desafios são validadas
-//! em ambiente hermético. Testes com nós reais utilizam a anotação `#[ignore]`.
+//! REQUISITO DE HOMOLOGAÇÃO E ISOLAMENTO:
+//! 1. Todos os testes executados por `cargo test` padrão são 100% herméticos: não dependem
+//!    de binário `ipfs` instalado, não acessam a porta 5001 real do host e não iniciam/matam processos.
+//! 2. Testes que mutam variáveis estáticas globais (`CUSTOM_CATALOG_DIR`, `EXCLUSIVE_REPO_OVERRIDE`,
+//!    `SPAWNED_REPO_PATH`) utilizam `GlobalIpfsTestGuard` com `tokio::sync::Mutex` e restauração RAII
+//!    no `Drop`, eliminando condições de corrida e vazamento de estado mesmo em caso de pânico.
+//! 3. Testes operacionais que exigem um daemon Kubo v0.43.1 real no host são marcados explicitamente
+//!    com `#[ignore]` e falham honestamente com `assert!` caso o binário não esteja disponível.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use sha2::Digest;
 
 use crate::commands::ipfs_commands::*;
-use crate::modules::ipfs::client::KuboClient;
-use crate::modules::ipfs::daemon::DaemonManager;
+use crate::modules::ipfs::client::{
+    KuboClient, decode_chunked_response, parse_http_target, parse_kubo_pin_type,
+    parse_pin_verify_ndjson, parse_routing_findprovs_ndjson, validate_cid, validate_multiaddr,
+};
+use crate::modules::ipfs::daemon::{
+    DaemonManager, set_exclusive_repo_override_for_test, set_spawned_repo_path_for_test,
+};
 use crate::modules::ipfs::models::*;
-use sha2::Digest;
+use crate::modules::ipfs::pinning::set_custom_catalog_dir;
+
+/// Mutex global assíncrono (não envenena em caso de panic) para serializar todos os testes
+/// que leem ou modificam estado estático global do módulo IPFS.
+static GLOBAL_IPFS_STATE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Guard RAII que garante exclusividade sobre o estado global do módulo IPFS e restauração
+/// determinística dos overrides e diretórios temporários ao término de cada teste.
+struct GlobalIpfsTestGuard {
+    _lock: tokio::sync::MutexGuard<'static, ()>,
+    temp_dir: Option<PathBuf>,
+}
+
+impl GlobalIpfsTestGuard {
+    async fn acquire() -> Self {
+        let lock = GLOBAL_IPFS_STATE_LOCK.lock().await;
+        set_custom_catalog_dir(None);
+        set_exclusive_repo_override_for_test(None);
+        set_spawned_repo_path_for_test(None);
+        Self {
+            _lock: lock,
+            temp_dir: None,
+        }
+    }
+
+    async fn acquire_with_temp_catalog(prefix: &str) -> Self {
+        let lock = GLOBAL_IPFS_STATE_LOCK.lock().await;
+        let dir = std::env::temp_dir().join(format!("{prefix}_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("Criar diretório temporário isolado de catálogo");
+
+        set_exclusive_repo_override_for_test(None);
+        set_spawned_repo_path_for_test(None);
+        set_custom_catalog_dir(Some(dir.clone()));
+
+        Self {
+            _lock: lock,
+            temp_dir: Some(dir),
+        }
+    }
+
+    fn catalog_dir(&self) -> &PathBuf {
+        self.temp_dir
+            .as_ref()
+            .expect("Diretório temporário deve estar inicializado no guard")
+    }
+}
+
+impl Drop for GlobalIpfsTestGuard {
+    fn drop(&mut self) {
+        // Ordem estrita: limpa ponteiros globais ANTES de remover o diretório físico
+        set_custom_catalog_dir(None);
+        set_exclusive_repo_override_for_test(None);
+        set_spawned_repo_path_for_test(None);
+        if let Some(ref dir) = self.temp_dir {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+// ============================================================================
+// 1. Testes Base de Resiliência Offline, Provas DePIN, Catálogo e Streaming
+// ============================================================================
 
 #[test]
 fn test_ipfs_daemon_status_default_offline() {
@@ -23,7 +98,6 @@ fn test_ipfs_daemon_status_default_offline() {
 
 #[tokio::test]
 async fn test_kubo_client_offline_graceful_fallback() {
-    // Aponta intencionalmente para uma porta inativa para testar a resiliência
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
     assert!(!client.is_alive().await);
 
@@ -46,11 +120,10 @@ async fn test_storage_proof_computation_deterministic() {
         .expect("Computação da prova deve ser bem-sucedida");
     assert_eq!(res.challenge_id, "challenge-test-001");
     assert!(res.proof_hash.starts_with("0x"));
-    assert_eq!(res.proof_hash.len(), 66); // 0x + 64 caracteres hex (SHA-256)
+    assert_eq!(res.proof_hash.len(), 66);
     assert!(res.signature.starts_with("0x"));
     assert!(!res.node_operational_pubkey.is_empty());
 
-    // Determinismo: mesma entrada deve gerar exatamente a mesma prova
     let res2 = execute_storage_proof(challenge)
         .await
         .expect("Segunda computação deve ter sucesso");
@@ -113,6 +186,7 @@ async fn test_storage_proof_rejects_empty_inputs() {
 #[test]
 fn test_incremental_file_sha256_computation() {
     use crate::modules::ipfs::content::compute_file_sha256;
+    use sha2::Sha256;
     use std::io::Write;
 
     let temp_dir = std::env::temp_dir().join(format!("devos_test_{}", uuid::Uuid::new_v4()));
@@ -128,8 +202,6 @@ fn test_incremental_file_sha256_computation() {
     assert_eq!(total_bytes, sample_content.len() as u64);
     assert!(calculated_hash.starts_with("0x"));
 
-    // SHA-256 manual com sha2
-    use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(sample_content);
     let expected = format!("0x{}", hex::encode(hasher.finalize()));
@@ -141,13 +213,10 @@ fn test_incremental_file_sha256_computation() {
 #[tokio::test]
 async fn test_managed_pins_catalog_lifecycle() {
     use crate::modules::ipfs::pinning::{
-        is_managed_pin, list_managed_pins, register_managed_pin, set_custom_catalog_dir,
-        unregister_managed_pin,
+        is_managed_pin, list_managed_pins, register_managed_pin, unregister_managed_pin,
     };
 
-    let temp_dir = std::env::temp_dir().join(format!("devos_cat_test_{}", uuid::Uuid::new_v4()));
-    let _ = std::fs::create_dir_all(&temp_dir);
-    set_custom_catalog_dir(Some(temp_dir.clone()));
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_cat_test").await;
 
     let cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
     assert!(!is_managed_pin(cid));
@@ -179,18 +248,14 @@ async fn test_managed_pins_catalog_lifecycle() {
     let removed = unregister_managed_pin(cid).expect("Remocao do registro");
     assert!(removed);
     assert!(!is_managed_pin(cid));
-
-    set_custom_catalog_dir(None);
-    let _ = std::fs::remove_dir_all(&temp_dir);
 }
 
 #[tokio::test]
 async fn test_safe_unpin_shared_repo_requires_confirmation_for_managed_pin() {
-    use crate::modules::ipfs::pinning::{register_managed_pin, safe_unpin, set_custom_catalog_dir};
+    use crate::modules::ipfs::pinning::{register_managed_pin, safe_unpin};
 
-    let temp_dir = std::env::temp_dir().join(format!("devos_unpin_test_{}", uuid::Uuid::new_v4()));
-    let _ = std::fs::create_dir_all(&temp_dir);
-    set_custom_catalog_dir(Some(temp_dir.clone()));
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_unpin_test").await;
+    set_exclusive_repo_override_for_test(Some(false));
 
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
     let managed_cid = "bafybeihdwdcefghrandomcidtest123456";
@@ -207,40 +272,28 @@ async fn test_safe_unpin_shared_repo_requires_confirmation_for_managed_pin() {
     })
     .expect("Registrar pin gerenciado");
 
-    use crate::modules::ipfs::daemon::set_exclusive_repo_override_for_test;
-    set_exclusive_repo_override_for_test(Some(false));
-
-    // Correção 02: Mesmo sendo gerenciado pelo DevOS, em repositório compartilhado
-    // exige confirm_shared_repo_unpin = true explicitamente
     let res = safe_unpin(&client, managed_cid, true, false, false).await;
     assert!(res.is_err());
     let err_msg = res.unwrap_err();
     assert!(err_msg.contains("confirm_shared_repo_unpin = true"));
     assert!(err_msg.contains("repositório compartilhado"));
-
-    set_exclusive_repo_override_for_test(None);
-    set_custom_catalog_dir(None);
-    let _ = std::fs::remove_dir_all(&temp_dir);
 }
 
 #[tokio::test]
 async fn test_safe_unpin_rejects_unmanaged_pin_without_confirmation() {
-    use crate::modules::ipfs::daemon::set_exclusive_repo_override_for_test;
     use crate::modules::ipfs::pinning::safe_unpin;
 
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_unmanaged_unpin").await;
     set_exclusive_repo_override_for_test(Some(false));
 
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
     let unmanaged_cid = "bafybeihdwdcefghrandomcidtest999999";
 
-    // Sem confirmação explícita, a remoção de um CID não catalogado DEVE ser rejeitada
     let res = safe_unpin(&client, unmanaged_cid, true, false, false).await;
     assert!(res.is_err());
     let err_msg = res.unwrap_err();
     assert!(err_msg.contains("não é gerenciado pelo DevOS"));
     assert!(err_msg.contains("confirm_shared_repo_unpin = true"));
-
-    set_exclusive_repo_override_for_test(None);
 }
 
 #[tokio::test]
@@ -262,19 +315,16 @@ async fn test_ipfs_upload_rejects_missing_file() {
 #[tokio::test]
 async fn test_upload_failure_does_not_register_in_catalog() {
     use crate::modules::ipfs::content::upload_file;
-    use crate::modules::ipfs::pinning::{is_managed_pin, set_custom_catalog_dir};
+    use crate::modules::ipfs::pinning::is_managed_pin;
     use std::io::Write;
 
-    let temp_dir = std::env::temp_dir().join(format!("devos_up_fail_{}", uuid::Uuid::new_v4()));
-    let _ = std::fs::create_dir_all(&temp_dir);
-    set_custom_catalog_dir(Some(temp_dir.clone()));
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_up_fail").await;
 
-    let sample_file = temp_dir.join("payload.txt");
+    let sample_file = guard.catalog_dir().join("payload.txt");
     let mut f = std::fs::File::create(&sample_file).unwrap();
     f.write_all(b"dados para upload").unwrap();
     drop(f);
 
-    // Nó inativo deve causar falha de rede
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
     let options = IpfsUploadOptions {
         file_path: sample_file.to_string_lossy().to_string(),
@@ -284,12 +334,7 @@ async fn test_upload_failure_does_not_register_in_catalog() {
 
     let res = upload_file(&client, options).await;
     assert!(res.is_err());
-
-    // O catálogo não pode ter registrado nenhum CID falso em falha
     assert!(!is_managed_pin("qualquer_cid"));
-
-    set_custom_catalog_dir(None);
-    let _ = std::fs::remove_dir_all(&temp_dir);
 }
 
 #[tokio::test]
@@ -319,11 +364,10 @@ async fn test_ipfs_download_rejects_empty_cid_or_invalid_dir() {
 async fn test_offline_recovery_does_not_confirm_decentralized_availability() {
     use crate::modules::ipfs::integrity::verify_cid_custody;
 
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_offline_rec").await;
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
     let cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
-    // Correção 01: Verificação hermética. Quando o daemon está offline ou quando DHT não responde,
-    // a disponibilidade é LookupFailed (ou Unavailable se responder 0 provedores), NUNCA RecoveryConfirmed.
     let report = verify_cid_custody(&client, cid, None)
         .await
         .expect("Auditoria de custódia");
@@ -339,7 +383,6 @@ async fn test_offline_recovery_does_not_confirm_decentralized_availability() {
 
 #[test]
 fn test_providers_found_differentiated_from_recovery_confirmed() {
-    // Correção 01: ProvidersFound indica anúncios na DHT, RecoveryConfirmed exige recuperação remota independente
     assert_ne!(
         AvailabilityState::ProvidersFound,
         AvailabilityState::RecoveryConfirmed
@@ -352,23 +395,6 @@ fn test_providers_found_differentiated_from_recovery_confirmed() {
         AvailabilityState::LookupFailed,
         AvailabilityState::Unavailable
     );
-}
-
-#[tokio::test]
-async fn test_concurrent_downloads_do_not_share_temp_files() {
-    let parent_dir = std::env::temp_dir();
-    let file_stem = "relatorio_auditado.pdf";
-
-    // Gera 100 nomes de arquivos temporários concorrentes
-    let mut paths = std::collections::HashSet::new();
-    for _ in 0..100 {
-        let tmp = parent_dir.join(format!(".{file_stem}.{}.devos.tmp", uuid::Uuid::new_v4()));
-        assert!(
-            paths.insert(tmp),
-            "Cada arquivo temporário deve ter identificador UUID exclusivo"
-        );
-    }
-    assert_eq!(paths.len(), 100);
 }
 
 #[tokio::test]
@@ -390,7 +416,7 @@ async fn test_download_overwrite_false_preserves_existing_destination() {
         cid: "bafybeihdwdcefghrandomcidtest123456".to_string(),
         target_path: target_file.to_string_lossy().to_string(),
         expected_sha256: None,
-        overwrite: false, // Padrão: NÃO sobrescrever
+        overwrite: false,
     };
 
     let res = download_file(&client, options).await;
@@ -399,7 +425,6 @@ async fn test_download_overwrite_false_preserves_existing_destination() {
     assert!(err_msg.contains("já existe"));
     assert!(err_msg.contains("overwrite"));
 
-    // Valida que o arquivo original foi 100% preservado
     let read_back = std::fs::read(&target_file).unwrap();
     assert_eq!(read_back, original_bytes);
 
@@ -425,7 +450,6 @@ async fn test_download_failures_clean_up_temp_files() {
     let res = download_file(&client, options).await;
     assert!(res.is_err());
 
-    // NENHUM arquivo temporário deve restar no diretório
     let entries: Vec<_> = std::fs::read_dir(&temp_dir)
         .unwrap()
         .filter_map(|e| e.ok())
@@ -441,7 +465,6 @@ async fn test_download_failures_clean_up_temp_files() {
 
 #[test]
 fn test_kubo_add_response_terminal_error_parsing() {
-    // Correção 03: Parser de resposta do Kubo em /api/v0/add
     let normal_json = r#"{"Name":"teste.txt","Hash":"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco","Size":"123"}"#;
     let normal_parsed: Result<KuboAddResponse, _> = serde_json::from_str(normal_json);
     assert!(normal_parsed.is_ok());
@@ -451,7 +474,6 @@ fn test_kubo_add_response_terminal_error_parsing() {
         Some("QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco")
     );
 
-    // Erro terminal com Type error
     let error_json = r#"{"Message":"no space left on device","Code":1,"Type":"error"}"#;
     let error_parsed: Result<KuboAddResponse, _> = serde_json::from_str(error_json);
     assert!(error_parsed.is_ok());
@@ -462,11 +484,9 @@ fn test_kubo_add_response_terminal_error_parsing() {
 
 #[tokio::test]
 async fn test_decode_chunked_response_success() {
-    use crate::modules::ipfs::client::decode_chunked_response;
-    use sha2::{Digest, Sha256};
+    use sha2::Sha256;
     use std::io::Cursor;
 
-    // Stream chunked simulando resposta legítima do Kubo
     let chunked_data = b"5\r\nHello\r\n6\r\n World\r\n0\r\n\r\n";
     let reader = Cursor::new(chunked_data);
     let mut writer = Vec::new();
@@ -485,11 +505,9 @@ async fn test_decode_chunked_response_success() {
 
 #[tokio::test]
 async fn test_decode_chunked_response_detects_trailer_error() {
-    use crate::modules::ipfs::client::decode_chunked_response;
     use sha2::Sha256;
     use std::io::Cursor;
 
-    // Correção 03: Kubo inicia transmissão normal (HTTP 200) e emite X-Stream-Error no trailer final
     let chunked_with_trailer =
         b"5\r\nHello\r\n0\r\nX-Stream-Error: context deadline exceeded\r\n\r\n";
     let reader = Cursor::new(chunked_with_trailer);
@@ -508,11 +526,9 @@ async fn test_decode_chunked_response_detects_trailer_error() {
 
 #[tokio::test]
 async fn test_decode_chunked_response_detects_premature_eof() {
-    use crate::modules::ipfs::client::decode_chunked_response;
     use sha2::Sha256;
     use std::io::Cursor;
 
-    // Conexão encerrada antes do chunk final (0\r\n)
     let truncated_chunk = b"5\r\nHel";
     let reader = Cursor::new(truncated_chunk);
     let mut writer = Vec::new();
@@ -527,7 +543,7 @@ async fn test_decode_chunked_response_detects_premature_eof() {
 
 #[tokio::test]
 async fn test_hashing_async_reader_exact_stream_digest() {
-    use sha2::{Digest, Sha256};
+    use sha2::Sha256;
     use std::io::Write;
     use std::sync::{Arc, Mutex};
     use tokio::fs::File as TokioFile;
@@ -537,7 +553,6 @@ async fn test_hashing_async_reader_exact_stream_digest() {
     let _ = std::fs::create_dir_all(&temp_dir);
     let sample_file = temp_dir.join("sample.bin");
 
-    // Gerar 64 KiB de dados arbitrários
     let sample_data: Vec<u8> = (0..65536).map(|i| (i % 251) as u8).collect();
     let mut f = std::fs::File::create(&sample_file).unwrap();
     f.write_all(&sample_data).unwrap();
@@ -575,20 +590,16 @@ async fn test_hashing_async_reader_exact_stream_digest() {
 
 #[tokio::test]
 async fn test_unpin_authorization_in_exclusive_devos_repo() {
-    use crate::modules::ipfs::daemon::set_exclusive_repo_override_for_test;
-    use crate::modules::ipfs::pinning::{register_managed_pin, safe_unpin, set_custom_catalog_dir};
+    use crate::modules::ipfs::pinning::{register_managed_pin, safe_unpin};
 
-    let temp_dir = std::env::temp_dir().join(format!("devos_excl_unpin_{}", uuid::Uuid::new_v4()));
-    let _ = std::fs::create_dir_all(&temp_dir);
-    set_custom_catalog_dir(Some(temp_dir.clone()));
-
-    // Simula repositório comprovadamente exclusivo do DevOS
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_excl_unpin").await;
     set_exclusive_repo_override_for_test(Some(true));
+    set_spawned_repo_path_for_test(Some(guard.catalog_dir().clone()));
 
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
     let cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
-    let repo_ctx = crate::modules::ipfs::daemon::DaemonManager::get_repo_context().await;
+    let repo_ctx = DaemonManager::get_repo_context().await;
 
     register_managed_pin(ManagedPinRecord {
         cid: cid.to_string(),
@@ -598,35 +609,22 @@ async fn test_unpin_authorization_in_exclusive_devos_repo() {
         pinned_at_utc: "2026-11-01T15:00:00Z".to_string(),
         pin_type: "recursive".to_string(),
         origin: "devos_upload".to_string(),
-        repo_context: repo_ctx.clone(),
+        repo_context: repo_ctx,
     })
     .expect("Registrar pin exclusivo");
 
-    // Em repositório exclusivo demonstrado, o unpin de CID pertencente a este repositório
-    // passa pela autorização de segurança sem exigir confirm_shared_repo_unpin = true!
-    // A chamada atinge o cliente RPC (/pin/rm) e falha apenas por estar offline.
     let res = safe_unpin(&client, cid, true, false, false).await;
     assert!(res.is_err());
     let err_msg = res.unwrap_err();
     assert!(!err_msg.contains("confirm_shared_repo_unpin = true"));
     assert!(err_msg.contains("Falha de conexão com Kubo RPC (/pin/rm)"));
-
-    set_exclusive_repo_override_for_test(None);
-    set_custom_catalog_dir(None);
-    let _ = std::fs::remove_dir_all(&temp_dir);
 }
 
 #[tokio::test]
 async fn test_unpin_rejected_when_devos_spawned_but_repo_is_shared() {
-    use crate::modules::ipfs::daemon::set_exclusive_repo_override_for_test;
-    use crate::modules::ipfs::pinning::{register_managed_pin, safe_unpin, set_custom_catalog_dir};
+    use crate::modules::ipfs::pinning::{register_managed_pin, safe_unpin};
 
-    let temp_dir =
-        std::env::temp_dir().join(format!("devos_shared_spawn_{}", uuid::Uuid::new_v4()));
-    let _ = std::fs::create_dir_all(&temp_dir);
-    set_custom_catalog_dir(Some(temp_dir.clone()));
-
-    // Daemon foi iniciado pelo DevOS, mas opera sobre repositório compartilhado (override = false)
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_shared_spawn").await;
     set_exclusive_repo_override_for_test(Some(false));
 
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
@@ -644,50 +642,15 @@ async fn test_unpin_rejected_when_devos_spawned_but_repo_is_shared() {
     })
     .expect("Registrar pin");
 
-    // Mesmo sendo gerenciado e iniciado pelo DevOS, se o repositório é compartilhado, EXIGE confirmação!
     let res = safe_unpin(&client, cid, true, false, false).await;
     assert!(res.is_err());
     let err_msg = res.unwrap_err();
     assert!(err_msg.contains("confirm_shared_repo_unpin = true"));
     assert!(err_msg.contains("repositório compartilhado"));
-
-    set_exclusive_repo_override_for_test(None);
-    set_custom_catalog_dir(None);
-    let _ = std::fs::remove_dir_all(&temp_dir);
-}
-
-#[tokio::test]
-async fn test_download_overwrite_true_successfully_replaces_destination() {
-    use std::io::Write;
-
-    let temp_dir = std::env::temp_dir().join(format!("devos_ow_true_{}", uuid::Uuid::new_v4()));
-    let _ = std::fs::create_dir_all(&temp_dir);
-
-    let target_file = temp_dir.join("relatorio.txt");
-    let mut f = std::fs::File::create(&target_file).unwrap();
-    f.write_all(b"VERSAO_ANTIGA_PREEXISTENTE").unwrap();
-    drop(f);
-
-    // Simula a etapa atômica de publicação com overwrite = true
-    let tmp_file = temp_dir.join(format!(".relatorio.{}.devos.tmp", uuid::Uuid::new_v4()));
-    let mut tf = std::fs::File::create(&tmp_file).unwrap();
-    tf.write_all(b"NOVA_VERSAO_SUBSTITUTA_AUTORIZADA").unwrap();
-    drop(tf);
-
-    // Publicação com overwrite: substitui com sucesso o arquivo pré-existente
-    let rename_res = std::fs::rename(&tmp_file, &target_file);
-    assert!(rename_res.is_ok());
-
-    let final_content = std::fs::read(&target_file).unwrap();
-    assert_eq!(final_content, b"NOVA_VERSAO_SUBSTITUTA_AUTORIZADA");
-
-    let _ = std::fs::remove_dir_all(&temp_dir);
 }
 
 #[test]
 fn test_upload_terminal_error_response_aborts_operation() {
-    // Valida que respostas de /add emitindo Type == "error" ou Message de falha terminal
-    // são identificadas antes de qualquer registro no catálogo
     let raw_error_stream = "{\"Name\":\"parte1.dat\",\"Bytes\":1024}\n{\"Message\":\"write error: device out of space\",\"Code\":1,\"Type\":\"error\"}\n";
 
     let mut had_terminal_error = false;
@@ -716,42 +679,16 @@ fn test_upload_terminal_error_response_aborts_operation() {
 async fn test_remote_node_recovery_remains_unverified_without_second_node() {
     use crate::modules::ipfs::integrity::verify_cid_custody;
 
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_remote_rec").await;
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
     let test_cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
     let custody_status = verify_cid_custody(&client, test_cid, None).await.unwrap();
 
-    // Sem a presença de um segundo nó independente retornando blocos remotos,
-    // o estado de disponibilidade descentralizada NUNCA pode ser RecoveryConfirmed
     assert_ne!(
         custody_status.availability,
         AvailabilityState::RecoveryConfirmed,
         "Recuperação confirmada requer evidência física de múltiplos nós independentes"
-    );
-}
-
-#[test]
-fn test_rfc7230_trailer_negotiation_headers_present() {
-    let query = "/api/v0/cat?arg=bafy123";
-    let host = "127.0.0.1";
-    let port = 5001;
-
-    let req = format!(
-        "POST {query} HTTP/1.1\r\n\
-         Host: {host}:{port}\r\n\
-         Connection: close, TE\r\n\
-         TE: trailers\r\n\
-         Content-Length: 0\r\n\
-         \r\n"
-    );
-
-    assert!(
-        req.contains("TE: trailers"),
-        "Requisição HTTP DEVE enviar 'TE: trailers'"
-    );
-    assert!(
-        req.contains("Connection: close, TE"),
-        "Requisição HTTP DEVE enviar 'Connection: close, TE'"
     );
 }
 
@@ -793,7 +730,6 @@ async fn test_tcp_server_captures_reqwest_multipart_te_trailers_header() {
     let captured_request = server_task.await.unwrap();
     let lower = captured_request.to_lowercase();
 
-    // Comprova que o cliente Reqwest transmitiu efetivamente os headers no socket
     assert!(
         lower.contains("te: trailers"),
         "Requisição real multipart DEVE conter 'te: trailers' no socket: {captured_request}"
@@ -846,7 +782,6 @@ async fn test_tcp_server_captures_cat_to_writer_te_trailers_header() {
 
     let captured_request = server_task.await.unwrap();
 
-    // Comprova que cat_to_writer transmitiu efetivamente TE: trailers e Connection: close, TE
     assert!(
         captured_request.contains("TE: trailers"),
         "Requisição /cat DEVE conter 'TE: trailers' no socket: {captured_request}"
@@ -857,36 +792,795 @@ async fn test_tcp_server_captures_cat_to_writer_te_trailers_header() {
     );
 }
 
-#[test]
-fn test_daemon_manager_tracks_explicit_child_repo_path() {
-    use crate::modules::ipfs::daemon::{DaemonManager, set_spawned_repo_path_for_test};
-    use std::path::PathBuf;
+#[tokio::test]
+async fn test_daemon_manager_tracks_explicit_child_repo_path() {
+    let _guard = GlobalIpfsTestGuard::acquire().await;
 
     let dedicated_path = PathBuf::from("/tmp/devos_mock_dedicated_repo/ipfs");
     set_spawned_repo_path_for_test(Some(dedicated_path.clone()));
 
-    // Confirma que get_effective_repo_path utiliza o caminho explicitamente mantido no estado do processo filho
     let effective = DaemonManager::get_effective_repo_path();
     assert_eq!(effective, Some(dedicated_path));
+}
 
-    // Limpeza do estado de teste
-    set_spawned_repo_path_for_test(None);
+// ============================================================================
+// 2. Testes de Regressão do Ciclo 1 — Kubo v0.43.1, Segurança HTTP e Streaming
+// ============================================================================
+
+#[test]
+fn test_kubo_repo_stat_flattened_root_and_nested_sizestat_fallback() {
+    // 1. Formato real achatado do Kubo v0.43.1 (struct anônima SizeStat promovida pelo encoding/json do Go)
+    let real_kubo_json = r#"{
+        "RepoSize": 38532082735,
+        "StorageMax": 50000000000,
+        "NumObjects": 194147,
+        "RepoPath": "/home/sandro/.local/share/devos/ipfs",
+        "Version": "fs-repo@16"
+    }"#;
+    let parsed_flat: KuboRepoStatResponse =
+        serde_json::from_str(real_kubo_json).expect("Parse de repo/stat achatado");
+    assert_eq!(parsed_flat.effective_repo_size(), Some(38_532_082_735));
+    assert_eq!(parsed_flat.effective_storage_max(), Some(50_000_000_000));
+    assert_eq!(parsed_flat.num_objects, Some(194_147));
+    assert_eq!(
+        parsed_flat.repo_path.as_deref(),
+        Some("/home/sandro/.local/share/devos/ipfs")
+    );
+    assert_eq!(parsed_flat.version.as_deref(), Some("fs-repo@16"));
+
+    // 2. Fallback defensivo: SizeStat aninhado (conforme exibido na documentação gerada docs.ipfs.tech)
+    let nested_json = r#"{
+        "NumObjects": 100,
+        "SizeStat": {
+            "RepoSize": 1048576,
+            "StorageMax": 10737418240
+        },
+        "Version": "fs-repo@16"
+    }"#;
+    let parsed_nested: KuboRepoStatResponse =
+        serde_json::from_str(nested_json).expect("Parse de repo/stat com SizeStat aninhado");
+    assert_eq!(parsed_nested.effective_repo_size(), Some(1_048_576));
+    assert_eq!(parsed_nested.effective_storage_max(), Some(10_737_418_240));
+    assert_eq!(parsed_nested.repo_path, None);
+
+    // 3. Campos opcionais ausentes (ex.: resposta mínima de size-only=true)
+    let minimal_json = r#"{"RepoSize": 4096}"#;
+    let parsed_min: KuboRepoStatResponse =
+        serde_json::from_str(minimal_json).expect("Parse de repo/stat mínimo");
+    assert_eq!(parsed_min.effective_repo_size(), Some(4096));
+    assert_eq!(parsed_min.effective_storage_max(), None);
+    assert_eq!(parsed_min.num_objects, None);
 }
 
 #[tokio::test]
-async fn test_full_operational_kubo_homologation_lifecycle() {
-    use crate::modules::ipfs::daemon::{DaemonManager, DaemonOrigin};
-    use crate::modules::ipfs::pinning::is_managed_pin;
-    use sha2::{Digest, Sha256};
-    use std::fs;
-    use std::time::Duration;
+async fn test_kubo_client_repo_stat_size_only_and_http_500_rejection() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
 
-    if !DaemonManager::is_binary_installed() {
-        println!("Binário 'ipfs' não encontrado. Pulando homologação operacional.");
-        return;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let server_task = tokio::spawn(async move {
+        // 1ª conexão: sucesso em /repo/stat?size-only=true
+        let (mut sock1, _) = listener.accept().await.unwrap();
+        let mut buf1 = vec![0u8; 2048];
+        let n1 = sock1.read(&mut buf1).await.unwrap();
+        let req1 = String::from_utf8_lossy(&buf1[..n1]).to_string();
+        let body1 = r#"{"RepoSize":2097152,"StorageMax":10737418240}"#;
+        let resp1 = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+            body1.len(),
+            body1
+        );
+        let _ = sock1.write_all(resp1.as_bytes()).await;
+        drop(sock1);
+
+        // 2ª conexão: HTTP 500 com JSON de erro do Kubo (antes era mascarado como Ok(Default)!)
+        let (mut sock2, _) = listener.accept().await.unwrap();
+        let mut buf2 = vec![0u8; 2048];
+        let _ = sock2.read(&mut buf2).await.unwrap();
+        let body2 = r#"{"Message":"repo lock contention","Code":0,"Type":"error"}"#;
+        let resp2 = format!(
+            "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+            body2.len(),
+            body2
+        );
+        let _ = sock2.write_all(resp2.as_bytes()).await;
+        drop(sock2);
+
+        req1
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+
+    let ok_stat = client
+        .get_repo_stat_size_only()
+        .await
+        .expect("repo/stat?size-only=true deve responder");
+    assert_eq!(ok_stat.effective_repo_size(), Some(2_097_152));
+
+    let err_stat = client.get_repo_stat().await;
+    assert!(
+        err_stat.is_err(),
+        "HTTP 500 no Kubo RPC NÃO pode ser mascarado como struct vazia"
+    );
+    assert!(err_stat.unwrap_err().contains("repo lock contention"));
+
+    let captured_req1 = server_task.await.unwrap();
+    assert!(
+        captured_req1.contains("POST /api/v0/repo/stat?size-only=true"),
+        "get_repo_stat_size_only deve enviar size-only=true: {captured_req1}"
+    );
+}
+
+#[test]
+fn test_pin_verify_ndjson_all_kubo_v0_43_1_scenarios() {
+    // 1. Pins saudáveis (formato achatado real do Kubo v0.43.1 + fallback PinStatus aninhado)
+    let healthy_stream = concat!(
+        r#"{"Cid":"QmbuBwD15hcuFFTJTAjcmNTpi6S7d8dEBSZZbGjqXd1Hc4","Ok":true}"#,
+        "\n",
+        r#"{"Cid":"QmPSpFeNNmAZyLnsDsShCnNfrMNPmwAV3bW9fi67yjSWwA","PinStatus":{"Ok":true}}"#,
+        "\n"
+    );
+    let healthy_res =
+        parse_pin_verify_ndjson(healthy_stream).expect("Pins saudáveis devem validar");
+    assert_eq!(healthy_res.total_pins_audited, 2);
+    assert_eq!(healthy_res.bad_nodes_count, 0);
+    assert!(healthy_res.bad_nodes.is_empty());
+    assert!(healthy_res.is_clean);
+
+    // 2. Pin corrompido com `Ok` OMITIDO pelo `omitempty` do Go e `BadNodes` como array de objetos {Cid, Err}
+    let corrupted_omitted_ok = concat!(
+        r#"{"Cid":"QmbuBwD15hcuFFTJTAjcmNTpi6S7d8dEBSZZbGjqXd1Hc4","Ok":true}"#,
+        "\n",
+        r#"{"Cid":"QmCorruptedRoot111","BadNodes":[{"Cid":"QmMissingBlock999","Err":"merkledag: not found"}]}"#,
+        "\n"
+    );
+    let corrupted_res = parse_pin_verify_ndjson(corrupted_omitted_ok)
+        .expect("Corrupção reportada deve ser parseada com sucesso como is_clean=false");
+    assert_eq!(corrupted_res.total_pins_audited, 2);
+    assert!(!corrupted_res.is_clean);
+    assert_eq!(corrupted_res.bad_nodes_count, 1);
+    assert!(corrupted_res.bad_nodes[0].contains("QmMissingBlock999"));
+    assert!(corrupted_res.bad_nodes[0].contains("merkledag: not found"));
+
+    // 3. Resposta com campo `Err` no nível raiz e `PinStatus` aninhado com `Ok: false`
+    let top_err_and_nested = concat!(
+        r#"{"Cid":"QmRootWithTopErr","Err":"datastore: block checksum mismatch"}"#,
+        "\n",
+        r#"{"Cid":"QmRootNestedFail","PinStatus":{"Ok":false,"BadNodes":[{"Cid":"QmBadLeaf","Err":"unexpected EOF"}]}}"#,
+        "\n"
+    );
+    let multi_fail_res =
+        parse_pin_verify_ndjson(top_err_and_nested).expect("Erros raiz e aninhados");
+    assert_eq!(multi_fail_res.total_pins_audited, 2);
+    assert!(!multi_fail_res.is_clean);
+    assert_eq!(multi_fail_res.bad_nodes_count, 2);
+
+    // 4. Repositório limpo sem pins recursivos (stream vazio)
+    let empty_res = parse_pin_verify_ndjson("   \n  ").expect("Stream vazio de 0 pins");
+    assert_eq!(empty_res.total_pins_audited, 0);
+    assert_eq!(empty_res.bad_nodes_count, 0);
+    assert!(empty_res.is_clean);
+
+    // 5. Registro ambíguo/inconclusivo (`Ok` ausente SEM `BadNodes` e SEM `Err`) -> DEVE FALHAR!
+    let ambiguous = r#"{"Cid":"QmAmbiguousWithoutOkOrErr"}"#;
+    let amb_res = parse_pin_verify_ndjson(ambiguous);
+    assert!(
+        amb_res.is_err(),
+        "Omissão de Ok sem BadNodes/Err JAMAIS pode ser tratada como integridade confirmada"
+    );
+    assert!(amb_res.unwrap_err().contains("inconclusiva"));
+
+    // 6. Registro sem Cid -> DEVE FALHAR!
+    let missing_cid = r#"{"Ok":true}"#;
+    assert!(parse_pin_verify_ndjson(missing_cid).is_err());
+
+    // 7. Linha JSON malformada no meio do stream -> DEVE FALHAR!
+    let malformed =
+        "{\"Cid\":\"QmbuBwD15hcuFFTJTAjcmNTpi6S7d8dEBSZZbGjqXd1Hc4\",\"Ok\":true}\n{json_quebrado";
+    assert!(parse_pin_verify_ndjson(malformed).is_err());
+
+    // 8. Erro RPC NDJSON emitido pelo daemon no stream -> DEVE FALHAR!
+    let rpc_err_line = r#"{"Message":"context deadline exceeded","Code":0,"Type":"error"}"#;
+    let rpc_err_res = parse_pin_verify_ndjson(rpc_err_line);
+    assert!(rpc_err_res.is_err());
+    assert!(
+        rpc_err_res
+            .unwrap_err()
+            .contains("context deadline exceeded")
+    );
+}
+
+#[tokio::test]
+async fn test_pin_verify_tcp_enforces_verbose_true_and_quiet_false() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let server_task = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buf = vec![0u8; 2048];
+        let n = socket.read(&mut buf).await.unwrap();
+        let req = String::from_utf8_lossy(&buf[..n]).to_string();
+
+        let body = "{\"Cid\":\"QmbuBwD15hcuFFTJTAjcmNTpi6S7d8dEBSZZbGjqXd1Hc4\",\"Ok\":true}\n";
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let _ = socket.write_all(resp.as_bytes()).await;
+        req
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    // Mesmo passando `false`, o cliente deve impor verbose=true&quiet=false para auditoria completa
+    let result = client.pin_verify(false).await.expect("pin_verify via TCP");
+    assert_eq!(result.total_pins_audited, 1);
+    assert!(result.is_clean);
+
+    let captured_req = server_task.await.unwrap();
+    assert!(
+        captured_req.contains("verbose=true") && captured_req.contains("quiet=false"),
+        "pin_verify DEVE exigir verbose=true e quiet=false na query RPC: {captured_req}"
+    );
+}
+
+#[test]
+fn test_kubo_id_response_v0_43_1_real_schema() {
+    // Fixture fiel ao `IdOutput` de `core/commands/id.go` no Kubo v0.43.1 (sem ProtocolVersion)
+    let kubo_v0_43_1_id_json = r#"{
+        "ID": "12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK",
+        "PublicKey": "CAESIGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjS",
+        "Addresses": [
+            "/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK",
+            "/ip4/127.0.0.1/udp/4001/quic-v1/p2p/12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK"
+        ],
+        "AgentVersion": "kubo/0.43.1/",
+        "Protocols": [
+            "/ipfs/bitswap/1.2.0",
+            "/ipfs/id/1.0.0",
+            "/ipfs/id/push/1.0.0",
+            "/ipfs/kad/1.0.0",
+            "/ipfs/ping/1.0.0"
+        ]
+    }"#;
+
+    let parsed: KuboIdResponse =
+        serde_json::from_str(kubo_v0_43_1_id_json).expect("Parse de IdOutput Kubo v0.43.1");
+    assert_eq!(
+        parsed.id.as_deref(),
+        Some("12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK")
+    );
+    assert_eq!(
+        parsed.public_key.as_deref(),
+        Some("CAESIGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjS")
+    );
+    assert_eq!(parsed.agent_version.as_deref(), Some("kubo/0.43.1/"));
+    assert_eq!(parsed.protocol_version, None);
+    assert_eq!(parsed.addresses.as_ref().map(Vec::len), Some(2));
+    assert_eq!(parsed.protocols.as_ref().map(Vec::len), Some(5));
+}
+
+#[test]
+fn test_kubo_swarm_peers_v0_43_1_direction_streams_and_identify() {
+    let swarm_json = r#"{
+        "Peers": [
+            {
+                "Addr": "/ip4/203.0.113.10/udp/4001/quic-v1",
+                "Peer": "12D3KooWANmR28qMA4k163BRHBdFNgVAYuWRGCnXPYJHqfLoYu23",
+                "Latency": "17.4ms",
+                "Muxer": "",
+                "Direction": 2,
+                "Streams": [
+                    {"Protocol": "/ipfs/bitswap/1.2.0"},
+                    {"Protocol": "/ipfs/kad/1.0.0"}
+                ],
+                "Identify": {
+                    "ID": "12D3KooWANmR28qMA4k163BRHBdFNgVAYuWRGCnXPYJHqfLoYu23",
+                    "PublicKey": "CAESIOpeerPubKeyBase64==",
+                    "Addresses": ["/ip4/203.0.113.10/udp/4001/quic-v1"],
+                    "AgentVersion": "kubo/0.43.1/",
+                    "Protocols": ["/ipfs/bitswap/1.2.0", "/ipfs/kad/1.0.0"]
+                }
+            },
+            {
+                "Addr": "/ip4/198.51.100.7/tcp/4001",
+                "Peer": "12D3KooWInboundPeerExample111111111111111111111111",
+                "Direction": 1
+            },
+            {
+                "Addr": "/ip4/192.0.2.99/tcp/4001",
+                "Peer": "12D3KooWMinimalPeerWithoutOptionalFields2222222222",
+                "Direction": 0
+            }
+        ]
+    }"#;
+
+    let parsed: KuboSwarmPeersResponse =
+        serde_json::from_str(swarm_json).expect("Parse de /swarm/peers detalhado");
+    let peers = parsed.peers.expect("Lista de peers presente");
+    assert_eq!(peers.len(), 3);
+
+    assert_eq!(peers[0].direction, Some(KuboConnectionDirection::Outbound));
+    assert_eq!(peers[0].latency.as_deref(), Some("17.4ms"));
+    assert_eq!(peers[0].streams.as_ref().map(Vec::len), Some(2));
+    assert_eq!(
+        peers[0]
+            .identify
+            .as_ref()
+            .and_then(|i| i.agent_version.as_deref()),
+        Some("kubo/0.43.1/")
+    );
+
+    assert_eq!(peers[1].direction, Some(KuboConnectionDirection::Inbound));
+    assert_eq!(peers[1].streams, None);
+    assert_eq!(peers[1].identify, None);
+
+    assert_eq!(peers[2].direction, Some(KuboConnectionDirection::Unknown));
+
+    // Código de direção inválido deve ser rejeitado pelo deserializer tipado
+    let invalid_dir = r#"{"Peers":[{"Peer":"12D3KooWBad","Direction":99}]}"#;
+    assert!(serde_json::from_str::<KuboSwarmPeersResponse>(invalid_dir).is_err());
+}
+
+#[tokio::test]
+async fn test_security_rejects_request_splitting_and_query_injection() {
+    use sha2::Sha256;
+
+    // 1. Validação direta de CID (bloqueio de CRLF, espaços, query injection e path traversal)
+    let malicious_cids = [
+        "",
+        "   ",
+        "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco HTTP/1.1\r\nHost: 127.0.0.1:5001\r\n\r\nPOST /api/v0/shutdown",
+        "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\r\nX-Injected: true",
+        "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco&offline=false",
+        "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco?arg=other",
+        "../etc/passwd",
+        "QmXoypizjW3WknFiJnKLwHCnL72/subpath",
+    ];
+
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    for payload in malicious_cids {
+        assert!(
+            validate_cid(payload).is_err(),
+            "Payload malicioso deveria ser bloqueado em validate_cid: '{payload}'"
+        );
+
+        let mut sink = Vec::new();
+        let mut hasher = Sha256::new();
+        let cat_err = client
+            .cat_to_writer(payload, true, &mut sink, &mut hasher)
+            .await;
+        assert!(cat_err.is_err());
+        assert!(client.pin_add(payload, true).await.is_err());
+        assert!(client.pin_rm(payload, true).await.is_err());
+        assert!(client.pin_ls(payload).await.is_err());
+        assert!(client.routing_findprovs(payload, 5).await.is_err());
     }
 
-    // 1. Iniciar daemon pelo DevOS
+    // 2. Validação de multiaddr em swarm_connect
+    assert!(
+        validate_multiaddr(
+            "/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK"
+        )
+        .is_ok()
+    );
+    assert!(validate_multiaddr("127.0.0.1:4001").is_err());
+    assert!(validate_multiaddr("/ip4/127.0.0.1/tcp/4001\r\nPOST /api/v0/shutdown").is_err());
+    assert!(validate_multiaddr("/ip4/127.0.0.1/tcp/4001?arg=evil").is_err());
+}
+
+#[test]
+fn test_security_enforces_loopback_only_and_supports_ipv6_loopback() {
+    let (h4, p4, path4) =
+        parse_http_target("http://127.0.0.1:5001/api/v0/").expect("IPv4 loopback válido");
+    assert_eq!(h4, "127.0.0.1");
+    assert_eq!(p4, 5001);
+    assert_eq!(path4, "/api/v0");
+
+    let (h6, p6, path6) =
+        parse_http_target("http://[::1]:5002/api/v0").expect("IPv6 loopback válido");
+    assert_eq!(h6, "::1");
+    assert_eq!(p6, 5002);
+    assert_eq!(path6, "/api/v0");
+
+    let (hl, pl, _) = parse_http_target("http://localhost:5001/api/v0").expect("localhost válido");
+    assert_eq!(hl, "localhost");
+    assert_eq!(pl, 5001);
+
+    // Hosts remotos, esquemas não-HTTP locais ou credenciais embutidas DEVEM ser bloqueados
+    assert!(parse_http_target("http://192.168.1.50:5001/api/v0").is_err());
+    assert!(parse_http_target("http://8.8.8.8:5001/api/v0").is_err());
+    assert!(parse_http_target("http://ipfs.evil.example:5001/api/v0").is_err());
+    assert!(parse_http_target("https://127.0.0.1:5001/api/v0").is_err());
+    assert!(parse_http_target("http://admin:secret@127.0.0.1:5001/api/v0").is_err());
+}
+
+#[tokio::test]
+async fn test_cat_to_writer_streams_chunk_larger_than_64kib_buffer_accurately() {
+    use sha2::Sha256;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    // Payload de 200 KiB enviado em UM ÚNICO chunk HTTP (> 64 KiB do buffer interno fixo)
+    let payload: Vec<u8> = (0..204_800).map(|i| ((i * 31 + 7) % 256) as u8).collect();
+    let expected_sha = format!("0x{}", hex::encode(Sha256::digest(&payload)));
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let payload_clone = payload.clone();
+
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut req_buf = vec![0u8; 2048];
+        let _ = socket.read(&mut req_buf).await;
+
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:X}\r\n",
+            payload_clone.len()
+        );
+        let _ = socket.write_all(header.as_bytes()).await;
+        let _ = socket.write_all(&payload_clone).await;
+        let _ = socket.write_all(b"\r\n0\r\n\r\n").await;
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let mut out = Vec::new();
+    let mut hasher = Sha256::new();
+
+    let total = client
+        .cat_to_writer(
+            "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco",
+            false,
+            &mut out,
+            &mut hasher,
+        )
+        .await
+        .expect("Streaming de chunk > 64 KiB deve concluir com sucesso");
+
+    assert_eq!(total, 204_800);
+    assert_eq!(out, payload);
+    assert_eq!(
+        format!("0x{}", hex::encode(hasher.finalize())),
+        expected_sha
+    );
+}
+
+#[tokio::test]
+async fn test_cat_to_writer_aborts_on_stalled_async_stream_within_timeout() {
+    use sha2::Sha256;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    // Servidor envia início do chunk e trava a conexão aberta sem enviar o restante
+    let _server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut req_buf = vec![0u8; 1024];
+        let _ = socket.read(&mut req_buf).await;
+        let _ = socket
+            .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nA\r\n123")
+            .await;
+        tokio::time::sleep(Duration::from_secs(10)).await;
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"))
+        .with_stream_timeouts(
+            Duration::from_millis(300),
+            Duration::from_millis(120),
+            Duration::from_millis(600),
+        );
+
+    let start = std::time::Instant::now();
+    let mut out = Vec::new();
+    let mut hasher = Sha256::new();
+    let res = client
+        .cat_to_writer(
+            "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco",
+            false,
+            &mut out,
+            &mut hasher,
+        )
+        .await;
+
+    let elapsed = start.elapsed();
+    assert!(
+        res.is_err(),
+        "Stream TCP travado DEVE abortar por timeout assíncrono"
+    );
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "Timeout assíncrono deve interromper rapidamente sem bloquear a thread: {:?}",
+        elapsed
+    );
+    assert!(res.unwrap_err().contains("Timeout"));
+}
+
+#[tokio::test]
+async fn test_download_file_end_to_end_over_mock_tcp_overwrite_and_checksum() {
+    use crate::modules::ipfs::content::download_file;
+    use sha2::Sha256;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_e2e_dl").await;
+
+    let temp_dir = std::env::temp_dir().join(format!("devos_dl_real_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&temp_dir).unwrap();
+    let target_file = temp_dir.join("contrato.txt");
+
+    let payload_v1 = b"CONTEUDO_V1_AUTENTICO";
+    let sha_v1 = format!("0x{}", hex::encode(Sha256::digest(payload_v1)));
+    let payload_v2 = b"CONTEUDO_V2_ATUALIZADO_COM_OVERWRITE";
+    let sha_v2 = format!("0x{}", hex::encode(Sha256::digest(payload_v2)));
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    tokio::spawn(async move {
+        let payloads: [&[u8]; 3] = [payload_v1, payload_v2, payload_v2];
+        for body in payloads {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut req_buf = vec![0u8; 1024];
+            let _ = socket.read(&mut req_buf).await;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:X}\r\n",
+                body.len()
+            );
+            let _ = socket.write_all(resp.as_bytes()).await;
+            let _ = socket.write_all(body).await;
+            let _ = socket.write_all(b"\r\n0\r\n\r\n").await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    // 1. Download inicial (overwrite = false)
+    let res1 = download_file(
+        &client,
+        IpfsDownloadOptions {
+            cid: cid.to_string(),
+            target_path: target_file.to_string_lossy().to_string(),
+            expected_sha256: Some(sha_v1.clone()),
+            overwrite: false,
+        },
+    )
+    .await
+    .expect("Download inicial deve ter sucesso");
+    assert!(res1.integrity_matched);
+    assert_eq!(std::fs::read(&target_file).unwrap(), payload_v1);
+
+    // 2. Download com overwrite = true substitui atomicamente
+    let res2 = download_file(
+        &client,
+        IpfsDownloadOptions {
+            cid: cid.to_string(),
+            target_path: target_file.to_string_lossy().to_string(),
+            expected_sha256: Some(sha_v2.clone()),
+            overwrite: true,
+        },
+    )
+    .await
+    .expect("Download com overwrite=true deve substituir destino");
+    assert!(res2.integrity_matched);
+    assert_eq!(std::fs::read(&target_file).unwrap(), payload_v2);
+
+    // 3. Checksum divergente aborta publicação e preserva arquivo v2 intacto
+    let res3 = download_file(
+        &client,
+        IpfsDownloadOptions {
+            cid: cid.to_string(),
+            target_path: target_file.to_string_lossy().to_string(),
+            expected_sha256: Some(
+                "0x0000000000000000000000000000000000000000000000000000000000000000".to_string(),
+            ),
+            overwrite: true,
+        },
+    )
+    .await;
+    assert!(res3.is_err());
+    assert_eq!(std::fs::read(&target_file).unwrap(), payload_v2);
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[tokio::test]
+async fn test_pin_ls_parses_indirect_through_not_pinned_and_rejects_unknown_type() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    // 1. Teste unitário direto do classificador de tipos do Kubo
+    assert_eq!(parse_kubo_pin_type("direct"), Ok(IpfsPinType::Direct));
+    assert_eq!(parse_kubo_pin_type("recursive"), Ok(IpfsPinType::Recursive));
+    assert_eq!(parse_kubo_pin_type("indirect"), Ok(IpfsPinType::Indirect));
+    assert_eq!(
+        parse_kubo_pin_type(
+            "indirect through bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
+        ),
+        Ok(IpfsPinType::Indirect)
+    );
+    assert!(parse_kubo_pin_type("corrupted_unknown_type").is_err());
+
+    // 2. Teste HTTP completo via TcpListener para pin_ls
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    tokio::spawn(async move {
+        let responses = [
+            (
+                "200 OK",
+                r#"{"Keys":{"bafybeigNormalizedCidKey":{"Type":"indirect through QmParentRoot123"}}}"#,
+            ),
+            (
+                "500 Internal Server Error",
+                r#"{"Message":"path 'QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco' is not pinned","Code":0,"Type":"error"}"#,
+            ),
+            (
+                "500 Internal Server Error",
+                r#"{"Message":"leveldb: internal corruption","Code":0,"Type":"error"}"#,
+            ),
+        ];
+
+        for (status, body) in responses {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let resp = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+
+    assert_eq!(
+        client.pin_ls(cid).await.expect("indirect through via TCP"),
+        Some(IpfsPinType::Indirect)
+    );
+    assert_eq!(
+        client.pin_ls(cid).await.expect("not pinned -> Ok(None)"),
+        None
+    );
+    let fatal_err = client.pin_ls(cid).await;
+    assert!(fatal_err.is_err());
+    assert!(
+        fatal_err
+            .unwrap_err()
+            .contains("leveldb: internal corruption")
+    );
+}
+
+#[test]
+fn test_routing_findprovs_filters_provider_type_4_deduplicates_and_rejects_errors() {
+    // Stream realista da DHT contendo SendingQuery (0), PeerResponse (1), QueryError (3) e Provider (4) duplicado
+    let dht_stream = concat!(
+        r#"{"ID":"12D3KooWRoutingHopOnly111","Type":0}"#,
+        "\n",
+        r#"{"ID":"12D3KooWCloserPeersHop222","Type":1,"Responses":[{"ID":"12D3KooWNotAProvider333","Addrs":["/ip4/10.0.0.1/tcp/4001"]}]}"#,
+        "\n",
+        r#"{"Extra":"dial backoff","ID":"12D3KooWUnreachable444","Type":3}"#,
+        "\n",
+        r#"{"ID":"12D3KooWHop555","Type":4,"Responses":[{"ID":"12D3KooWRealProviderAAA","Addrs":["/ip4/203.0.113.1/tcp/4001"]}]}"#,
+        "\n",
+        r#"{"ID":"12D3KooWHop666","Type":4,"Responses":[{"ID":"12D3KooWRealProviderAAA","Addrs":["/ip4/203.0.113.1/tcp/4001","/ip4/203.0.113.1/udp/4001/quic-v1"]}]}"#,
+        "\n"
+    );
+
+    let providers =
+        parse_routing_findprovs_ndjson(dht_stream).expect("Parse de eventos DHT findprovs");
+    assert_eq!(
+        providers.len(),
+        1,
+        "Apenas eventos Type == 4 (Provider) devem ser contabilizados e deduplicados"
+    );
+    assert_eq!(providers[0].peer_id, "12D3KooWRealProviderAAA");
+    assert_eq!(providers[0].addresses.len(), 2);
+
+    // Nenhum Type == 4 -> 0 provedores (sem falsos positivos de Type 0/1!)
+    let only_hops = r#"{"ID":"12D3KooWCloserPeersHop222","Type":1,"Responses":[{"ID":"12D3KooWNotAProvider333","Addrs":["/ip4/10.0.0.1/tcp/4001"]}]}"#;
+    let empty_provs = parse_routing_findprovs_ndjson(only_hops).unwrap();
+    assert!(empty_provs.is_empty());
+
+    // Erro RPC NDJSON e JSON inválido devem retornar Err (nunca Ok(vec![]))
+    let rpc_err = r#"{"Message":"routing: offline","Code":0,"Type":"error"}"#;
+    assert!(parse_routing_findprovs_ndjson(rpc_err).is_err());
+    assert!(parse_routing_findprovs_ndjson("{malformed").is_err());
+}
+
+#[tokio::test]
+async fn test_query_daemon_status_single_version_probe_and_parallel_telemetry() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let version_hits = Arc::new(AtomicUsize::new(0));
+    let version_hits_srv = version_hits.clone();
+
+    let server = tokio::spawn(async move {
+        for _ in 0..4 {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let hits = version_hits_srv.clone();
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 2048];
+                let n = socket.read(&mut buf).await.unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first_line = req.lines().next().unwrap_or_default();
+
+                let body = if first_line.contains("/api/v0/version") {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    r#"{"Version":"0.43.1","Commit":"abcdef"}"#
+                } else if first_line.contains("/api/v0/id") {
+                    r#"{"ID":"12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK","AgentVersion":"kubo/0.43.1/"}"#
+                } else if first_line.contains("/api/v0/repo/stat?size-only=true") {
+                    r#"{"RepoSize":5242880,"StorageMax":10737418240}"#
+                } else if first_line.contains("/api/v0/swarm/peers") {
+                    r#"{"Peers":[{"Peer":"12D3KooWPeer1","Addr":"/ip4/1.1.1.1/tcp/4001"},{"Peer":"12D3KooWPeer2","Addr":"/ip4/2.2.2.2/tcp/4001"}]}"#
+                } else {
+                    r#"{"Message":"unexpected route","Type":"error"}"#
+                };
+
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = socket.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let status = client.query_daemon_status().await;
+    let _ = server.await;
+
+    assert!(status.running);
+    assert_eq!(status.version.as_deref(), Some("0.43.1"));
+    assert_eq!(
+        status.peer_id.as_deref(),
+        Some("12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK")
+    );
+    assert_eq!(status.repo_size_bytes, Some(5_242_880));
+    assert_eq!(status.peers_count, Some(2));
+    assert_eq!(
+        version_hits.load(Ordering::SeqCst),
+        1,
+        "query_daemon_status deve consultar /version apenas 1 vez (sem duplicidade com is_alive)"
+    );
+}
+
+// ============================================================================
+// 3. Testes Operacionais de Ambiente Host / Kubo Real (Isolados com #[ignore])
+// ============================================================================
+
+#[tokio::test]
+#[ignore = "Homologação operacional real: exige binário Kubo v0.43.1 instalado e manipula processos/portas do host"]
+async fn test_full_operational_kubo_homologation_lifecycle() {
+    use crate::modules::ipfs::daemon::DaemonOrigin;
+    use crate::modules::ipfs::pinning::is_managed_pin;
+    use sha2::Sha256;
+    use std::fs;
+
+    let _guard = GlobalIpfsTestGuard::acquire().await;
+
+    assert!(
+        DaemonManager::is_binary_installed(),
+        "Homologação operacional real exige o binário 'ipfs' (Kubo v0.43.1) instalado no host."
+    );
+
     let origin = DaemonManager::start_daemon_if_needed().await;
     assert!(
         origin.is_ok(),
@@ -905,7 +1599,6 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
     }
     assert!(ready, "Daemon Kubo deve estar respondendo na porta 5001");
 
-    // 2. Verificações de Isolamento e RPC
     let detected_origin = DaemonManager::check_daemon_origin().await;
     assert_eq!(
         detected_origin,
@@ -927,23 +1620,20 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         version_info.version.is_some(),
         "Versão Kubo deve estar presente"
     );
-    let version_str = version_info.version.unwrap();
-    println!("[Homologação] Versão Kubo: {}", version_str);
 
     let node_id_info = client
         .get_node_id()
         .await
         .expect("Consulta /id deve responder");
     let node1_peer_id = node_id_info.id.expect("Peer ID deve estar presente");
-    println!("[Homologação] Nó 1 Peer ID: {}", node1_peer_id);
 
     let repo_stat = client
         .get_repo_stat()
         .await
         .expect("Consulta /repo/stat deve responder");
-    println!(
-        "[Homologação] Repo Stat: size={:?}, objects={:?}",
-        repo_stat.repo_size, repo_stat.num_objects
+    assert!(
+        repo_stat.effective_repo_size().is_some(),
+        "RepoSize efetivo deve estar presente em /repo/stat"
     );
 
     let repo_ctx = DaemonManager::get_repo_context().await;
@@ -953,7 +1643,6 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         repo_ctx
     );
 
-    // 3. Preparação dos arquivos temporários
     let test_dir = std::env::temp_dir().join("devos-ipfs-homologation");
     let _ = fs::create_dir_all(&test_dir);
 
@@ -1001,7 +1690,6 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
     let k256_sha256 = compute_sha256(&file_256k_path);
     let mb2_sha256 = compute_sha256(&file_2mb_path);
 
-    // 4. Teste 01 — Upload (com pin e sem pin)
     let upload_text = ipfs_upload_file(IpfsUploadOptions {
         file_path: file_text_path.to_string_lossy().to_string(),
         pin: true,
@@ -1009,19 +1697,9 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
     })
     .await
     .expect("Upload de arquivo_texto.txt deve suceder");
-    assert_eq!(
-        upload_text.sha256_checksum, text_sha256,
-        "SHA-256 do upload deve bater exatamente"
-    );
-    assert!(
-        upload_text.pinned,
-        "Upload com pin=true deve retornar pinned=true"
-    );
-    assert!(
-        is_managed_pin(&upload_text.cid),
-        "CID do upload deve estar no catalogo de managed-pins"
-    );
-    println!("[Homologação] Upload texto CID: {}", upload_text.cid);
+    assert_eq!(upload_text.sha256_checksum, text_sha256);
+    assert!(upload_text.pinned);
+    assert!(is_managed_pin(&upload_text.cid));
 
     let upload_special = ipfs_upload_file(IpfsUploadOptions {
         file_path: file_special_path.to_string_lossy().to_string(),
@@ -1031,16 +1709,8 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
     .await
     .expect("Upload de relatório especial sem pin deve suceder");
     assert_eq!(upload_special.sha256_checksum, special_sha256);
-    assert!(
-        !upload_special.pinned,
-        "Upload com pin=false deve retornar pinned=false"
-    );
-    println!(
-        "[Homologação] Upload relatório especial CID: {}",
-        upload_special.cid
-    );
+    assert!(!upload_special.pinned);
 
-    // Upload dos demais arquivos de tamanhos variados
     let upload_bin = ipfs_upload_file(IpfsUploadOptions {
         file_path: file_bin_path.to_string_lossy().to_string(),
         pin: true,
@@ -1068,7 +1738,6 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
     .expect("Upload 2mb deve suceder");
     assert_eq!(upload_2mb.sha256_checksum, mb2_sha256);
 
-    // 5. Teste 02 — Pinning manual
     let pin_res = ipfs_pin_cid(IpfsPinRequest {
         cid: upload_special.cid.clone(),
         recursive: true,
@@ -1082,28 +1751,14 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         .pin_ls(&upload_special.cid)
         .await
         .expect("pin/ls deve suceder");
-    assert_eq!(
-        pin_ls,
-        Some(IpfsPinType::Recursive),
-        "pin/ls deve confirmar pin recursivo"
-    );
+    assert_eq!(pin_ls, Some(IpfsPinType::Recursive));
 
-    // 6. Teste 03 — Verificação de custódia
     let custody = ipfs_verify_cid_custody(upload_text.cid.clone(), Some(text_sha256.clone()))
         .await
         .expect("Verificação de custódia deve suceder");
-    assert_eq!(
-        custody.integrity,
-        IntegrityState::Confirmed,
-        "Integridade deve ser Confirmed"
-    );
-    assert_eq!(
-        custody.custody,
-        CustodyState::RecursivePin,
-        "Custódia deve ser RecursivePin"
-    );
+    assert_eq!(custody.integrity, IntegrityState::Confirmed);
+    assert_eq!(custody.custody, CustodyState::RecursivePin);
 
-    // 7. Teste 04 — Download (overwrite=false, overwrite=true, divergência de hash)
     let dest_down1 = test_dir.join("recuperado_texto.txt");
     if dest_down1.exists() {
         let _ = fs::remove_file(&dest_down1);
@@ -1122,7 +1777,6 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         fs::read(&file_text_path).unwrap()
     );
 
-    // Sobrescrita autorizada (overwrite=true)
     let down_res2 = ipfs_download_file(IpfsDownloadOptions {
         cid: upload_text.cid.clone(),
         target_path: dest_down1.to_string_lossy().to_string(),
@@ -1133,7 +1787,6 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
     .expect("Download com overwrite=true deve ter sucesso");
     assert_eq!(down_res2.recovered_sha256, text_sha256);
 
-    // Download com hash esperado incorreto deve falhar e preservar o arquivo intacto
     let fake_sha = "0000000000000000000000000000000000000000000000000000000000000000".to_string();
     let down_err = ipfs_download_file(IpfsDownloadOptions {
         cid: upload_text.cid.clone(),
@@ -1142,18 +1795,12 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         overwrite: true,
     })
     .await;
-    assert!(
-        down_err.is_err(),
-        "Download com checksum divergente DEVE falhar"
-    );
+    assert!(down_err.is_err());
     assert_eq!(
         fs::read(&dest_down1).unwrap(),
-        fs::read(&file_text_path).unwrap(),
-        "Arquivo de destino deve permanecer intacto"
+        fs::read(&file_text_path).unwrap()
     );
 
-    // 8. Teste 05 — Unpin seguro
-    // 8a. Desfixação direta de conteúdo gerenciado no repositório exclusivo ativo
     let unpin_managed = ipfs_unpin_cid(IpfsUnpinRequest {
         cid: upload_text.cid.clone(),
         recursive: true,
@@ -1165,7 +1812,6 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
     assert!(unpin_managed.unpinned);
     assert!(unpin_managed.was_managed_by_devos);
 
-    // 8b. Tentativa de unpin em CID não gerenciado sem força deve ser rejeitada
     let unpin_unmanaged_blocked = ipfs_unpin_cid(IpfsUnpinRequest {
         cid: upload_special.cid.clone(),
         recursive: true,
@@ -1173,12 +1819,8 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         confirm_shared_repo_unpin: false,
     })
     .await;
-    assert!(
-        unpin_unmanaged_blocked.is_err(),
-        "Unpin de conteudo nao gerenciado sem forca deve ser rejeitado"
-    );
+    assert!(unpin_unmanaged_blocked.is_err());
 
-    // 8c. Unpin de CID não gerenciado com confirmação expressa deve ter sucesso
     let unpin_forced = ipfs_unpin_cid(IpfsUnpinRequest {
         cid: upload_special.cid.clone(),
         recursive: true,
@@ -1189,66 +1831,43 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
     .expect("Unpin de conteudo nao gerenciado com force_external_unpin=true deve ter sucesso");
     assert!(unpin_forced.unpinned);
 
-    // 9. Teste 06 — Auditoria global de pins
     let all_pins_verify = ipfs_verify_all_pins()
         .await
         .expect("Auditoria global de pins deve responder");
     assert!(all_pins_verify.total_pins_audited >= 1);
-    assert_eq!(
-        all_pins_verify.bad_nodes_count, 0,
-        "Nenhum pin recursivo deve estar corrompido"
-    );
+    assert_eq!(all_pins_verify.bad_nodes_count, 0);
 
-    // 10. Teste 07 — Consulta de provedores
     let provs = ipfs_query_providers(upload_bin.cid.clone())
         .await
         .expect("Consulta de provedores deve executar");
     assert_eq!(provs.cid, upload_bin.cid);
 
-    // 11. Teste de Falhas Operacionais
-    let fail_up = ipfs_upload_file(IpfsUploadOptions {
-        file_path: "/tmp/caminho_inexistente_123456789.dat".to_string(),
-        pin: true,
-        expected_sha256: None,
-    })
-    .await;
-    assert!(
-        fail_up.is_err(),
-        "Upload de caminho inexistente deve falhar"
-    );
-
-    // 12. Teste de Recuperação Descentralizada entre 2 Nós Independentes
-    println!("[Homologação] Iniciando teste de recuperação entre 2 nós...");
     let node2_dir = std::env::temp_dir().join("devos-ipfs-node2");
     if node2_dir.exists() {
         let _ = fs::remove_dir_all(&node2_dir);
     }
     let _ = fs::create_dir_all(&node2_dir);
 
-    // Inicializar repositório isolado para o Nó 2
-    let init_node2 = std::process::Command::new("ipfs")
+    let bin_exec = DaemonManager::resolve_ipfs_binary().expect("Binário Kubo resolvido");
+
+    let init_node2 = std::process::Command::new(&bin_exec)
         .env("IPFS_PATH", &node2_dir)
         .arg("init")
         .output()
         .expect("ipfs init no nó 2 deve executar");
-    assert!(
-        init_node2.status.success(),
-        "Inicialização do nó 2 falhou: {:?}",
-        String::from_utf8_lossy(&init_node2.stderr)
-    );
+    assert!(init_node2.status.success());
 
-    // Configurar portas independentes para o Nó 2
-    let _ = std::process::Command::new("ipfs")
+    let _ = std::process::Command::new(&bin_exec)
         .env("IPFS_PATH", &node2_dir)
-        .args(&["config", "Addresses.API", "/ip4/127.0.0.1/tcp/5002"])
+        .args(["config", "Addresses.API", "/ip4/127.0.0.1/tcp/5002"])
         .output();
-    let _ = std::process::Command::new("ipfs")
+    let _ = std::process::Command::new(&bin_exec)
         .env("IPFS_PATH", &node2_dir)
-        .args(&["config", "Addresses.Gateway", "/ip4/127.0.0.1/tcp/8082"])
+        .args(["config", "Addresses.Gateway", "/ip4/127.0.0.1/tcp/8082"])
         .output();
-    let _ = std::process::Command::new("ipfs")
+    let _ = std::process::Command::new(&bin_exec)
         .env("IPFS_PATH", &node2_dir)
-        .args(&[
+        .args([
             "config",
             "Addresses.Swarm",
             "[\"/ip4/0.0.0.0/tcp/4002\", \"/ip4/0.0.0.0/udp/4002/quic-v1\"]",
@@ -1256,8 +1875,7 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         ])
         .output();
 
-    // Spawna Nó 2
-    let mut node2_child = std::process::Command::new("ipfs")
+    let mut node2_child = std::process::Command::new(&bin_exec)
         .env("IPFS_PATH", &node2_dir)
         .arg("daemon")
         .stdout(std::process::Stdio::null())
@@ -1281,91 +1899,48 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         .await
         .expect("Nó 2 deve responder a /id");
     let node2_peer_id = node2_id_info.id.expect("Nó 2 deve ter PeerID");
-    println!("[Homologação] Nó 2 iniciado. PeerID: {}", node2_peer_id);
-    assert_ne!(
-        node1_peer_id, node2_peer_id,
-        "Nó 1 e Nó 2 devem possuir PeerIDs distintos"
-    );
+    assert_ne!(node1_peer_id, node2_peer_id);
 
-    // Conectar Nó 2 ao Nó 1 através do multiaddr local do Nó 1
     let node1_multiaddr = format!("/ip4/127.0.0.1/tcp/4001/p2p/{}", node1_peer_id);
-    println!(
-        "[Homologação] Conectando Nó 2 ao Nó 1 via {}",
-        node1_multiaddr
-    );
-    let connect_res = client2.swarm_connect(&node1_multiaddr).await;
-    println!(
-        "[Homologação] Conexão Swarm Nó 2 -> Nó 1: {:?}",
-        connect_res
-    );
+    client2
+        .swarm_connect(&node1_multiaddr)
+        .await
+        .expect("Conexão Swarm Nó 2 -> Nó 1");
 
-    // Nó 2 recupera o conteúdo de arquivo_binario.bin do Nó 1 via cat_to_writer
     let mut node2_writer = Vec::new();
     let mut node2_hasher = Sha256::new();
     let node2_cat_res = client2
-        .cat_to_writer(
-            &upload_bin.cid,
-            false, // online, buscando blocos na rede/peers
-            &mut node2_writer,
-            &mut node2_hasher,
-        )
+        .cat_to_writer(&upload_bin.cid, false, &mut node2_writer, &mut node2_hasher)
         .await;
 
-    println!(
-        "[Homologação] Recuperação remota do Nó 2 via libp2p: {:?}",
-        node2_cat_res
-    );
-    assert!(
-        node2_cat_res.is_ok(),
-        "Nó 2 deve conseguir transferir os blocos do Nó 1 via P2P: {:?}",
-        node2_cat_res
-    );
-    let node2_recovered_bytes = node2_writer;
+    assert!(node2_cat_res.is_ok());
     let node2_recovered_sha = format!("0x{}", hex::encode(node2_hasher.finalize()));
+    assert_eq!(node2_writer, fs::read(&file_bin_path).unwrap());
+    assert_eq!(node2_recovered_sha, bin_sha256);
 
-    assert_eq!(
-        node2_recovered_bytes,
-        fs::read(&file_bin_path).unwrap(),
-        "Bytes recuperados pelo Nó 2 devem ser idênticos aos do Nó 1"
-    );
-    assert_eq!(
-        node2_recovered_sha, bin_sha256,
-        "SHA-256 no Nó 2 deve ser idêntico ao original"
-    );
-    println!("[Homologação] ✅ RECUPERAÇÃO DESCENTRALIZADA ENTRE 2 NÓS CONFIRMADA COM SUCESSO!");
-
-    // Encerra Nó 2 e limpa diretório
     let _ = node2_child.kill();
     let _ = node2_child.wait();
     let _ = fs::remove_dir_all(&node2_dir);
-
-    // 13. Limpeza dos testes e encerramento controlado do Nó 1
     let _ = fs::remove_dir_all(&test_dir);
+
     let shutdown_res = DaemonManager::shutdown_if_spawned_by_devos();
-    assert!(
-        shutdown_res.is_ok(),
-        "Encerramento do daemon DevOS deve ter sucesso: {:?}",
-        shutdown_res
-    );
-    println!("[Homologação] Daemon do Nó 1 encerrado com sucesso.");
+    assert!(shutdown_res.is_ok());
 }
 
 #[test]
+#[ignore = "Validação de ambiente host: requer binário 'ipfs' (Kubo) instalado na máquina"]
 fn test_resolve_ipfs_binary_finds_kubo_executable() {
     let binary_path = DaemonManager::resolve_ipfs_binary();
-    if binary_path.is_none() {
-        println!(
-            "[Teste] Binário 'ipfs' não encontrado no PATH/diretórios locais do ambiente de teste. Teste ignorado por dependência externa de infraestrutura."
-        );
-        return;
-    }
-    let path = binary_path.unwrap();
-    println!("[Teste] Binário Kubo resolvido com sucesso: {:?}", path);
+    assert!(
+        binary_path.is_some(),
+        "Binário 'ipfs' (Kubo) não encontrado no PATH nem nos diretórios canônicos do host."
+    );
 }
 
 #[tokio::test]
+#[ignore = "Interage com o estado real da porta 5001 / daemon Kubo do host"]
 async fn test_daemon_control_ipc_commands_lifecycle() {
-    // Valida que o comando ipfs_stop_daemon é seguro e não remove processos externos indevidos
+    let _guard = GlobalIpfsTestGuard::acquire().await;
     let status_before = crate::commands::get_ipfs_daemon_status().await.unwrap();
     let stop_res = crate::commands::ipfs_stop_daemon().await;
     assert!(
