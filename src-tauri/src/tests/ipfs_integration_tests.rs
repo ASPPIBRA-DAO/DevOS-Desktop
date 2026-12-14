@@ -610,7 +610,7 @@ async fn test_hashing_async_reader_exact_stream_digest() {
 
     let tokio_file = TokioFile::open(&sample_file).await.unwrap();
     let hasher_arc = Arc::new(Mutex::new(Sha256::new()));
-    let total_bytes_arc = Arc::new(Mutex::new(0u64));
+    let total_bytes_arc = Arc::new(std::sync::atomic::AtomicU64::new(0));
 
     let mut reader = crate::modules::ipfs::content::HashingAsyncReader {
         inner: tokio_file,
@@ -622,7 +622,10 @@ async fn test_hashing_async_reader_exact_stream_digest() {
     reader.read_to_end(&mut read_buf).await.unwrap();
 
     assert_eq!(read_buf.len(), 65536);
-    assert_eq!(*total_bytes_arc.lock().unwrap(), 65536);
+    assert_eq!(
+        total_bytes_arc.load(std::sync::atomic::Ordering::Relaxed),
+        65536
+    );
 
     let stream_hash = format!(
         "0x{}",
@@ -3628,4 +3631,248 @@ async fn test_client_audit_fixes_multibase_m_chunked_error_bounded_reads_and_str
         *captured_findprovs.lock().unwrap()
     );
     srv_rpc.abort();
+}
+
+// ---------------------------------------------------------------------------
+// Auditoria individual de content.rs (EC-01..EC-03, RT-02..RT-04, MR-01..MR-03)
+// ---------------------------------------------------------------------------
+
+fn count_devos_download_temps(dir: &std::path::Path) -> usize {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().starts_with(".devos-dl-"))
+        .count()
+}
+
+/// Aguarda brevemente uma conexão no listener; retorna `true` se alguma conexão TCP foi aceita.
+async fn listener_received_connection(listener: &tokio::net::TcpListener) -> bool {
+    tokio::time::timeout(Duration::from_millis(300), listener.accept())
+        .await
+        .is_ok()
+}
+
+#[test]
+fn test_content_ec02_writer_error_has_priority_over_stream_channel_error() {
+    use crate::modules::ipfs::content::reconcile_stream_and_writer_results;
+
+    let res = reconcile_stream_and_writer_results(
+        Err("Canal de escrita em disco encerrado por falha de I/O.".to_string()),
+        Err("Falha ao gravar bloco no arquivo temporário: No space left on device".to_string()),
+    );
+    assert_eq!(
+        res.unwrap_err(),
+        "Falha ao gravar bloco no arquivo temporário: No space left on device",
+        "O erro raiz de disco DEVE prevalecer sobre o erro secundário de canal fechado"
+    );
+
+    let res_writer_only = reconcile_stream_and_writer_results(Ok(10), Err("EIO".to_string()));
+    assert_eq!(res_writer_only.unwrap_err(), "EIO");
+
+    let res_stream_only = reconcile_stream_and_writer_results(Err("HTTP 500".to_string()), Ok(()));
+    assert_eq!(res_stream_only.unwrap_err(), "HTTP 500");
+
+    assert_eq!(reconcile_stream_and_writer_results(Ok(42), Ok(())), Ok(42));
+}
+
+#[tokio::test]
+async fn test_content_ec03_rejects_trailing_slash_empty_and_broken_symlink_before_network() {
+    use crate::modules::ipfs::content::download_file;
+    use tokio::net::TcpListener;
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_content_ec03").await;
+    let dir = guard.catalog_dir().clone();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+    let sha = "0x".to_string() + &"a".repeat(64);
+
+    let mut invalid_targets = vec![
+        "   ".to_string(),
+        format!("{}/", dir.join("subdir_inexistente").to_string_lossy()),
+        format!("{}\\", dir.join("arquivo_win").to_string_lossy()),
+    ];
+
+    #[cfg(unix)]
+    {
+        let broken_link = dir.join("link_quebrado.bin");
+        std::os::unix::fs::symlink(dir.join("alvo_inexistente.bin"), &broken_link).unwrap();
+        assert!(
+            !broken_link.exists(),
+            "Pré-condição: symlink deve estar quebrado"
+        );
+        invalid_targets.push(broken_link.to_string_lossy().to_string());
+    }
+
+    for target in invalid_targets {
+        let res = download_file(
+            &client,
+            IpfsDownloadOptions {
+                cid: cid.to_string(),
+                target_path: target.clone(),
+                expected_sha256: Some(sha.clone()),
+                overwrite: false,
+            },
+        )
+        .await;
+        assert!(
+            res.is_err(),
+            "Destino inválido '{target}' DEVE ser rejeitado"
+        );
+    }
+
+    assert!(
+        !listener_received_connection(&listener).await,
+        "Nenhuma conexão /cat pode ser aberta quando o destino é inválido"
+    );
+    assert_eq!(count_devos_download_temps(&dir), 0);
+}
+
+#[tokio::test]
+async fn test_content_rt04_corrupt_catalog_fails_fast_before_cat_and_temp_creation() {
+    use crate::modules::ipfs::content::download_file;
+    use crate::modules::ipfs::pinning::get_catalog_path;
+    use tokio::net::TcpListener;
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_content_rt04").await;
+    let dir = guard.catalog_dir().clone();
+    std::fs::write(get_catalog_path().unwrap(), b"{corrupt").unwrap();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+
+    let res = download_file(
+        &client,
+        IpfsDownloadOptions {
+            cid: "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco".to_string(),
+            target_path: dir.join("destino_rt04.bin").to_string_lossy().to_string(),
+            expected_sha256: None,
+            overwrite: false,
+        },
+    )
+    .await;
+
+    assert!(
+        res.is_err(),
+        "Catálogo corrompido DEVE abortar o download antes da transferência"
+    );
+    assert!(
+        !listener_received_connection(&listener).await,
+        "Nenhuma conexão /cat pode ser aberta com catálogo corrompido"
+    );
+    assert_eq!(count_devos_download_temps(&dir), 0);
+    assert!(!dir.join("destino_rt04.bin").exists());
+}
+
+#[tokio::test]
+async fn test_content_ec01_cancelled_download_future_removes_temp_file() {
+    use crate::modules::ipfs::content::download_file;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_content_ec01").await;
+    let dir = guard.catalog_dir().clone();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (started_tx, started_rx) = tokio::sync::oneshot::channel::<()>();
+
+    // Servidor /cat que envia um bloco parcial e trava indefinidamente (sem chunk terminal)
+    let srv = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5\r\nHello\r\n",
+                )
+                .await;
+            let _ = sock.flush().await;
+            let _ = started_tx.send(());
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            drop(sock);
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let target = dir.join("destino_cancelado.bin");
+    let download = download_file(
+        &client,
+        IpfsDownloadOptions {
+            cid: "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco".to_string(),
+            target_path: target.to_string_lossy().to_string(),
+            expected_sha256: Some("0x".to_string() + &"b".repeat(64)),
+            overwrite: false,
+        },
+    );
+
+    let cancel_after_stream_started = async {
+        let _ = started_rx.await;
+        // Garante que o `.tmp` foi criado e o stream está em andamento antes do cancelamento
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+
+    tokio::select! {
+        res = download => panic!("Download travado não deveria concluir: {res:?}"),
+        _ = cancel_after_stream_started => {}
+    }
+
+    // A future de download_file foi dropada pelo select!: o guard RAII deve ter removido o `.tmp`
+    assert_eq!(
+        count_devos_download_temps(&dir),
+        0,
+        "Cancelamento/drop da future DEVE remover o temporário .devos-dl-*.tmp"
+    );
+    assert!(
+        !target.exists(),
+        "Nada pode ser publicado após cancelamento"
+    );
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_content_rt03_upload_rejects_empty_path_and_control_chars_in_file_name() {
+    use crate::modules::ipfs::content::upload_file;
+
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
+
+    let empty = upload_file(
+        &client,
+        IpfsUploadOptions {
+            file_path: "   ".to_string(),
+            pin: false,
+            expected_sha256: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert!(empty.contains("vazio"), "Erro inesperado: {empty}");
+
+    #[cfg(unix)]
+    {
+        let temp_dir =
+            std::env::temp_dir().join(format!("devos_content_rt03_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+        let malicious = temp_dir.join("nome\r\nX-Injetado: 1.txt");
+        std::fs::write(&malicious, b"conteudo").unwrap();
+
+        let ctrl = upload_file(
+            &client,
+            IpfsUploadOptions {
+                file_path: malicious.to_string_lossy().to_string(),
+                pin: false,
+                expected_sha256: None,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            ctrl.contains("caracteres de controle"),
+            "Nome com caracteres de controle DEVE ser rejeitado antes do multipart: {ctrl}"
+        );
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
 }
