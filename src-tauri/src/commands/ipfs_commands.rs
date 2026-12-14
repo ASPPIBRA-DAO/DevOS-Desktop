@@ -183,7 +183,7 @@ pub async fn ipfs_query_providers(cid: String) -> Result<IpfsProvidersResult, St
 #[tauri::command]
 pub async fn ipfs_list_managed_pins() -> Result<Vec<crate::modules::ipfs::ManagedPinRecord>, String>
 {
-    Ok(crate::modules::ipfs::list_managed_pins())
+    crate::modules::ipfs::list_managed_pins()
 }
 
 /// Inicia o daemon Kubo pelo DevOS caso não esteja em execução.

@@ -219,7 +219,7 @@ async fn test_managed_pins_catalog_lifecycle() {
     let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_cat_test").await;
 
     let cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
-    assert!(!is_managed_pin(cid));
+    assert!(!is_managed_pin(cid).await.unwrap());
 
     let record = ManagedPinRecord {
         cid: cid.to_string(),
@@ -233,9 +233,9 @@ async fn test_managed_pins_catalog_lifecycle() {
     };
 
     register_managed_pin(record).expect("Registro de pin no catalogo");
-    assert!(is_managed_pin(cid));
+    assert!(is_managed_pin(cid).await.unwrap());
 
-    let list = list_managed_pins();
+    let list = list_managed_pins().expect("Leitura do catalogo");
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].cid, cid);
 
@@ -247,7 +247,7 @@ async fn test_managed_pins_catalog_lifecycle() {
 
     let removed = unregister_managed_pin(cid).expect("Remocao do registro");
     assert!(removed);
-    assert!(!is_managed_pin(cid));
+    assert!(!is_managed_pin(cid).await.unwrap());
 }
 
 #[tokio::test]
@@ -334,7 +334,7 @@ async fn test_upload_failure_does_not_register_in_catalog() {
 
     let res = upload_file(&client, options).await;
     assert!(res.is_err());
-    assert!(!is_managed_pin("qualquer_cid"));
+    assert!(!is_managed_pin("qualquer_cid").await.unwrap());
 }
 
 #[tokio::test]
@@ -1563,6 +1563,238 @@ async fn test_query_daemon_status_single_version_probe_and_parallel_telemetry() 
 }
 
 // ============================================================================
+// 2.5. Testes TDD de Regressão da Auditoria A-01 a A-16
+// ============================================================================
+
+#[tokio::test]
+async fn test_a02_corrupt_catalog_fails_closed_preserves_original_and_creates_single_backup() {
+    use crate::modules::ipfs::pinning::{
+        get_catalog_path, register_managed_pin, unregister_managed_pin,
+    };
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_a02_corrupt").await;
+    let catalog_path = get_catalog_path().unwrap();
+    let corrupt_payload = b"{\"broken_json\": [1, 2, ";
+    std::fs::write(&catalog_path, corrupt_payload).unwrap();
+
+    let rec = ManagedPinRecord {
+        cid: "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco".to_string(),
+        name: "novo.txt".to_string(),
+        original_sha256: "0x869d57418e4eddc6dc38e3af397ae37e0a4215222febd0120ae81818cebf1d3f"
+            .to_string(),
+        size_bytes: 51,
+        pinned_at_utc: "2026-12-13T00:00:00Z".to_string(),
+        pin_type: "recursive".to_string(),
+        origin: "devos_upload".to_string(),
+        repo_context: "shared_or_external".to_string(),
+    };
+
+    // 1ª tentativa deve falhar fechado e preservar o arquivo original intacto
+    let err1 = register_managed_pin(rec.clone());
+    assert!(
+        err1.is_err(),
+        "register_managed_pin DEVE falhar quando managed-pins.json está corrompido"
+    );
+    assert_eq!(
+        std::fs::read(&catalog_path).unwrap(),
+        corrupt_payload,
+        "Arquivo original corrompido NÃO pode ser sobrescrito"
+    );
+
+    // 2ª tentativa (unregister e register) continua falhando e NÃO duplica cópia .corrupt-*
+    assert!(unregister_managed_pin(&rec.cid).is_err());
+    assert!(register_managed_pin(rec).is_err());
+
+    let corrupt_backups: Vec<_> = std::fs::read_dir(guard.catalog_dir())
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("managed-pins.json.corrupt-")
+        })
+        .collect();
+    assert_eq!(
+        corrupt_backups.len(),
+        1,
+        "Deve criar exatamente uma única cópia de quarentena managed-pins.json.corrupt-<timestamp>"
+    );
+    assert_eq!(
+        std::fs::read(corrupt_backups[0].path()).unwrap(),
+        corrupt_payload
+    );
+}
+
+#[tokio::test]
+async fn test_a03_upload_sha_mismatch_uses_pin_false_without_pin_rm_and_propagates_catalog_error() {
+    use crate::modules::ipfs::content::upload_file;
+    use crate::modules::ipfs::pinning::get_catalog_path;
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_a03_upload").await;
+    let sample_path = guard.catalog_dir().join("amostra.txt");
+    std::fs::write(&sample_path, b"conteudo_teste_a03").unwrap();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let requests = Arc::new(Mutex::new(Vec::<String>::new()));
+    let requests_srv = requests.clone();
+
+    let server = tokio::spawn(async move {
+        for _ in 0..3 {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let mut buf = vec![0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let first_line = req.lines().next().unwrap_or_default().to_string();
+            requests_srv.lock().unwrap().push(first_line.clone());
+
+            let body = if first_line.contains("/api/v0/add") {
+                "{\"Name\":\"amostra.txt\",\"Hash\":\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\"}\n"
+            } else if first_line.contains("/api/v0/pin/add") {
+                "{\"Pins\":[\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\"]}"
+            } else {
+                "{\"Pins\":[]}"
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+
+    // Parte 1: expected_sha256 divergente -> deve enviar /add com pin=false e NUNCA chamar /pin/rm
+    let mismatch_res = upload_file(
+        &client,
+        IpfsUploadOptions {
+            file_path: sample_path.to_string_lossy().to_string(),
+            pin: true,
+            expected_sha256: Some(
+                "0x0000000000000000000000000000000000000000000000000000000000000000".to_string(),
+            ),
+        },
+    )
+    .await;
+    assert!(mismatch_res.is_err());
+
+    {
+        let seen = requests.lock().unwrap();
+        assert!(
+            seen.iter()
+                .any(|r| r.contains("/api/v0/add") && r.contains("pin=false")),
+            "Com expected_sha256 informado, /add DEVE iniciar com pin=false: {:?}",
+            *seen
+        );
+        assert!(
+            !seen.iter().any(|r| r.contains("/api/v0/pin/rm")),
+            "upload_file NUNCA deve chamar /pin/rm em rollback de hash: {:?}",
+            *seen
+        );
+    }
+
+    // Parte 2: catálogo corrompido após pin_add -> deve propagar Err informando que o pin existe mas não foi catalogado
+    let real_sha = crate::modules::ipfs::content::compute_file_sha256(&sample_path)
+        .unwrap()
+        .0;
+    std::fs::write(get_catalog_path().unwrap(), b"{corrupt").unwrap();
+
+    let cat_fail_res = upload_file(
+        &client,
+        IpfsUploadOptions {
+            file_path: sample_path.to_string_lossy().to_string(),
+            pin: true,
+            expected_sha256: Some(real_sha),
+        },
+    )
+    .await;
+    assert!(
+        cat_fail_res.is_err(),
+        "Falha em register_managed_pin NÃO pode ser ignorada em upload_file"
+    );
+    let err_msg = cat_fail_res.unwrap_err();
+    assert!(
+        err_msg.contains("QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco")
+            && err_msg.contains("catalog"),
+        "Erro deve informar explicitamente que o pin existe mas não foi catalogado: {err_msg}"
+    );
+
+    server.abort();
+}
+
+#[tokio::test]
+async fn test_a07_catalog_indexes_by_cid_and_repo_context_independently() {
+    use crate::modules::ipfs::pinning::{
+        find_managed_pin_in_context, is_managed_pin_in_context, list_managed_pins,
+        register_managed_pin, unregister_managed_pin_in_context,
+    };
+
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_a07_ctx").await;
+    let shared_cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    register_managed_pin(ManagedPinRecord {
+        cid: shared_cid.to_string(),
+        name: "doc_exclusivo.pdf".to_string(),
+        original_sha256: "0x1111111111111111111111111111111111111111111111111111111111111111"
+            .to_string(),
+        size_bytes: 100,
+        pinned_at_utc: "2026-12-13T00:00:00Z".to_string(),
+        pin_type: "recursive".to_string(),
+        origin: "devos_upload".to_string(),
+        repo_context: "devos_repo_aaaa1111".to_string(),
+    })
+    .unwrap();
+
+    register_managed_pin(ManagedPinRecord {
+        cid: shared_cid.to_string(),
+        name: "doc_externo.pdf".to_string(),
+        original_sha256: "0x2222222222222222222222222222222222222222222222222222222222222222"
+            .to_string(),
+        size_bytes: 100,
+        pinned_at_utc: "2026-12-13T00:01:00Z".to_string(),
+        pin_type: "recursive".to_string(),
+        origin: "devos_upload".to_string(),
+        repo_context: "shared_or_external".to_string(),
+    })
+    .unwrap();
+
+    // Deve preservar ambos os registros por possuírem repo_context distintos
+    let all = list_managed_pins().unwrap();
+    assert_eq!(
+        all.len(),
+        2,
+        "register_managed_pin deve indexar por (cid, repo_context) sem sobrescrever outro contexto"
+    );
+
+    assert!(is_managed_pin_in_context(shared_cid, "devos_repo_aaaa1111").unwrap());
+    assert!(is_managed_pin_in_context(shared_cid, "shared_or_external").unwrap());
+    assert!(!is_managed_pin_in_context(shared_cid, "devos_repo_outro").unwrap());
+
+    let rec_excl = find_managed_pin_in_context(shared_cid, "devos_repo_aaaa1111")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        rec_excl.original_sha256,
+        "0x1111111111111111111111111111111111111111111111111111111111111111"
+    );
+
+    let removed = unregister_managed_pin_in_context(shared_cid, "devos_repo_aaaa1111").unwrap();
+    assert!(removed);
+    assert!(!is_managed_pin_in_context(shared_cid, "devos_repo_aaaa1111").unwrap());
+    assert!(
+        is_managed_pin_in_context(shared_cid, "shared_or_external").unwrap(),
+        "Remover de um repo_context não deve afetar o registro em outro contexto"
+    );
+}
+
+// ============================================================================
 // 3. Testes Operacionais de Ambiente Host / Kubo Real (Isolados com #[ignore])
 // ============================================================================
 
@@ -1699,7 +1931,7 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
     .expect("Upload de arquivo_texto.txt deve suceder");
     assert_eq!(upload_text.sha256_checksum, text_sha256);
     assert!(upload_text.pinned);
-    assert!(is_managed_pin(&upload_text.cid));
+    assert!(is_managed_pin(&upload_text.cid).await.unwrap());
 
     let upload_special = ipfs_upload_file(IpfsUploadOptions {
         file_path: file_special_path.to_string_lossy().to_string(),

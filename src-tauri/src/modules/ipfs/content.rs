@@ -23,7 +23,7 @@ use super::daemon::DaemonManager;
 use super::models::{
     IpfsDownloadOptions, IpfsDownloadResult, IpfsUploadOptions, IpfsUploadResult, ManagedPinRecord,
 };
-use super::pinning::{list_managed_pins, register_managed_pin};
+use super::pinning::{find_managed_pin_in_context, register_managed_pin};
 
 const CHUNK_SIZE_BYTES: usize = 65536; // 64 KiB chunks para streaming
 
@@ -137,9 +137,12 @@ pub async fn upload_file(
     let stream = tokio_util::io::ReaderStream::new(hashing_reader);
     let body = reqwest::Body::wrap_stream(stream);
 
-    // 2. Transmitir para o Kubo via /api/v0/add com pin explícito
+    // 2. Transmitir para o Kubo via /api/v0/add.
+    // Se expected_sha256 foi informado, envia com pin=false e só fixa após comprovar o SHA-256
+    // dos bytes transmitidos, eliminando qualquer pin_rm de rollback em repositórios compartilhados.
+    let pin_during_add = options.pin && options.expected_sha256.is_none();
     let add_response = client
-        .add_file_multipart(&file_name, body, options.pin)
+        .add_file_multipart(&file_name, body, pin_during_add)
         .await?;
 
     let cid = add_response
@@ -155,17 +158,16 @@ pub async fn upload_file(
     let sha256_checksum = format!("0x{}", hex::encode(digest));
     let file_size = *total_bytes_arc.lock().unwrap_or_else(|p| p.into_inner());
 
-    // 4. Se um hash esperado foi especificado, validar contra os bytes transmitidos
+    // 4. Se um hash esperado foi especificado, validar contra os bytes transmitidos antes de fixar
     if let Some(ref expected) = options.expected_sha256 {
         let normalized_expected = normalize_hex_hash(expected);
         if sha256_checksum != normalized_expected {
-            // Em caso de divergência, desfaz a fixação no Kubo para não reter dados corrompidos
-            if options.pin {
-                let _ = client.pin_rm(&cid, true).await;
-            }
             return Err(format!(
                 "Integridade pós-transmissão violada: SHA-256 dos bytes transmitidos ('{sha256_checksum}') difere do esperado ('{normalized_expected}')."
             ));
+        }
+        if options.pin {
+            let _ = client.pin_add(&cid, true).await?;
         }
     }
 
@@ -182,7 +184,11 @@ pub async fn upload_file(
             origin: "devos_upload".to_string(),
             repo_context,
         };
-        let _ = register_managed_pin(record);
+        register_managed_pin(record).map_err(|e| {
+            format!(
+                "O pin existe no Kubo (CID '{cid}'), mas não foi catalogado em managed-pins.json: {e}"
+            )
+        })?;
     }
 
     Ok(IpfsUploadResult {
@@ -273,13 +279,20 @@ pub async fn download_file(
     let digest = hasher.finalize();
     let recovered_sha256 = format!("0x{}", hex::encode(digest));
 
-    // 3. Validação de integridade contra referência (informada ou buscada no catálogo)
-    let reference_sha256 = options.expected_sha256.or_else(|| {
-        list_managed_pins()
-            .into_iter()
-            .find(|r| r.cid == options.cid)
-            .map(|r| r.original_sha256)
-    });
+    // 3. Validação de integridade contra referência (informada ou buscada no catálogo do contexto ativo)
+    let reference_sha256 = match options.expected_sha256 {
+        Some(explicit) => Some(explicit),
+        None => {
+            let current_context = DaemonManager::get_repo_context().await;
+            match find_managed_pin_in_context(&options.cid, &current_context) {
+                Ok(rec) => rec.map(|r| r.original_sha256),
+                Err(e) => {
+                    let _ = fs::remove_file(&tmp_path);
+                    return Err(e);
+                }
+            }
+        }
+    };
 
     let mut integrity_matched = false;
     if let Some(ref ref_hash) = reference_sha256 {

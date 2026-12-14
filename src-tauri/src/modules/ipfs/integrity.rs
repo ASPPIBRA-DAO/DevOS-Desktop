@@ -9,11 +9,12 @@ use sha2::{Digest, Sha256};
 
 use super::client::KuboClient;
 use super::content::normalize_hex_hash;
+use super::daemon::DaemonManager;
 use super::models::{
     AvailabilityState, CustodyState, IntegrityState, IpfsAllPinsVerifyResult, IpfsCidCustodyStatus,
     IpfsPinType,
 };
-use super::pinning::{is_managed_pin, list_managed_pins};
+use super::pinning::find_managed_pin_in_context;
 
 /// Executa a auditoria completa de custódia e integridade para um CID específico.
 pub async fn verify_cid_custody(
@@ -25,16 +26,11 @@ pub async fn verify_cid_custody(
         return Err("CID de conteúdo ausente ou vazio.".to_string());
     }
 
-    // 1. Identificar se o CID é gerenciado pelo DevOS e buscar checksum original registrado
-    let is_managed = is_managed_pin(cid);
-    let registered_sha256 = if is_managed {
-        list_managed_pins()
-            .into_iter()
-            .find(|r| r.cid == cid)
-            .map(|r| r.original_sha256)
-    } else {
-        None
-    };
+    // 1. Identificar se o CID é gerenciado pelo DevOS no contexto ativo e buscar checksum original registrado
+    let current_context = DaemonManager::get_repo_context().await;
+    let managed_record = find_managed_pin_in_context(cid, &current_context)?;
+    let is_managed = managed_record.is_some();
+    let registered_sha256 = managed_record.map(|r| r.original_sha256);
 
     let target_expected_sha256 = expected_sha256.or(registered_sha256);
 
