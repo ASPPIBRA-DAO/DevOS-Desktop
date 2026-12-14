@@ -211,7 +211,7 @@ pub async fn ipfs_start_daemon() -> Result<IpfsDaemonStatus, String> {
 /// Daemons externos de terceiros são protegidos contra encerramento.
 #[tauri::command]
 pub async fn ipfs_stop_daemon() -> Result<IpfsDaemonStatus, String> {
-    let _ = DaemonManager::shutdown_if_spawned_by_devos();
+    let _ = DaemonManager::shutdown_if_spawned_by_devos().await;
     tokio::time::sleep(tokio::time::Duration::from_millis(300)).await;
     Ok(DaemonManager::get_status().await)
 }
@@ -219,7 +219,7 @@ pub async fn ipfs_stop_daemon() -> Result<IpfsDaemonStatus, String> {
 /// Reinicia o daemon DevOS gerenciado.
 #[tauri::command]
 pub async fn ipfs_restart_daemon() -> Result<IpfsDaemonStatus, String> {
-    let _ = DaemonManager::shutdown_if_spawned_by_devos();
+    let _ = DaemonManager::shutdown_if_spawned_by_devos().await;
     tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
     DaemonManager::start_daemon_if_needed().await?;
 

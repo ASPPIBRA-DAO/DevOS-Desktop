@@ -3,24 +3,38 @@
 //! Políticas de Segurança:
 //! 1. Nunca utiliza comandos de shell (`sh -c` ou `bash -c`).
 //! 2. Verifica a porta `127.0.0.1:5001` antes de qualquer tentativa de inicialização.
-//! 3. Não inicia processos concorrentes se uma instância já estiver respondendo.
-//! 4. Nunca encerra processos externos iniciados fora do ciclo do DevOS.
+//! 3. Serializa a partida com `tokio::sync::Mutex` sem manter `std::sync::MutexGuard` através de `.await`.
+//! 4. Colhe processos filhos encerrados via `try_wait()` (`reap_dead_child_locked`) antes de qualquer decisão de origem/exclusividade.
+//! 5. Nunca encerra processos externos iniciados fora do ciclo do DevOS.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::process::{Child, ChildStderr, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use super::client::KuboClient;
 use super::models::IpfsDaemonStatus;
 
+const LOOPBACK_API_MULTIADDR: &str = "/ip4/127.0.0.1/tcp/5001";
+const MAX_CAPTURED_STDERR_BYTES: usize = 8_192;
+const STARTUP_WATCH_STEPS: usize = 8;
+const STARTUP_WATCH_STEP_MS: u64 = 50;
+const GRACEFUL_SHUTDOWN_STEPS: usize = 30;
+const GRACEFUL_SHUTDOWN_STEP_MS: u64 = 100;
+
+static START_DAEMON_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static SPAWNED_DAEMON_CHILD: Mutex<Option<Child>> = Mutex::new(None);
 static SPAWNED_REPO_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
+static SPAWNED_SESSION_ID: AtomicU64 = AtomicU64::new(0);
+static VERIFIED_REPO_CACHE: Mutex<Option<(u64, PathBuf)>> = Mutex::new(None);
 
 #[cfg(test)]
 static EXCLUSIVE_REPO_OVERRIDE: Mutex<Option<bool>> = Mutex::new(None);
 
 #[cfg(test)]
-pub fn set_exclusive_repo_override_for_test(val: Option<bool>) {
+pub(crate) fn set_exclusive_repo_override_for_test(val: Option<bool>) {
     let mut g = EXCLUSIVE_REPO_OVERRIDE
         .lock()
         .unwrap_or_else(|p| p.into_inner());
@@ -28,9 +42,128 @@ pub fn set_exclusive_repo_override_for_test(val: Option<bool>) {
 }
 
 #[cfg(test)]
-pub fn set_spawned_repo_path_for_test(val: Option<PathBuf>) {
+pub(crate) fn set_spawned_repo_path_for_test(val: Option<PathBuf>) {
     let mut g = SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner());
     *g = val;
+    *VERIFIED_REPO_CACHE
+        .lock()
+        .unwrap_or_else(|p| p.into_inner()) = None;
+}
+
+#[cfg(test)]
+pub(crate) fn set_spawned_child_for_test(val: Option<Child>) {
+    let mut g = SPAWNED_DAEMON_CHILD
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    if let Some(mut prev) = g.take() {
+        let _ = prev.kill();
+        let _ = prev.wait();
+    }
+    SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
+    *VERIFIED_REPO_CACHE
+        .lock()
+        .unwrap_or_else(|p| p.into_inner()) = None;
+    *g = val;
+}
+
+/// Colhe o `Child` guardado caso já tenha encerrado ou retornado erro em `try_wait()`,
+/// limpando `SPAWNED_DAEMON_CHILD`, `SPAWNED_REPO_PATH` e o cache de `RepoPath` da sessão.
+fn reap_dead_child_locked(child_guard: &mut Option<Child>) -> bool {
+    if let Some(child) = child_guard.as_mut() {
+        match child.try_wait() {
+            Ok(None) => return true,
+            Ok(Some(status)) => {
+                log::warn!(
+                    "[IPFS Daemon] Processo filho Kubo encerrou (status: {status}); limpando estado de sessão."
+                );
+            }
+            Err(e) => {
+                log::warn!(
+                    "[IPFS Daemon] Falha em try_wait() do processo filho Kubo ({e}); limpando estado de sessão."
+                );
+            }
+        }
+        *child_guard = None;
+        *SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        *VERIFIED_REPO_CACHE
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = None;
+        SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
+    }
+    false
+}
+
+/// Drena continuamente a `stderr` do daemon em thread dedicada para evitar bloqueio de pipe
+/// em execuções longas, retendo até `MAX_CAPTURED_STDERR_BYTES` para diagnóstico de falha na partida.
+fn spawn_bounded_stderr_drain(mut stderr: ChildStderr) -> Arc<Mutex<Vec<u8>>> {
+    let captured = Arc::new(Mutex::new(Vec::with_capacity(1024)));
+    let captured_clone = captured.clone();
+    std::thread::spawn(move || {
+        let mut chunk = [0u8; 1024];
+        while let Ok(n) = stderr.read(&mut chunk) {
+            if n == 0 {
+                break;
+            }
+            let mut buf = captured_clone.lock().unwrap_or_else(|p| p.into_inner());
+            if buf.len() < MAX_CAPTURED_STDERR_BYTES {
+                let remaining = MAX_CAPTURED_STDERR_BYTES - buf.len();
+                let take = remaining.min(n);
+                buf.extend_from_slice(&chunk[..take]);
+            }
+        }
+    });
+    captured
+}
+
+/// Interpreta erros de inicialização capturados na `stderr` do Kubo, destacando conflitos de porta
+/// (API 5001, Gateway 8080, Swarm 4001) ou bloqueio concorrente de repositório (`repo.lock`).
+pub(crate) fn format_daemon_startup_error(exit_context: &str, raw_stderr: &str) -> String {
+    let trimmed = raw_stderr.trim();
+    let lower = trimmed.to_ascii_lowercase();
+
+    if lower.contains("address already in use") || lower.contains("bind:") {
+        let port_hint = if lower.contains("8080") {
+            "conflito na porta do Gateway HTTP (8080)"
+        } else if lower.contains("4001") {
+            "conflito na porta Swarm P2P (4001)"
+        } else if lower.contains("5001") {
+            "conflito na porta da API RPC (127.0.0.1:5001)"
+        } else {
+            "conflito de porta de rede (API/Gateway/Swarm já em uso)"
+        };
+        return format!(
+            "Falha ao iniciar 'ipfs daemon --init' ({port_hint}; {exit_context}): {trimmed}"
+        );
+    }
+
+    if lower.contains("repo.lock") || lower.contains("someone else has the lock") {
+        return format!(
+            "Falha ao iniciar 'ipfs daemon --init' (repositório bloqueado por outro processo Kubo; {exit_context}): {trimmed}"
+        );
+    }
+
+    if trimmed.is_empty() {
+        format!("Processo 'ipfs daemon --init' encerrou prematuramente ({exit_context}).")
+    } else {
+        format!("Processo 'ipfs daemon --init' encerrou prematuramente ({exit_context}): {trimmed}")
+    }
+}
+
+#[cfg(unix)]
+fn send_sigterm_unix(pid: u32) {
+    unsafe extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    const SIGTERM: i32 = 15;
+    if let Ok(pid_i32) = i32::try_from(pid)
+        && pid_i32 > 0
+    {
+        // SAFETY: `pid_i32` pertence ao `std::process::Child` ativo ainda não aguardado (`wait`),
+        // portanto o descritor de processo permanece válido na tabela do kernel até o reap.
+        unsafe {
+            let _ = kill(pid_i32, SIGTERM);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,15 +176,29 @@ pub enum DaemonOrigin {
 pub struct DaemonManager;
 
 impl DaemonManager {
-    /// Obtém o diretório de dados canônico dedicado para o repositório IPFS do DevOS ($APP_DATA_DIR/devos/ipfs).
+    /// Obtém o diretório de dados canônico dedicado para o repositório IPFS do DevOS (`$APP_DATA_DIR/devos/ipfs`).
     pub fn get_dedicated_devos_repo_dir() -> Option<PathBuf> {
         dirs::data_dir().map(|d| d.join("devos").join("ipfs"))
     }
 
+    /// Verifica sincronamente se há um `Child` iniciado pelo DevOS ainda vivo, colhendo-o caso tenha saído.
+    fn has_live_spawned_child() -> bool {
+        let mut guard = SPAWNED_DAEMON_CHILD
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        reap_dead_child_locked(&mut guard)
+    }
+
     /// Obtém o caminho efetivo do repositório Kubo.
-    /// Prioriza o caminho explicitamente mantido no estado do processo filho iniciado pelo DevOS.
-    /// Caso não tenha sido iniciado pelo DevOS, recorre ao IPFS_PATH do processo atual se definido.
+    /// Prioriza o caminho explicitamente mantido no estado do processo filho vivo iniciado pelo DevOS.
+    /// Caso não tenha sido iniciado pelo DevOS, recorre ao `IPFS_PATH` do processo atual se definido.
     pub fn get_effective_repo_path() -> Option<PathBuf> {
+        {
+            let mut child_guard = SPAWNED_DAEMON_CHILD
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            let _ = reap_dead_child_locked(&mut child_guard);
+        }
         if let Some(ref path) = *SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner()) {
             return Some(path.clone());
         }
@@ -62,10 +209,6 @@ impl DaemonManager {
     }
 
     /// Resolve o caminho executável do binário `ipfs` (Kubo).
-    ///
-    /// Primeiro testa se `ipfs` responde no `PATH` atual. Se não responder
-    /// (comum quando o app é iniciado por gerenciador gráfico de desktop sem shell interativo),
-    /// procura nos diretórios canônicos de usuário (~/.local/opt/kubo, ~/.local/bin) e do sistema (/usr/local/bin, /usr/bin).
     pub fn resolve_ipfs_binary() -> Option<PathBuf> {
         // 1. Tentar `ipfs` diretamente no PATH
         if let Ok(status) = Command::new("ipfs")
@@ -73,10 +216,9 @@ impl DaemonManager {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
+            && status.success()
         {
-            if status.success() {
-                return Some(PathBuf::from("ipfs"));
-            }
+            return Some(PathBuf::from("ipfs"));
         }
 
         // 2. Verificar diretórios canônicos do usuário
@@ -88,17 +230,15 @@ impl DaemonManager {
                 home_path.join(".bin/ipfs"),
             ];
             for candidate in user_candidates {
-                if candidate.is_file() {
-                    if let Ok(status) = Command::new(&candidate)
+                if candidate.is_file()
+                    && let Ok(status) = Command::new(&candidate)
                         .arg("version")
                         .stdout(Stdio::null())
                         .stderr(Stdio::null())
                         .status()
-                    {
-                        if status.success() {
-                            return Some(candidate);
-                        }
-                    }
+                    && status.success()
+                {
+                    return Some(candidate);
                 }
             }
         }
@@ -110,17 +250,15 @@ impl DaemonManager {
             PathBuf::from("/opt/kubo/ipfs"),
         ];
         for candidate in system_candidates {
-            if candidate.is_file() {
-                if let Ok(status) = Command::new(&candidate)
+            if candidate.is_file()
+                && let Ok(status) = Command::new(&candidate)
                     .arg("version")
                     .stdout(Stdio::null())
                     .stderr(Stdio::null())
                     .status()
-                {
-                    if status.success() {
-                        return Some(candidate);
-                    }
-                }
+                && status.success()
+            {
+                return Some(candidate);
             }
         }
 
@@ -135,11 +273,13 @@ impl DaemonManager {
     /// Identifica a origem do daemon: externo, gerido pelo DevOS ou inativo.
     pub async fn check_daemon_origin() -> DaemonOrigin {
         let client = KuboClient::new();
+        Self::check_daemon_origin_with_client(&client).await
+    }
+
+    pub(crate) async fn check_daemon_origin_with_client(client: &KuboClient) -> DaemonOrigin {
+        let has_live_child = Self::has_live_spawned_child();
         if client.is_alive().await {
-            let guard = SPAWNED_DAEMON_CHILD
-                .lock()
-                .unwrap_or_else(|p| p.into_inner());
-            if guard.is_some() {
+            if has_live_child && Self::has_live_spawned_child() {
                 DaemonOrigin::DevOsSpawned
             } else {
                 DaemonOrigin::External
@@ -149,71 +289,176 @@ impl DaemonManager {
         }
     }
 
-    /// Consulta o status completo do daemon local via cliente HTTP RPC, enriquecido com a origem do daemon.
+    /// Consulta o status completo do daemon local via cliente HTTP RPC, derivando `origin`
+    /// diretamente do estado do processo filho sem disparar um segundo `POST /version`.
     pub async fn get_status() -> IpfsDaemonStatus {
         let client = KuboClient::new();
+        Self::get_status_with_client(&client).await
+    }
+
+    pub(crate) async fn get_status_with_client(client: &KuboClient) -> IpfsDaemonStatus {
         let mut status = client.query_daemon_status().await;
         if status.running {
-            let origin = Self::check_daemon_origin().await;
-            status.origin = Some(match origin {
-                DaemonOrigin::DevOsSpawned => "DevOsSpawned".to_string(),
-                DaemonOrigin::External => "External".to_string(),
-                DaemonOrigin::Offline => "Offline".to_string(),
-            });
+            let origin_label = if Self::has_live_spawned_child() {
+                "DevOsSpawned"
+            } else {
+                "External"
+            };
+            status.origin = Some(origin_label.to_string());
         }
         status
     }
 
-    /// Tenta iniciar o `ipfs daemon` de forma segura caso ele não esteja ativo.
-    /// Configura explicitamente a variável IPFS_PATH apontando para o repositório dedicado.
-    pub async fn start_daemon_if_needed() -> Result<DaemonOrigin, String> {
-        let client = KuboClient::new();
-        if client.is_alive().await {
-            return Ok(DaemonOrigin::External);
+    /// Garante que o arquivo `config` do repositório dedicado restrinja `Addresses.API` exclusivamente a loopback.
+    fn enforce_loopback_api_config(bin_path: &Path, repo_dir: &Path) -> Result<(), String> {
+        let config_file = repo_dir.join("config");
+        if !config_file.exists() {
+            return Ok(());
         }
 
-        let bin_path = Self::resolve_ipfs_binary()
-            .ok_or_else(|| "Binário 'ipfs' (Kubo) não encontrado no PATH do sistema nem nos caminhos canônicos (~/.local/opt/kubo, ~/.local/bin, /usr/local/bin).".to_string())?;
+        let status = Command::new(bin_path)
+            .env("IPFS_PATH", repo_dir)
+            .args(["config", "Addresses.API", LOOPBACK_API_MULTIADDR])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| {
+                format!(
+                    "Falha ao executar 'ipfs config Addresses.API {LOOPBACK_API_MULTIADDR}': {e}"
+                )
+            })?;
 
-        let mut guard = SPAWNED_DAEMON_CHILD
-            .lock()
-            .unwrap_or_else(|p| p.into_inner());
-        if guard.is_some() {
+        if !status.success() {
+            return Err(format!(
+                "Comando 'ipfs config Addresses.API {LOOPBACK_API_MULTIADDR}' falhou com status {status}."
+            ));
+        }
+        Ok(())
+    }
+
+    /// Tenta iniciar o `ipfs daemon --init` de forma serializada e segura caso ele não esteja ativo.
+    ///
+    /// Fonte da flag `--init`: Kubo CLI Reference (`ipfs daemon --init` —
+    /// `https://docs.ipfs.tech/reference/kubo/cli/#ipfs-daemon`:
+    /// *"Initialize ipfs with default settings if not already initialized."*).
+    pub async fn start_daemon_if_needed() -> Result<DaemonOrigin, String> {
+        let _start_lock = START_DAEMON_MUTEX.lock().await;
+
+        let _ = Self::has_live_spawned_child();
+
+        let client = KuboClient::new();
+        if client.is_alive().await {
+            return if Self::has_live_spawned_child() {
+                Ok(DaemonOrigin::DevOsSpawned)
+            } else {
+                Ok(DaemonOrigin::External)
+            };
+        }
+
+        if Self::has_live_spawned_child() {
             return Ok(DaemonOrigin::DevOsSpawned);
         }
 
-        let dedicated_dir = Self::get_dedicated_devos_repo_dir();
+        let bin_path = Self::resolve_ipfs_binary().ok_or_else(|| {
+            "Binário 'ipfs' (Kubo) não encontrado no PATH do sistema nem nos caminhos canônicos (~/.local/opt/kubo, ~/.local/bin, /usr/local/bin).".to_string()
+        })?;
+
+        let dedicated_dir = Self::get_dedicated_devos_repo_dir().ok_or_else(|| {
+            "Não foi possível resolver o diretório de dados dedicado do DevOS para o repositório IPFS.".to_string()
+        })?;
+
+        std::fs::create_dir_all(&dedicated_dir).map_err(|e| {
+            format!(
+                "Falha ao criar diretório dedicado do repositório IPFS ('{}'): {e}",
+                dedicated_dir.display()
+            )
+        })?;
+
+        // Se o repositório já possui config, força API estritamente em loopback (/ip4/127.0.0.1/tcp/5001)
+        // antes de subir o daemon. Para repositórios novos, `ipfs daemon --init` já inicializa com
+        // `/ip4/127.0.0.1/tcp/5001` por padrão no Kubo (`config/init.go`).
+        Self::enforce_loopback_api_config(&bin_path, &dedicated_dir)?;
 
         let mut cmd = Command::new(&bin_path);
-        cmd.arg("daemon")
+        cmd.args(["daemon", "--init"])
+            .env("IPFS_PATH", &dedicated_dir)
+            .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
 
-        if let Some(ref dir) = dedicated_dir {
-            cmd.env("IPFS_PATH", dir);
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("Falha ao iniciar processo 'ipfs daemon --init': {e}"))?;
+
+        let stderr_buf = child.stderr.take().map(spawn_bounded_stderr_drain);
+
+        // Janela curta pós-spawn para detectar morte prematura (ex.: conflito nas portas 5001/8080/4001 ou repo.lock)
+        for _ in 0..STARTUP_WATCH_STEPS {
+            tokio::time::sleep(Duration::from_millis(STARTUP_WATCH_STEP_MS)).await;
+            match child.try_wait() {
+                Ok(None) => {}
+                Ok(Some(exit_status)) => {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    let stderr_text = stderr_buf
+                        .as_ref()
+                        .map(|b| {
+                            let guard = b.lock().unwrap_or_else(|p| p.into_inner());
+                            String::from_utf8_lossy(&guard).to_string()
+                        })
+                        .unwrap_or_default();
+                    return Err(format_daemon_startup_error(
+                        &format!("status {exit_status}"),
+                        &stderr_text,
+                    ));
+                }
+                Err(e) => {
+                    return Err(format!(
+                        "Falha ao monitorar processo recém-iniciado 'ipfs daemon --init': {e}"
+                    ));
+                }
+            }
         }
 
-        let child = cmd
-            .spawn()
-            .map_err(|e| format!("Falha ao iniciar processo 'ipfs daemon': {e}"))?;
-
-        *guard = Some(child);
-        let mut repo_guard = SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner());
-        *repo_guard = dedicated_dir;
+        {
+            let mut child_guard = SPAWNED_DAEMON_CHILD
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            let mut repo_guard = SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner());
+            let mut cache_guard = VERIFIED_REPO_CACHE
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
+            *cache_guard = None;
+            *repo_guard = Some(dedicated_dir);
+            *child_guard = Some(child);
+        }
 
         Ok(DaemonOrigin::DevOsSpawned)
     }
 
     /// Verifica se o daemon atual opera comprovadamente sobre um repositório exclusivo do DevOS.
     ///
-    /// Retorna `true` apenas se:
-    /// 1. A origem do processo for `DaemonOrigin::DevOsSpawned`; E
-    /// 2. O repositório apontar comprovadamente para um caminho isolado do DevOS
-    ///    (mantido no estado do processo filho ou em IPFS_PATH canônico).
+    /// Exige simultaneamente:
+    /// (a) `Child` iniciado pelo DevOS comprovadamente vivo (`reap_dead_child_locked`);
+    /// (b) `SPAWNED_REPO_PATH` canonicalizado contido dentro do diretório dedicado do DevOS;
+    /// (c) `RepoPath` retornado por `/api/v0/repo/stat` (`size-only=false`) do daemon vivo
+    ///     coincidindo (canonicalizado) com `SPAWNED_REPO_PATH`.
     ///
-    /// Em qualquer outro caso (daemon externo ou daemon utilizando o repositório padrão ~/.ipfs),
-    /// o repositório é estritamente considerado compartilhado.
+    /// Nota sobre `size-only`: conforme a documentação oficial do Kubo RPC
+    /// (`https://docs.ipfs.tech/reference/kubo/rpc/#api-v0-repo-stat`), `size-only=true`
+    /// documenta *"Only report RepoSize and StorageMax"*, podendo omitir `RepoPath`;
+    /// por isso esta verificação utiliza `get_repo_stat()` completo e faz cache de `RepoPath`
+    /// por sessão do `Child` (invalidado automaticamente quando o `Child` muda ou encerra).
     pub async fn is_exclusive_devos_repo() -> bool {
+        let client = KuboClient::new();
+        Self::is_exclusive_devos_repo_with_client(&client, Self::get_dedicated_devos_repo_dir())
+            .await
+    }
+
+    pub(crate) async fn is_exclusive_devos_repo_with_client(
+        client: &KuboClient,
+        dedicated_dir: Option<PathBuf>,
+    ) -> bool {
         #[cfg(test)]
         {
             if let Some(val) = *EXCLUSIVE_REPO_OVERRIDE
@@ -224,24 +469,84 @@ impl DaemonManager {
             }
         }
 
-        if Self::check_daemon_origin().await != DaemonOrigin::DevOsSpawned {
+        // (a) Exigir Child vivo e extrair session_id + SPAWNED_REPO_PATH atomicamente
+        let (session_id, spawned_repo) = {
+            let mut child_guard = SPAWNED_DAEMON_CHILD
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            if !reap_dead_child_locked(&mut child_guard) {
+                return false;
+            }
+            let sid = SPAWNED_SESSION_ID.load(Ordering::SeqCst);
+            let repo_opt = SPAWNED_REPO_PATH
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .clone();
+            match repo_opt {
+                Some(p) => (sid, p),
+                None => return false,
+            }
+        };
+
+        // (b) Exigir que SPAWNED_REPO_PATH canonicalizado esteja dentro do diretório dedicado do DevOS
+        let Some(devos_dedicated_dir) = dedicated_dir else {
+            return false;
+        };
+        let Ok(canon_spawned) = spawned_repo.canonicalize() else {
+            return false;
+        };
+        let Ok(canon_dedicated) = devos_dedicated_dir.canonicalize() else {
+            return false;
+        };
+        if !canon_spawned.starts_with(&canon_dedicated) {
             return false;
         }
 
-        if let Some(effective_path) = Self::get_effective_repo_path() {
-            if let Some(devos_repo_dir) = Self::get_dedicated_devos_repo_dir() {
-                let canon_effective = effective_path.canonicalize().unwrap_or(effective_path);
-                let canon_devos = devos_repo_dir.canonicalize().unwrap_or(devos_repo_dir);
-                return canon_effective.starts_with(canon_devos);
-            }
-        }
+        // (c) Consultar cache de sessão ou validar via /api/v0/repo/stat (size-only=false)
+        let cached_daemon_repo = {
+            let cache_guard = VERIFIED_REPO_CACHE
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            cache_guard
+                .as_ref()
+                .filter(|(cached_sid, _)| *cached_sid == session_id)
+                .map(|(_, path)| path.clone())
+        };
 
-        false
+        let canon_daemon_repo = if let Some(cached) = cached_daemon_repo {
+            cached
+        } else {
+            let Ok(stat) = client.get_repo_stat().await else {
+                return false;
+            };
+            let Some(raw_repo_path) = stat.repo_path.filter(|s| !s.trim().is_empty()) else {
+                return false;
+            };
+            let Ok(canon_live) = PathBuf::from(raw_repo_path).canonicalize() else {
+                return false;
+            };
+
+            // Revalida que o mesmo Child continua vivo antes de gravar o cache da sessão
+            let mut child_guard = SPAWNED_DAEMON_CHILD
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            if !reap_dead_child_locked(&mut child_guard)
+                || SPAWNED_SESSION_ID.load(Ordering::SeqCst) != session_id
+            {
+                return false;
+            }
+            *VERIFIED_REPO_CACHE
+                .lock()
+                .unwrap_or_else(|p| p.into_inner()) = Some((session_id, canon_live.clone()));
+            canon_live
+        };
+
+        canon_daemon_repo == canon_spawned
     }
 
     /// Obtém o identificador estável de contexto do repositório ativo.
     /// Combina o identificador canônico dedicado da instalação e o PeerID do nó.
-    /// Em nós externos ou repositórios compartilhados, retorna 'shared_or_external'.
+    /// Em nós externos ou repositórios compartilhados, retorna `'shared_or_external'`.
     pub async fn get_repo_context() -> String {
         let is_exclusive = Self::is_exclusive_devos_repo().await;
         if is_exclusive {
@@ -255,10 +560,10 @@ impl DaemonManager {
                 .unwrap_or_else(|| "devos_dedicated".to_string());
 
             let client = KuboClient::new();
-            if let Ok(node_id) = client.get_node_id().await {
-                if let Some(id) = node_id.id {
-                    return format!("devos_repo_{path_fingerprint}_peer_{id}");
-                }
+            if let Ok(node_id) = client.get_node_id().await
+                && let Some(id) = node_id.id
+            {
+                return format!("devos_repo_{path_fingerprint}_peer_{id}");
             }
             format!("devos_repo_{path_fingerprint}")
         } else {
@@ -266,24 +571,73 @@ impl DaemonManager {
         }
     }
 
-    /// Encerra controladamente o daemon SOMENTE se ele tiver sido iniciado pelo DevOS.
-    pub fn shutdown_if_spawned_by_devos() -> Result<bool, String> {
-        let mut guard = SPAWNED_DAEMON_CHILD
-            .lock()
-            .unwrap_or_else(|p| p.into_inner());
-        let mut repo_guard = SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner());
-        *repo_guard = None;
+    /// Encerra controladamente o daemon SOMENTE se ele tiver sido iniciado pelo DevOS e ainda estiver vivo.
+    ///
+    /// Tenta encerramento gracioso via `/api/v0/shutdown` e `SIGTERM` (Unix), aguardando até ~3 s
+    /// com `try_wait()` antes de recorrer a `kill()` forçado.
+    pub async fn shutdown_if_spawned_by_devos() -> Result<bool, String> {
+        let client = KuboClient::new();
+        Self::shutdown_if_spawned_by_devos_with_client(&client).await
+    }
 
-        if let Some(mut child) = guard.take() {
-            log::info!(
-                "[IPFS Daemon] Encerrando daemon iniciado pelo DevOS (PID: {:?})",
-                child.id()
+    pub(crate) async fn shutdown_if_spawned_by_devos_with_client(
+        client: &KuboClient,
+    ) -> Result<bool, String> {
+        let child_opt = {
+            let mut child_guard = SPAWNED_DAEMON_CHILD
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            if !reap_dead_child_locked(&mut child_guard) {
+                return Ok(false);
+            }
+            let taken = child_guard.take();
+            *SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner()) = None;
+            *VERIFIED_REPO_CACHE
+                .lock()
+                .unwrap_or_else(|p| p.into_inner()) = None;
+            SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
+            taken
+        };
+
+        let Some(mut child) = child_opt else {
+            return Ok(false);
+        };
+
+        let pid = child.id();
+        log::info!(
+            "[IPFS Daemon] Encerrando graciosamente daemon iniciado pelo DevOS (PID: {pid})"
+        );
+
+        // 1. Solicitar encerramento gracioso via RPC (/api/v0/shutdown) e SIGTERM (Unix)
+        let _ = client.shutdown().await;
+        #[cfg(unix)]
+        if matches!(child.try_wait(), Ok(None)) {
+            send_sigterm_unix(pid);
+        }
+
+        // 2. Aguardar até ~3 s com try_wait() sem bloquear o runtime assíncrono
+        for _ in 0..GRACEFUL_SHUTDOWN_STEPS {
+            match child.try_wait() {
+                Ok(Some(_)) => return Ok(true),
+                Ok(None) => {
+                    tokio::time::sleep(Duration::from_millis(GRACEFUL_SHUTDOWN_STEP_MS)).await;
+                }
+                Err(e) => {
+                    log::warn!("[IPFS Daemon] Erro em try_wait durante shutdown (PID {pid}): {e}");
+                    break;
+                }
+            }
+        }
+
+        // 3. Fallback para kill() caso o processo não tenha encerrado após ~3 s
+        if matches!(child.try_wait(), Ok(None)) {
+            log::warn!(
+                "[IPFS Daemon] Daemon (PID: {pid}) não encerrou em 3 s; enviando kill() forçado."
             );
             let _ = child.kill();
-            let _ = child.wait();
-            Ok(true)
-        } else {
-            Ok(false)
+            let _ = tokio::task::spawn_blocking(move || child.wait()).await;
         }
+
+        Ok(true)
     }
 }

@@ -20,7 +20,8 @@ use crate::modules::ipfs::client::{
     parse_pin_verify_ndjson, parse_routing_findprovs_ndjson, validate_cid, validate_multiaddr,
 };
 use crate::modules::ipfs::daemon::{
-    DaemonManager, set_exclusive_repo_override_for_test, set_spawned_repo_path_for_test,
+    DaemonManager, set_exclusive_repo_override_for_test, set_spawned_child_for_test,
+    set_spawned_repo_path_for_test,
 };
 use crate::modules::ipfs::models::*;
 use crate::modules::ipfs::pinning::set_custom_catalog_dir;
@@ -41,6 +42,7 @@ impl GlobalIpfsTestGuard {
         let lock = GLOBAL_IPFS_STATE_LOCK.lock().await;
         set_custom_catalog_dir(None);
         set_exclusive_repo_override_for_test(None);
+        set_spawned_child_for_test(None);
         set_spawned_repo_path_for_test(None);
         Self {
             _lock: lock,
@@ -54,6 +56,7 @@ impl GlobalIpfsTestGuard {
         std::fs::create_dir_all(&dir).expect("Criar diretório temporário isolado de catálogo");
 
         set_exclusive_repo_override_for_test(None);
+        set_spawned_child_for_test(None);
         set_spawned_repo_path_for_test(None);
         set_custom_catalog_dir(Some(dir.clone()));
 
@@ -75,6 +78,7 @@ impl Drop for GlobalIpfsTestGuard {
         // Ordem estrita: limpa ponteiros globais ANTES de remover o diretório físico
         set_custom_catalog_dir(None);
         set_exclusive_repo_override_for_test(None);
+        set_spawned_child_for_test(None);
         set_spawned_repo_path_for_test(None);
         if let Some(ref dir) = self.temp_dir {
             let _ = std::fs::remove_dir_all(dir);
@@ -1794,6 +1798,339 @@ async fn test_a07_catalog_indexes_by_cid_and_repo_context_independently() {
     );
 }
 
+#[cfg(target_os = "linux")]
+async fn wait_until_child_is_zombie(pid: u32) {
+    let stat_path = format!("/proc/{pid}/stat");
+    for _ in 0..100 {
+        if let Ok(stat) = std::fs::read_to_string(&stat_path)
+            && stat.contains(") Z ")
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn wait_until_child_is_zombie(_pid: u32) {
+    tokio::time::sleep(Duration::from_millis(300)).await;
+}
+
+#[tokio::test]
+async fn test_a01_reaps_dead_child_and_classifies_live_daemon_as_external() {
+    use crate::modules::ipfs::daemon::DaemonOrigin;
+    use std::process::Command;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_a01_reap").await;
+    let dedicated_repo = guard.catalog_dir().join("ipfs_repo");
+    std::fs::create_dir_all(&dedicated_repo).unwrap();
+
+    // Cria um Child real que termina imediatamente ("true"), aguardando estado Z (zombie não colhido) no kernel
+    let dead_child = Command::new("true")
+        .spawn()
+        .expect("Spawn de processo true");
+    wait_until_child_is_zombie(dead_child.id()).await;
+
+    set_spawned_child_for_test(Some(dead_child));
+    set_spawned_repo_path_for_test(Some(dedicated_repo));
+
+    // Servidor mock simulando um daemon externo que subiu posteriormente na mesma porta
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv = tokio::spawn(async move {
+        for _ in 0..4 {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let body = r#"{"Version":"0.43.1","Commit":"abc"}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let origin = DaemonManager::check_daemon_origin_with_client(&client).await;
+
+    assert_eq!(
+        origin,
+        DaemonOrigin::External,
+        "Child morto DEVE ser colhido via try_wait() e daemon vivo classificado como External"
+    );
+    assert!(
+        DaemonManager::get_effective_repo_path().is_none() || std::env::var("IPFS_PATH").is_ok(),
+        "SPAWNED_REPO_PATH DEVE ser limpo ao colher Child morto"
+    );
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_a01_is_exclusive_devos_repo_verifies_and_caches_canonical_kubo_repo_path() {
+    use std::process::Command;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_a01_repopath").await;
+    let dedicated_root = guard.catalog_dir().join("devos_dedicated");
+    let dedicated_repo = dedicated_root.join("ipfs");
+    let external_repo = guard.catalog_dir().join("external_shared_ipfs");
+    std::fs::create_dir_all(&dedicated_repo).unwrap();
+    std::fs::create_dir_all(&external_repo).unwrap();
+
+    // Caso 1: Child vivo, SPAWNED_REPO_PATH dentro de dedicated_root, mas Kubo /repo/stat reporta external_repo
+    let live_child_1 = Command::new("sleep").arg("30").spawn().unwrap();
+    set_spawned_child_for_test(Some(live_child_1));
+    set_spawned_repo_path_for_test(Some(dedicated_repo.clone()));
+
+    let ext_repo_str = external_repo.to_string_lossy().to_string();
+    let listener1 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port1 = listener1.local_addr().unwrap().port();
+    let srv1 = tokio::spawn(async move {
+        for _ in 0..4 {
+            let Ok((mut sock, _)) = listener1.accept().await else {
+                break;
+            };
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let body = if req.contains("/repo/stat") {
+                serde_json::json!({
+                    "RepoSize": 1024,
+                    "StorageMax": 10000,
+                    "NumObjects": 5,
+                    "RepoPath": ext_repo_str,
+                    "Version": "fs-repo@16"
+                })
+                .to_string()
+            } else {
+                r#"{"Version":"0.43.1","Commit":"abc"}"#.to_string()
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let client1 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port1}/api/v0"));
+    let is_excl_mismatch =
+        DaemonManager::is_exclusive_devos_repo_with_client(&client1, Some(dedicated_root.clone()))
+            .await;
+    assert!(
+        !is_excl_mismatch,
+        "Quando /repo/stat.RepoPath diverge de SPAWNED_REPO_PATH, is_exclusive_devos_repo DEVE retornar false"
+    );
+    srv1.abort();
+
+    // Caso 2: Novo Child vivo e /repo/stat.RepoPath coincide (canonicalizado) -> retorna true e faz cache por sessão
+    let live_child_2 = Command::new("sleep").arg("30").spawn().unwrap();
+    set_spawned_child_for_test(Some(live_child_2));
+    set_spawned_repo_path_for_test(Some(dedicated_repo.clone()));
+
+    let ded_repo_str = dedicated_repo.to_string_lossy().to_string();
+    let repo_stat_hits = Arc::new(AtomicUsize::new(0));
+    let repo_stat_hits_srv = repo_stat_hits.clone();
+    let listener2 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port2 = listener2.local_addr().unwrap().port();
+    let srv2 = tokio::spawn(async move {
+        for _ in 0..6 {
+            let Ok((mut sock, _)) = listener2.accept().await else {
+                break;
+            };
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let first_line = req.lines().next().unwrap_or_default();
+            let body = if first_line.contains("/repo/stat") {
+                assert!(
+                    !first_line.contains("size-only=true"),
+                    "Validação de RepoPath não pode usar size-only=true (que omite RepoPath na doc do Kubo)"
+                );
+                repo_stat_hits_srv.fetch_add(1, Ordering::SeqCst);
+                serde_json::json!({
+                    "RepoSize": 1024,
+                    "StorageMax": 10000,
+                    "NumObjects": 5,
+                    "RepoPath": ded_repo_str,
+                    "Version": "fs-repo@16"
+                })
+                .to_string()
+            } else {
+                r#"{"Version":"0.43.1","Commit":"abc"}"#.to_string()
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let client2 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port2}/api/v0"));
+    assert!(
+        DaemonManager::is_exclusive_devos_repo_with_client(&client2, Some(dedicated_root.clone()))
+            .await
+    );
+    assert_eq!(repo_stat_hits.load(Ordering::SeqCst), 1);
+
+    // Segunda chamada na mesma sessão do Child deve reutilizar o cache sem novo /repo/stat
+    assert!(
+        DaemonManager::is_exclusive_devos_repo_with_client(&client2, Some(dedicated_root)).await
+    );
+    assert_eq!(
+        repo_stat_hits.load(Ordering::SeqCst),
+        1,
+        "RepoPath verificado deve ficar em cache durante a sessão do mesmo Child"
+    );
+
+    srv2.abort();
+}
+
+#[tokio::test]
+async fn test_a14_get_status_derives_origin_without_second_version_probe() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let _guard = GlobalIpfsTestGuard::acquire().await;
+    let version_hits = Arc::new(AtomicUsize::new(0));
+    let version_hits_srv = version_hits.clone();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv = tokio::spawn(async move {
+        for _ in 0..6 {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let first = req.lines().next().unwrap_or_default();
+            let body = if first.contains("/api/v0/version") {
+                version_hits_srv.fetch_add(1, Ordering::SeqCst);
+                r#"{"Version":"0.43.1","Commit":"abc"}"#
+            } else if first.contains("/api/v0/id") {
+                r#"{"ID":"12D3KooWTest"}"#
+            } else if first.contains("/api/v0/repo/stat") {
+                r#"{"RepoSize":2048,"StorageMax":99999}"#
+            } else {
+                r#"{"Peers":[]}"#
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let status = DaemonManager::get_status_with_client(&client).await;
+
+    assert!(status.running);
+    assert_eq!(status.origin.as_deref(), Some("External"));
+    assert_eq!(
+        version_hits.load(Ordering::SeqCst),
+        1,
+        "get_status NÃO deve disparar um segundo POST /version redundante"
+    );
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_a01_graceful_shutdown_and_startup_port_conflict_diagnostics() {
+    use crate::modules::ipfs::daemon::format_daemon_startup_error;
+    use std::process::Command;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let _guard = GlobalIpfsTestGuard::acquire().await;
+
+    // 1. Diagnóstico claro de conflito de porta Gateway/Swarm/API e repo.lock
+    let gw_err = format_daemon_startup_error(
+        "status exit status: 1",
+        "Error: serveHTTPGateway: manet.Listen(/ip4/127.0.0.1/tcp/8080) failed: listen tcp4 127.0.0.1:8080: bind: address already in use",
+    );
+    assert!(gw_err.contains("Gateway HTTP (8080)"));
+
+    let swarm_err = format_daemon_startup_error(
+        "status exit status: 1",
+        "Error: listen tcp4 0.0.0.0:4001: bind: address already in use",
+    );
+    assert!(swarm_err.contains("Swarm P2P (4001)"));
+
+    // 2. Quando Child já morreu, shutdown_if_spawned_by_devos colhe o Child e NUNCA envia /shutdown ao daemon externo
+    let dead_child = Command::new("true").spawn().unwrap();
+    wait_until_child_is_zombie(dead_child.id()).await;
+    set_spawned_child_for_test(Some(dead_child));
+
+    let shutdown_hits = Arc::new(AtomicUsize::new(0));
+    let shutdown_hits_srv = shutdown_hits.clone();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv = tokio::spawn(async move {
+        for _ in 0..4 {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let mut buf = [0u8; 1024];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            if String::from_utf8_lossy(&buf[..n]).contains("/api/v0/shutdown") {
+                shutdown_hits_srv.fetch_add(1, Ordering::SeqCst);
+            }
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+                .await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let stopped_dead = DaemonManager::shutdown_if_spawned_by_devos_with_client(&client)
+        .await
+        .unwrap();
+    assert!(!stopped_dead);
+    assert_eq!(
+        shutdown_hits.load(Ordering::SeqCst),
+        0,
+        "Não deve enviar /shutdown a daemon externo se o Child do DevOS já morreu"
+    );
+
+    // 3. Quando Child está vivo, solicita /api/v0/shutdown + SIGTERM e encerra graciosamente
+    let live_child = Command::new("sleep").arg("30").spawn().unwrap();
+    set_spawned_child_for_test(Some(live_child));
+
+    let stopped_live = DaemonManager::shutdown_if_spawned_by_devos_with_client(&client)
+        .await
+        .unwrap();
+    assert!(stopped_live);
+    assert_eq!(
+        shutdown_hits.load(Ordering::SeqCst),
+        1,
+        "Deve solicitar encerramento gracioso via /api/v0/shutdown"
+    );
+
+    srv.abort();
+}
+
 // ============================================================================
 // 3. Testes Operacionais de Ambiente Host / Kubo Real (Isolados com #[ignore])
 // ============================================================================
@@ -2155,7 +2492,7 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
     let _ = fs::remove_dir_all(&node2_dir);
     let _ = fs::remove_dir_all(&test_dir);
 
-    let shutdown_res = DaemonManager::shutdown_if_spawned_by_devos();
+    let shutdown_res = DaemonManager::shutdown_if_spawned_by_devos().await;
     assert!(shutdown_res.is_ok());
 }
 

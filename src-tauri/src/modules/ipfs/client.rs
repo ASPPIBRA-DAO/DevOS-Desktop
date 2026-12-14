@@ -109,6 +109,23 @@ impl KuboClient {
         }
     }
 
+    /// Solicita encerramento gracioso ao daemon Kubo via `/api/v0/shutdown`.
+    ///
+    /// Fonte: Kubo RPC API Reference (`/api/v0/shutdown` — `https://docs.ipfs.tech/reference/kubo/rpc/#api-v0-shutdown`).
+    pub async fn shutdown(&self) -> Result<(), String> {
+        let url = self.endpoint_url("shutdown")?;
+        let res = self
+            .client
+            .post(&url)
+            .timeout(Duration::from_secs(STATUS_TIMEOUT_SECS))
+            .send()
+            .await
+            .map_err(|e| format!("Falha de conexão com Kubo RPC (/shutdown): {e}"))?;
+
+        let _ = ensure_success_status(res, "/shutdown").await?;
+        Ok(())
+    }
+
     /// Obtém a versão do Kubo (`/api/v0/version`).
     pub async fn get_version(&self) -> Result<KuboVersionResponse, String> {
         let url = self.endpoint_url("version")?;
