@@ -97,6 +97,7 @@ export type CustodyState =
   | 'NOT_PINNED'
   | 'DIRECT_PIN'
   | 'RECURSIVE_PIN'
+  | 'INDIRECT_PIN'
   | 'INCOMPLETE_PIN';
 
 export type AvailabilityState =

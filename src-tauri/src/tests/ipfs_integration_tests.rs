@@ -367,11 +367,56 @@ async fn test_ipfs_download_rejects_empty_cid_or_invalid_dir() {
 #[tokio::test]
 async fn test_offline_recovery_does_not_confirm_decentralized_availability() {
     use crate::modules::ipfs::integrity::verify_cid_custody;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
 
     let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_offline_rec").await;
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
+    // Nó Kubo local responde com blocos presentes offline, mas /routing/findprovs falha (ex.: nó sem DHT)
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+
+            if first.contains("/api/v0/cat") {
+                let _ = sock
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5\r\nlocal\r\n0\r\n\r\n",
+                    )
+                    .await;
+            } else if first.contains("/api/v0/routing/findprovs") {
+                let err_body = r#"{"Message":"routing: not supported","Code":0,"Type":"error"}"#;
+                let resp = format!(
+                    "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                    err_body.len(),
+                    err_body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            } else {
+                let body = if first.contains("/api/v0/pin/ls") {
+                    r#"{"Keys":{"bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi":{"Type":"recursive"}}}"#
+                } else {
+                    ""
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
     let report = verify_cid_custody(&client, cid, None)
         .await
         .expect("Auditoria de custódia");
@@ -383,6 +428,7 @@ async fn test_offline_recovery_does_not_confirm_decentralized_availability() {
     );
     assert_eq!(report.availability, AvailabilityState::LookupFailed);
     assert_eq!(report.integrity, IntegrityState::Pending);
+    srv.abort();
 }
 
 #[test]
@@ -682,18 +728,60 @@ fn test_upload_terminal_error_response_aborts_operation() {
 #[tokio::test]
 async fn test_remote_node_recovery_remains_unverified_without_second_node() {
     use crate::modules::ipfs::integrity::verify_cid_custody;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
 
     let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_remote_rec").await;
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let test_cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+
+            if first.contains("/api/v0/pin/ls") {
+                let err_body = r#"{"Message":"path 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' is not pinned","Code":0,"Type":"error"}"#;
+                let resp = format!(
+                    "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                    err_body.len(),
+                    err_body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            } else if first.contains("/api/v0/refs") {
+                let err_body = r#"{"Message":"block was not found locally (offline)","Code":0,"Type":"error"}"#;
+                let resp = format!(
+                    "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                    err_body.len(),
+                    err_body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            } else {
+                let _ = sock
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+                    )
+                    .await;
+            }
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
     let custody_status = verify_cid_custody(&client, test_cid, None).await.unwrap();
 
+    assert_eq!(custody_status.availability, AvailabilityState::Unverified);
     assert_ne!(
         custody_status.availability,
         AvailabilityState::RecoveryConfirmed,
         "Recuperação confirmada requer evidência física de múltiplos nós independentes"
     );
+    srv.abort();
 }
 
 #[tokio::test]
@@ -1630,12 +1718,38 @@ async fn test_a02_corrupt_catalog_fails_closed_preserves_original_and_creates_si
     );
 }
 
+async fn read_mock_http_request(sock: &mut tokio::net::TcpStream) -> String {
+    use tokio::io::AsyncReadExt;
+
+    let mut data = Vec::with_capacity(4096);
+    let mut chunk = [0u8; 2048];
+    loop {
+        let Ok(Ok(n)) =
+            tokio::time::timeout(Duration::from_millis(500), sock.read(&mut chunk)).await
+        else {
+            break;
+        };
+        if n == 0 {
+            break;
+        }
+        data.extend_from_slice(&chunk[..n]);
+        let text = String::from_utf8_lossy(&data);
+        if let Some((headers, body)) = text.split_once("\r\n\r\n") {
+            let is_multipart = headers.to_ascii_lowercase().contains("multipart/form-data");
+            if !is_multipart || body.trim_end().ends_with("--") {
+                break;
+            }
+        }
+    }
+    String::from_utf8_lossy(&data).to_string()
+}
+
 #[tokio::test]
 async fn test_a03_upload_sha_mismatch_uses_pin_false_without_pin_rm_and_propagates_catalog_error() {
     use crate::modules::ipfs::content::upload_file;
     use crate::modules::ipfs::pinning::get_catalog_path;
     use std::sync::{Arc, Mutex};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::io::AsyncWriteExt;
     use tokio::net::TcpListener;
 
     let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_a03_upload").await;
@@ -1652,9 +1766,7 @@ async fn test_a03_upload_sha_mismatch_uses_pin_false_without_pin_rm_and_propagat
             let Ok((mut sock, _)) = listener.accept().await else {
                 break;
             };
-            let mut buf = vec![0u8; 4096];
-            let n = sock.read(&mut buf).await.unwrap_or(0);
-            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let req = read_mock_http_request(&mut sock).await;
             let first_line = req.lines().next().unwrap_or_default().to_string();
             requests_srv.lock().unwrap().push(first_line.clone());
 
@@ -1671,6 +1783,7 @@ async fn test_a03_upload_sha_mismatch_uses_pin_false_without_pin_rm_and_propagat
                 body
             );
             let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
         }
     });
 
@@ -2366,7 +2479,7 @@ async fn test_a12_sha256_validation_rejects_invalid_before_network_and_accepts_u
     use sha2::Sha256;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::io::AsyncWriteExt;
     use tokio::net::TcpListener;
 
     let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_a12_sha").await;
@@ -2382,13 +2495,8 @@ async fn test_a12_sha256_validation_rejects_invalid_before_network_and_accepts_u
     let srv = tokio::spawn(async move {
         while let Ok((mut sock, _)) = listener.accept().await {
             net_hits_srv.fetch_add(1, Ordering::SeqCst);
-            let mut buf = [0u8; 4096];
-            let n = sock.read(&mut buf).await.unwrap_or(0);
-            let first = String::from_utf8_lossy(&buf[..n])
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .to_string();
+            let req = read_mock_http_request(&mut sock).await;
+            let first = req.lines().next().unwrap_or_default().to_string();
             let body = if first.contains("/api/v0/add") {
                 "{\"Name\":\"doc.txt\",\"Hash\":\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\"}\n"
             } else {
@@ -2400,6 +2508,7 @@ async fn test_a12_sha256_validation_rejects_invalid_before_network_and_accepts_u
                 body
             );
             let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
         }
     });
 
@@ -2490,6 +2599,282 @@ async fn test_a12_sha256_validation_rejects_invalid_before_network_and_accepts_u
     assert_eq!(net_hits.load(Ordering::SeqCst), hits_before_dir);
 
     srv.abort();
+}
+
+#[tokio::test]
+async fn test_a05_zero_byte_content_directory_custody_and_pin_ls_error_propagation() {
+    use crate::modules::ipfs::integrity::verify_cid_custody;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_a05_custody").await;
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+    let empty_sha = "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    // 1. Arquivo de 0 bytes fixado recursivamente -> Custody=RecursivePin e Integrity=Confirmed
+    let listener1 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port1 = listener1.local_addr().unwrap().port();
+    let srv1 = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener1.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+
+            if first.contains("/api/v0/cat") {
+                let _ = sock
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n",
+                    )
+                    .await;
+            } else {
+                let body = if first.contains("/api/v0/pin/ls") {
+                    r#"{"Keys":{"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco":{"Type":"recursive"}}}"#
+                } else if first.contains("/api/v0/refs") {
+                    ""
+                } else {
+                    "{\"ID\":\"12D3KooWPeer1\",\"Type\":1}\n"
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        }
+    });
+
+    let client1 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port1}/api/v0")).unwrap();
+    let empty_status = verify_cid_custody(&client1, cid, Some(empty_sha.to_string()))
+        .await
+        .expect("Auditoria de arquivo de 0 bytes");
+    assert_eq!(
+        empty_status.custody,
+        CustodyState::RecursivePin,
+        "Arquivo de 0 bytes com DAG presente NÃO pode ser classificado como IncompletePin"
+    );
+    assert_eq!(
+        empty_status.integrity,
+        IntegrityState::Confirmed,
+        "Arquivo de 0 bytes deve confirmar SHA-256 vazio"
+    );
+    assert_eq!(empty_status.recovered_sha256.as_deref(), Some(empty_sha));
+    srv1.abort();
+
+    // 2. Diretório UnixFS fixado: /refs confirma DAG local, /cat retorna "this dag node is a directory" -> RecursivePin + Pending
+    let listener2 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port2 = listener2.local_addr().unwrap().port();
+    let srv2 = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener2.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+
+            if first.contains("/api/v0/cat") {
+                let err_body =
+                    r#"{"Message":"this dag node is a directory","Code":0,"Type":"error"}"#;
+                let resp = format!(
+                    "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                    err_body.len(),
+                    err_body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            } else {
+                let body = if first.contains("/api/v0/pin/ls") {
+                    r#"{"Keys":{"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco":{"Type":"recursive"}}}"#
+                } else if first.contains("/api/v0/refs") {
+                    "{\"Ref\":\"QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\",\"Err\":\"\"}\n"
+                } else {
+                    ""
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        }
+    });
+
+    let client2 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port2}/api/v0")).unwrap();
+    let dir_status = verify_cid_custody(&client2, cid, None)
+        .await
+        .expect("Auditoria de diretório UnixFS");
+    assert_eq!(
+        dir_status.custody,
+        CustodyState::RecursivePin,
+        "Diretório com DAG verificada via /refs NÃO pode virar IncompletePin"
+    );
+    assert_eq!(dir_status.integrity, IntegrityState::Pending);
+    srv2.abort();
+
+    // 3. Falha de /pin/ls (ex.: daemon offline ou erro interno) DEVE propagar Err (nunca mascarar como NotPinned)
+    let dead_client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
+    let pin_ls_err = verify_cid_custody(&dead_client, cid, None).await;
+    assert!(
+        pin_ls_err.is_err(),
+        "Falha de transporte/RPC em pin_ls DEVE propagar Err e nunca NotPinned"
+    );
+
+    // 4. Pin indireto ("indirect through <Parent>") -> CustodyState::IndirectPin ("INDIRECT_PIN")
+    assert_eq!(
+        serde_json::to_string(&CustodyState::IndirectPin).unwrap(),
+        "\"INDIRECT_PIN\""
+    );
+    let listener3 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port3 = listener3.local_addr().unwrap().port();
+    let srv3 = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener3.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+            if first.contains("/api/v0/cat") {
+                let _ = sock
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\nhi\r\n0\r\n\r\n",
+                    )
+                    .await;
+            } else {
+                let body = if first.contains("/api/v0/pin/ls") {
+                    r#"{"Keys":{"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco":{"Type":"indirect through QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG"}}}"#
+                } else {
+                    ""
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        }
+    });
+
+    let client3 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port3}/api/v0")).unwrap();
+    let indirect_status = verify_cid_custody(&client3, cid, None).await.unwrap();
+    assert_eq!(indirect_status.custody, CustodyState::IndirectPin);
+    srv3.abort();
+}
+
+#[tokio::test]
+async fn test_a10_dht_availability_distinguishes_unavailable_from_unverified_and_default_10s_timeout()
+ {
+    use crate::modules::ipfs::integrity::verify_cid_custody;
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_a10_dht").await;
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    // Caso 1: Somente QueryError (Type == 3) / timeout sem respostas de peers -> AvailabilityState::Unverified + query timeout=10s
+    let seen_findprovs_line = Arc::new(Mutex::new(String::new()));
+    let seen_srv = seen_findprovs_line.clone();
+    let listener1 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port1 = listener1.local_addr().unwrap().port();
+    let srv1 = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener1.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+
+            if first.contains("/api/v0/cat") {
+                let _ = sock
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\nOK\r\n0\r\n\r\n",
+                    )
+                    .await;
+            } else {
+                let body = if first.contains("/api/v0/pin/ls") {
+                    r#"{"Keys":{"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco":{"Type":"recursive"}}}"#
+                } else if first.contains("/api/v0/refs") {
+                    ""
+                } else {
+                    *seen_srv.lock().unwrap() = first.clone();
+                    "{\"ID\":\"\",\"Type\":3,\"Extra\":\"context deadline exceeded\"}\n"
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        }
+    });
+
+    let client1 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port1}/api/v0")).unwrap();
+    let st_unverified = verify_cid_custody(&client1, cid, None).await.unwrap();
+    assert_eq!(
+        st_unverified.availability,
+        AvailabilityState::Unverified,
+        "Busca DHT encerrada com QueryError/timeout sem peers NÃO pode ser rotulada como Unavailable"
+    );
+    assert!(
+        seen_findprovs_line.lock().unwrap().contains("timeout=10s"),
+        "Timeout padrão de /routing/findprovs deve ser 10s: {}",
+        *seen_findprovs_line.lock().unwrap()
+    );
+    srv1.abort();
+
+    // Caso 2: Busca terminou com respostas de peers (Type == 1 / Type == 2) e zero Provider (Type == 4) -> Unavailable
+    let listener2 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port2 = listener2.local_addr().unwrap().port();
+    let srv2 = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener2.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+
+            if first.contains("/api/v0/cat") {
+                let _ = sock
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\nOK\r\n0\r\n\r\n",
+                    )
+                    .await;
+            } else {
+                let body = if first.contains("/api/v0/pin/ls") {
+                    r#"{"Keys":{"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco":{"Type":"recursive"}}}"#
+                } else if first.contains("/api/v0/refs") {
+                    ""
+                } else {
+                    "{\"ID\":\"12D3KooWPeerA\",\"Type\":1,\"Responses\":[]}\n{\"ID\":\"12D3KooWPeerB\",\"Type\":2}\n"
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        }
+    });
+
+    let client2 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port2}/api/v0")).unwrap();
+    let st_unavailable = verify_cid_custody(&client2, cid, None).await.unwrap();
+    assert_eq!(st_unavailable.availability, AvailabilityState::Unavailable);
+    srv2.abort();
 }
 
 // ============================================================================

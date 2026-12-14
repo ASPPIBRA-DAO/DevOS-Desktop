@@ -42,6 +42,8 @@ export function IpfsPinningStatus({ status, cid }: IpfsPinningStatusProps) {
         return <StatusBadge status="ACTIVE" label="Pin Recursivo (Fixado)" />;
       case 'DIRECT_PIN':
         return <StatusBadge status="ACTIVE" label="Pin Direto (Fixado)" />;
+      case 'INDIRECT_PIN':
+        return <StatusBadge status="ACTIVE" label="Pin Indireto (Via DAG)" />;
       case 'INCOMPLETE_PIN':
         return <StatusBadge status="SYNCING" label="Pin Incompleto" />;
       case 'NOT_PINNED':

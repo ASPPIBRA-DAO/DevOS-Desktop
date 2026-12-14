@@ -352,6 +352,7 @@ pub enum CustodyState {
     NotPinned,
     DirectPin,
     RecursivePin,
+    IndirectPin,
     IncompletePin,
 }
 
@@ -361,6 +362,8 @@ pub enum CustodyState {
 pub enum AvailabilityState {
     Unverified,
     ProvidersFound,
+    /// Reservada para comprovação física/criptográfica de recuperação a partir de múltiplos nós P2P independentes.
+    /// Nunca é emitida por auditorias locais ou consultas passivas de metadados na DHT.
     RecoveryConfirmed,
     Unavailable,
     LookupFailed,
@@ -625,11 +628,45 @@ impl KuboPinVerifyItem {
     }
 }
 
-/// Código do evento `Provider` em `go-libp2p/core/routing.QueryEventType` (`Provider = 4`).
-pub const KUBO_ROUTING_EVENT_PROVIDER: i32 = 4;
+/// Item retornado em stream NDJSON pela rota `/api/v0/refs` do Kubo (`RefWrapper` em `core/commands/refs.go`).
+///
+/// Fonte: Kubo RPC API Reference (`https://docs.ipfs.tech/reference/kubo/rpc/#api-v0-refs`).
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase")]
+pub struct KuboRefsItem {
+    pub r#ref: Option<String>,
+    pub err: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+}
+
+/// Código do evento `PeerResponse` em `go-libp2p/core/routing.QueryEventType` (`PeerResponse = 1`).
+pub const KUBO_ROUTING_EVENT_PEER_RESPONSE: i32 = 1;
+
+/// Código do evento `FinalPeer` em `go-libp2p/core/routing.QueryEventType` (`FinalPeer = 2`).
+pub const KUBO_ROUTING_EVENT_FINAL_PEER: i32 = 2;
 
 /// Código do evento `QueryError` em `go-libp2p/core/routing.QueryEventType` (`QueryError = 3`).
 pub const KUBO_ROUTING_EVENT_QUERY_ERROR: i32 = 3;
+
+/// Código do evento `Provider` em `go-libp2p/core/routing.QueryEventType` (`Provider = 4`).
+pub const KUBO_ROUTING_EVENT_PROVIDER: i32 = 4;
+
+/// Resultado detalhado da busca de provedores na DHT (`/api/v0/routing/findprovs`).
+///
+/// Permite diferenciar `Unavailable` (busca concluída com respostas de pares da DHT e zero provedores)
+/// de `Unverified` (timeout, nó isolado sem respostas de pares ou apenas eventos `QueryError`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RoutingFindProvsOutcome {
+    pub providers: Vec<IpfsProviderPeer>,
+    pub peer_responses_count: u32,
+    pub query_errors_count: u32,
+    pub timed_out: bool,
+}
 
 /// Item da rota `/api/v0/routing/findprovs` do Kubo (`routing.QueryEvent`).
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]

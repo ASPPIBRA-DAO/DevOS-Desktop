@@ -11,10 +11,11 @@ use std::time::Duration;
 
 use super::models::{
     IpfsAllPinsVerifyResult, IpfsDaemonStatus, IpfsPinType, IpfsProviderPeer,
-    KUBO_ROUTING_EVENT_PROVIDER, KuboAddResponse, KuboIdResponse, KuboPinAddResponse,
-    KuboPinLsResponse, KuboPinRmResponse, KuboPinVerifyItem, KuboRepoStatResponse,
+    KUBO_ROUTING_EVENT_FINAL_PEER, KUBO_ROUTING_EVENT_PEER_RESPONSE, KUBO_ROUTING_EVENT_PROVIDER,
+    KUBO_ROUTING_EVENT_QUERY_ERROR, KuboAddResponse, KuboIdResponse, KuboPinAddResponse,
+    KuboPinLsResponse, KuboPinRmResponse, KuboPinVerifyItem, KuboRefsItem, KuboRepoStatResponse,
     KuboRoutingFindprovsItem, KuboRpcError, KuboSwarmPeersResponse, KuboVersionResponse,
-    PinVerifyEvaluation,
+    PinVerifyEvaluation, RoutingFindProvsOutcome,
 };
 
 pub const DEFAULT_KUBO_RPC_BASE_URL: &str = "http://127.0.0.1:5001/api/v0";
@@ -22,9 +23,9 @@ pub const DEFAULT_KUBO_RPC_BASE_URL: &str = "http://127.0.0.1:5001/api/v0";
 const STATUS_TIMEOUT_SECS: u64 = 2;
 const CONNECT_TIMEOUT_SECS: u64 = 10;
 const STREAM_IDLE_TIMEOUT_SECS: u64 = 30;
-const OFFLINE_TRANSFER_TIMEOUT_SECS: u64 = 30;
 const TRANSFER_TIMEOUT_SECS: u64 = 300;
-const ROUTING_TIMEOUT_SECS: u64 = 15;
+const DEFAULT_FINDPROVS_TIMEOUT_SECS: u64 = 10;
+const FINDPROVS_HTTP_SLACK_SECS: u64 = 5;
 const PIN_VERIFY_TIMEOUT_SECS: u64 = 120;
 
 const CHUNK_STREAM_BUFFER_BYTES: usize = 65_536; // 64 KiB fixos por iteração de leitura
@@ -40,7 +41,8 @@ pub struct KuboClient {
     connect_timeout: Duration,
     stream_idle_timeout: Duration,
     transfer_timeout: Duration,
-    offline_transfer_timeout: Duration,
+    offline_transfer_timeout: Option<Duration>,
+    routing_findprovs_timeout: Duration,
 }
 
 impl KuboClient {
@@ -67,7 +69,8 @@ impl KuboClient {
             connect_timeout: Duration::from_secs(CONNECT_TIMEOUT_SECS),
             stream_idle_timeout: Duration::from_secs(STREAM_IDLE_TIMEOUT_SECS),
             transfer_timeout: Duration::from_secs(TRANSFER_TIMEOUT_SECS),
-            offline_transfer_timeout: Duration::from_secs(OFFLINE_TRANSFER_TIMEOUT_SECS),
+            offline_transfer_timeout: None,
+            routing_findprovs_timeout: Duration::from_secs(DEFAULT_FINDPROVS_TIMEOUT_SECS),
         })
     }
 
@@ -81,7 +84,13 @@ impl KuboClient {
         self.connect_timeout = connect_timeout;
         self.stream_idle_timeout = stream_idle_timeout;
         self.transfer_timeout = transfer_timeout;
-        self.offline_transfer_timeout = transfer_timeout;
+        self.offline_transfer_timeout = Some(transfer_timeout);
+        self
+    }
+
+    /// Configura o timeout da busca de provedores na DHT (`/api/v0/routing/findprovs`, padrão `10s`).
+    pub fn with_routing_findprovs_timeout(mut self, timeout: Duration) -> Self {
+        self.routing_findprovs_timeout = timeout;
         self
     }
 
@@ -354,35 +363,38 @@ impl KuboClient {
         let valid_cid = validate_cid(cid)?;
         let (host, port, base_path) = parse_http_target(&self.base_url)?;
 
-        let overall_timeout = if offline {
+        let overall_timeout_opt = if offline {
             self.offline_transfer_timeout
         } else {
-            self.transfer_timeout
+            Some(self.transfer_timeout)
         };
         let idle_timeout = self.stream_idle_timeout;
         let connect_timeout = self.connect_timeout;
 
-        tokio::time::timeout(overall_timeout, async move {
-            self.cat_to_writer_inner(
-                valid_cid,
-                offline,
-                &host,
-                port,
-                &base_path,
-                connect_timeout,
-                idle_timeout,
-                writer,
-                hasher,
-            )
-            .await
-        })
-        .await
-        .map_err(|_| {
-            format!(
-                "Timeout total excedido ({:?}) durante leitura em streaming de /cat para o CID '{valid_cid}'.",
-                overall_timeout
-            )
-        })?
+        let fut = self.cat_to_writer_inner(
+            valid_cid,
+            offline,
+            &host,
+            port,
+            &base_path,
+            connect_timeout,
+            idle_timeout,
+            writer,
+            hasher,
+        );
+
+        if let Some(overall_timeout) = overall_timeout_opt {
+            tokio::time::timeout(overall_timeout, fut)
+                .await
+                .map_err(|_| {
+                    format!(
+                        "Timeout total excedido ({:?}) durante leitura em streaming de /cat para o CID '{valid_cid}'.",
+                        overall_timeout
+                    )
+                })?
+        } else {
+            fut.await
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -708,18 +720,81 @@ impl KuboClient {
         parse_pin_verify_ndjson(&text)
     }
 
-    /// Consulta provedores que anunciam determinado CID na DHT via `/api/v0/routing/findprovs`.
+    /// Verifica a presença completa da DAG local em modo offline via `/api/v0/refs?arg=<cid>&recursive=true&offline=true`.
     ///
-    /// Considera exclusivamente eventos `QueryEventType::Provider` (`Type == 4` no `go-libp2p`),
-    /// deduplica pares por `peer_id` mesclando endereços e nunca mascara falhas de stream/JSON como lista vazia.
+    /// Fonte: Kubo RPC API Reference (`/api/v0/refs` — `https://docs.ipfs.tech/reference/kubo/rpc/#api-v0-refs`)
+    /// e `core/commands/refs.go` do Kubo v0.43.1 (`arg`, `recursive=true` e flag global `offline=true`).
+    /// Retorna `Ok(true)` quando todos os blocos da DAG (arquivos ou diretórios UnixFS) estão presentes localmente,
+    /// `Ok(false)` quando algum bloco está ausente no blockstore local, ou `Err` em falha de transporte/protocolo.
+    pub async fn verify_dag_refs_offline(&self, cid: &str) -> Result<bool, String> {
+        let valid_cid = validate_cid(cid)?;
+        let url = self.endpoint_url("refs")?;
+
+        // Build de requisição sem teto total curto (usa builder sem timeout global para streams longos;
+        // o timeout de inatividade é aplicado por chunk na leitura incremental do stream).
+        let res = tokio::time::timeout(
+            self.connect_timeout,
+            self.client
+                .post(&url)
+                .query(&[
+                    ("arg", valid_cid),
+                    ("recursive", "true"),
+                    ("offline", "true"),
+                ])
+                .timeout(Duration::from_secs(3600))
+                .send(),
+        )
+        .await
+        .map_err(|_| "Timeout ao conectar ao Kubo RPC (/refs).".to_string())?
+        .map_err(|e| format!("Falha de conexão com Kubo RPC (/refs): {e}"))?;
+
+        if !res.status().is_success() {
+            let status = res.status();
+            let err_text = res
+                .text()
+                .await
+                .map_err(|e| format!("Falha ao ler corpo de erro de /refs ({status}): {e}"))?;
+            let extracted = extract_kubo_error_message(&err_text);
+            if is_missing_local_block_error(&extracted) {
+                return Ok(false);
+            }
+            return Err(format!(
+                "Kubo RPC (/refs) retornou status {status}: {extracted}"
+            ));
+        }
+
+        read_refs_stream(res, self.stream_idle_timeout).await
+    }
+
+    /// Consulta provedores que anunciam determinado CID na DHT via `/api/v0/routing/findprovs`.
     pub async fn routing_findprovs(
         &self,
         cid: &str,
         num_providers: u32,
     ) -> Result<Vec<IpfsProviderPeer>, String> {
+        Ok(self
+            .routing_findprovs_detailed(cid, num_providers)
+            .await?
+            .providers)
+    }
+
+    /// Consulta provedores na DHT retornando telemetria detalhada dos eventos `QueryEventType`
+    /// (`Provider`, `PeerResponse`, `FinalPeer`, `QueryError`) para diferenciar `Unavailable` de `Unverified`.
+    pub async fn routing_findprovs_detailed(
+        &self,
+        cid: &str,
+        num_providers: u32,
+    ) -> Result<RoutingFindProvsOutcome, String> {
         let valid_cid = validate_cid(cid)?;
         let url = self.endpoint_url("routing/findprovs")?;
         let num_str = num_providers.max(1).to_string();
+        let kubo_timeout_str = if self.routing_findprovs_timeout.subsec_nanos() == 0 {
+            format!("{}s", self.routing_findprovs_timeout.as_secs().max(1))
+        } else {
+            format!("{}ms", self.routing_findprovs_timeout.as_millis().max(100))
+        };
+        let http_timeout =
+            self.routing_findprovs_timeout + Duration::from_secs(FINDPROVS_HTTP_SLACK_SECS);
 
         let res = self
             .client
@@ -727,9 +802,9 @@ impl KuboClient {
             .query(&[
                 ("arg", valid_cid),
                 ("num-providers", num_str.as_str()),
-                ("timeout", "3s"),
+                ("timeout", kubo_timeout_str.as_str()),
             ])
-            .timeout(Duration::from_secs(ROUTING_TIMEOUT_SECS))
+            .timeout(http_timeout)
             .send()
             .await
             .map_err(|e| format!("Falha de conexão com Kubo RPC (/routing/findprovs): {e}"))?;
@@ -741,7 +816,7 @@ impl KuboClient {
             .await
             .map_err(|e| format!("Falha ao ler stream de /routing/findprovs: {e}"))?;
 
-        parse_routing_findprovs_ndjson(&text)
+        parse_routing_findprovs_outcome(&text)
     }
 }
 
@@ -867,10 +942,109 @@ pub fn parse_pin_verify_ndjson(text: &str) -> Result<IpfsAllPinsVerifyResult, St
     })
 }
 
+fn is_missing_local_block_error(msg: &str) -> bool {
+    let lower = msg.to_ascii_lowercase();
+    lower.contains("not found locally")
+        || lower.contains("block was not found")
+        || lower.contains("ipld: could not find")
+        || lower.contains("merkledag: not found")
+        || lower.contains("no link named")
+}
+
+async fn read_refs_stream(mut res: Response, idle_timeout: Duration) -> Result<bool, String> {
+    let mut pending = Vec::<u8>::new();
+    let mut line_idx = 0usize;
+
+    loop {
+        let chunk_opt = tokio::time::timeout(idle_timeout, res.chunk())
+            .await
+            .map_err(|_| "Timeout de inatividade ao ler stream de /refs.".to_string())?
+            .map_err(|e| format!("Falha ao ler chunk de /refs: {e}"))?;
+
+        let Some(chunk) = chunk_opt else {
+            break;
+        };
+
+        for &byte in chunk.as_ref() {
+            if byte == b'\n' {
+                line_idx += 1;
+                let line = String::from_utf8(std::mem::take(&mut pending))
+                    .map_err(|e| format!("UTF-8 inválido na linha {line_idx} de /refs: {e}"))?;
+                if !parse_refs_line(&line, line_idx)? {
+                    return Ok(false);
+                }
+            } else {
+                pending.push(byte);
+                if pending.len() > MAX_HTTP_LINE_BYTES {
+                    return Err(format!(
+                        "Linha de /refs excedeu limite de {MAX_HTTP_LINE_BYTES} bytes."
+                    ));
+                }
+            }
+        }
+    }
+
+    if !pending.is_empty() {
+        line_idx += 1;
+        let line = String::from_utf8(pending)
+            .map_err(|e| format!("UTF-8 inválido na linha final de /refs: {e}"))?;
+        if !parse_refs_line(&line, line_idx)? {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
+}
+
+fn parse_refs_line(line: &str, idx: usize) -> Result<bool, String> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return Ok(true);
+    }
+
+    let item: KuboRefsItem = serde_json::from_str(trimmed).map_err(|e| {
+        format!("Falha ao decodificar linha NDJSON {idx} de /refs ('{trimmed}'): {e}")
+    })?;
+
+    if item
+        .r#type
+        .as_deref()
+        .is_some_and(|t| t.eq_ignore_ascii_case("error"))
+        || (item.message.is_some() && item.r#ref.is_none() && item.err.is_none())
+    {
+        let msg = item
+            .message
+            .unwrap_or_else(|| "erro RPC reportado em /refs".to_string());
+        if is_missing_local_block_error(&msg) {
+            return Ok(false);
+        }
+        return Err(format!("Kubo RPC (/refs) reportou erro: {msg}"));
+    }
+
+    if let Some(ref err_msg) = item.err
+        && !err_msg.trim().is_empty()
+    {
+        return Ok(false);
+    }
+
+    Ok(true)
+}
+
 /// Interpreta o stream NDJSON de `/api/v0/routing/findprovs`, filtrando apenas eventos `Provider` (`Type == 4`)
 /// e deduplicando provedores por `peer_id`.
 pub fn parse_routing_findprovs_ndjson(text: &str) -> Result<Vec<IpfsProviderPeer>, String> {
+    Ok(parse_routing_findprovs_outcome(text)?.providers)
+}
+
+/// Interpreta o stream NDJSON completo de `/api/v0/routing/findprovs`, contabilizando respostas de pares
+/// (`PeerResponse = 1`, `FinalPeer = 2`), erros de consulta (`QueryError = 3`) e provedores (`Provider = 4`).
+///
+/// Fonte dos códigos de evento: `github.com/libp2p/go-libp2p/core/routing/query.go` (`QueryEventType`).
+pub fn parse_routing_findprovs_outcome(text: &str) -> Result<RoutingFindProvsOutcome, String> {
     let mut providers: Vec<IpfsProviderPeer> = Vec::new();
+    let mut peer_responses_count = 0u32;
+    let mut query_errors_count = 0u32;
+    let mut timed_out = false;
 
     let mut upsert_provider = |peer_id: String, addrs: Vec<String>| {
         let trimmed_id = peer_id.trim();
@@ -935,28 +1109,50 @@ pub fn parse_routing_findprovs_ndjson(text: &str) -> Result<Vec<IpfsProviderPeer
             )
         })?;
 
-        if item.r#type != Some(KUBO_ROUTING_EVENT_PROVIDER) {
-            continue;
-        }
-
-        if let Some(responses) = item.responses {
-            if responses.is_empty() {
-                if let Some(peer_id) = item.id {
-                    upsert_provider(peer_id, Vec::new());
-                }
-            } else {
-                for r in responses {
-                    if let Some(peer_id) = r.id {
-                        upsert_provider(peer_id, r.addrs.unwrap_or_default());
+        match item.r#type {
+            Some(KUBO_ROUTING_EVENT_PEER_RESPONSE | KUBO_ROUTING_EVENT_FINAL_PEER) => {
+                peer_responses_count = peer_responses_count.saturating_add(1);
+            }
+            Some(KUBO_ROUTING_EVENT_QUERY_ERROR) => {
+                query_errors_count = query_errors_count.saturating_add(1);
+                if let Some(ref extra) = item.extra {
+                    let lower = extra.to_ascii_lowercase();
+                    if lower.contains("deadline exceeded")
+                        || lower.contains("timeout")
+                        || lower.contains("timed out")
+                        || lower.contains("context canceled")
+                    {
+                        timed_out = true;
                     }
                 }
             }
-        } else if let Some(peer_id) = item.id {
-            upsert_provider(peer_id, Vec::new());
+            Some(KUBO_ROUTING_EVENT_PROVIDER) => {
+                if let Some(responses) = item.responses {
+                    if responses.is_empty() {
+                        if let Some(peer_id) = item.id {
+                            upsert_provider(peer_id, Vec::new());
+                        }
+                    } else {
+                        for r in responses {
+                            if let Some(peer_id) = r.id {
+                                upsert_provider(peer_id, r.addrs.unwrap_or_default());
+                            }
+                        }
+                    }
+                } else if let Some(peer_id) = item.id {
+                    upsert_provider(peer_id, Vec::new());
+                }
+            }
+            _ => {}
         }
     }
 
-    Ok(providers)
+    Ok(RoutingFindProvsOutcome {
+        providers,
+        peer_responses_count,
+        query_errors_count,
+        timed_out,
+    })
 }
 
 /// Parseia e valida uma URL local Kubo RPC, exigindo `http://` sem credenciais e host estritamente loopback.
