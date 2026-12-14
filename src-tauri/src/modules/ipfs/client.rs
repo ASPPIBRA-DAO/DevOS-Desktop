@@ -1,7 +1,7 @@
 //! Cliente HTTP assíncrono para a API RPC local do Kubo (porta 5001).
 //!
 //! A comunicação é estritamente vinculada a interfaces de loopback (`127.0.0.1`, `::1`, `localhost`),
-//! sem uso de proxies externos e sem exposição de rotas administrativas à rede pública.
+//! sem uso de proxies externos, sem seguimento de redirects HTTP e sem exposição de rotas administrativas à rede pública.
 
 use reqwest::multipart::{Form, Part};
 use reqwest::redirect::Policy;
@@ -23,16 +23,15 @@ pub const DEFAULT_KUBO_RPC_BASE_URL: &str = "http://127.0.0.1:5001/api/v0";
 const STATUS_TIMEOUT_SECS: u64 = 2;
 const CONNECT_TIMEOUT_SECS: u64 = 10;
 const STREAM_IDLE_TIMEOUT_SECS: u64 = 30;
-const TRANSFER_TIMEOUT_SECS: u64 = 300;
 const DEFAULT_FINDPROVS_TIMEOUT_SECS: u64 = 10;
 const FINDPROVS_HTTP_SLACK_SECS: u64 = 5;
-const PIN_VERIFY_TIMEOUT_SECS: u64 = 120;
 
 const CHUNK_STREAM_BUFFER_BYTES: usize = 65_536; // 64 KiB fixos por iteração de leitura
 const MAX_HTTP_LINE_BYTES: usize = 8_192;
 const MAX_HTTP_HEADERS_COUNT: usize = 128;
 const MAX_ERROR_BODY_BYTES: usize = 16_384;
 const MAX_SINGLE_CHUNK_BYTES: u64 = 1_073_741_824; // 1 GiB por frame chunked individual
+const MAX_CID_LENGTH: usize = 256;
 
 #[derive(Clone, Debug)]
 pub struct KuboClient {
@@ -40,8 +39,7 @@ pub struct KuboClient {
     client: Client,
     connect_timeout: Duration,
     stream_idle_timeout: Duration,
-    transfer_timeout: Duration,
-    offline_transfer_timeout: Option<Duration>,
+    max_transfer_timeout: Option<Duration>,
     routing_findprovs_timeout: Duration,
 }
 
@@ -54,27 +52,38 @@ impl KuboClient {
         let base_url_str = base_url.into();
         let _ = parse_http_target(&base_url_str)?;
 
-        let client = Client::builder()
-            .no_proxy()
-            .redirect(Policy::none())
-            .timeout(Duration::from_secs(STATUS_TIMEOUT_SECS))
-            .build()
-            .map_err(|e| {
-                format!("Falha ao construir cliente HTTP Kubo (no_proxy + sem redirects): {e}")
-            })?;
+        let connect_timeout = Duration::from_secs(CONNECT_TIMEOUT_SECS);
+        let stream_idle_timeout = Duration::from_secs(STREAM_IDLE_TIMEOUT_SECS);
+
+        let client = Self::build_http_client(connect_timeout, stream_idle_timeout)?;
 
         Ok(Self {
             base_url: base_url_str,
             client,
-            connect_timeout: Duration::from_secs(CONNECT_TIMEOUT_SECS),
-            stream_idle_timeout: Duration::from_secs(STREAM_IDLE_TIMEOUT_SECS),
-            transfer_timeout: Duration::from_secs(TRANSFER_TIMEOUT_SECS),
-            offline_transfer_timeout: None,
+            connect_timeout,
+            stream_idle_timeout,
+            max_transfer_timeout: None,
             routing_findprovs_timeout: Duration::from_secs(DEFAULT_FINDPROVS_TIMEOUT_SECS),
         })
     }
 
-    /// Configura timeouts customizados de streaming (utilizado em testes determinísticos de timeout).
+    fn build_http_client(
+        connect_timeout: Duration,
+        read_idle_timeout: Duration,
+    ) -> Result<Client, String> {
+        Client::builder()
+            .no_proxy()
+            .redirect(Policy::none())
+            .connect_timeout(connect_timeout)
+            .read_timeout(read_idle_timeout)
+            .build()
+            .map_err(|e| {
+                format!("Falha ao construir cliente HTTP Kubo (no_proxy + sem redirects): {e}")
+            })
+    }
+
+    /// Configura timeouts customizados de conexão, inatividade e teto total opcional
+    /// (utilizado em testes determinísticos de timeout).
     pub fn with_stream_timeouts(
         mut self,
         connect_timeout: Duration,
@@ -83,8 +92,26 @@ impl KuboClient {
     ) -> Self {
         self.connect_timeout = connect_timeout;
         self.stream_idle_timeout = stream_idle_timeout;
-        self.transfer_timeout = transfer_timeout;
-        self.offline_transfer_timeout = Some(transfer_timeout);
+        self.max_transfer_timeout = Some(transfer_timeout);
+        if let Ok(rebuilt) = Self::build_http_client(connect_timeout, stream_idle_timeout) {
+            self.client = rebuilt;
+        }
+        self
+    }
+
+    /// Configura o timeout de inatividade por chunk/leitura mantendo teto total desabilitado (`None`) ou opcional.
+    pub fn with_idle_and_optional_max_timeout(
+        mut self,
+        connect_timeout: Duration,
+        stream_idle_timeout: Duration,
+        max_transfer_timeout: Option<Duration>,
+    ) -> Self {
+        self.connect_timeout = connect_timeout;
+        self.stream_idle_timeout = stream_idle_timeout;
+        self.max_transfer_timeout = max_transfer_timeout;
+        if let Ok(rebuilt) = Self::build_http_client(connect_timeout, stream_idle_timeout) {
+            self.client = rebuilt;
+        }
         self
     }
 
@@ -113,7 +140,13 @@ impl KuboClient {
         let Ok(url) = self.endpoint_url("version") else {
             return false;
         };
-        match self.client.post(&url).send().await {
+        match self
+            .client
+            .post(&url)
+            .timeout(Duration::from_secs(STATUS_TIMEOUT_SECS))
+            .send()
+            .await
+        {
             Ok(res) => res.status().is_success(),
             Err(_) => false,
         }
@@ -142,6 +175,7 @@ impl KuboClient {
         let res = self
             .client
             .post(&url)
+            .timeout(Duration::from_secs(STATUS_TIMEOUT_SECS))
             .send()
             .await
             .map_err(|e| format!("Falha de conexão com Kubo RPC (/version): {e}"))?;
@@ -159,6 +193,7 @@ impl KuboClient {
         let res = self
             .client
             .post(&url)
+            .timeout(Duration::from_secs(STATUS_TIMEOUT_SECS))
             .send()
             .await
             .map_err(|e| format!("Falha de conexão com Kubo RPC (/id): {e}"))?;
@@ -183,7 +218,10 @@ impl KuboClient {
 
     async fn fetch_repo_stat(&self, size_only: bool) -> Result<KuboRepoStatResponse, String> {
         let url = self.endpoint_url("repo/stat")?;
-        let mut req = self.client.post(&url);
+        let mut req = self
+            .client
+            .post(&url)
+            .timeout(Duration::from_secs(STATUS_TIMEOUT_SECS));
         if size_only {
             req = req.query(&[("size-only", "true")]);
         }
@@ -212,7 +250,10 @@ impl KuboClient {
 
     async fn fetch_swarm_peers(&self, detailed: bool) -> Result<KuboSwarmPeersResponse, String> {
         let url = self.endpoint_url("swarm/peers")?;
-        let mut req = self.client.post(&url);
+        let mut req = self
+            .client
+            .post(&url)
+            .timeout(Duration::from_secs(STATUS_TIMEOUT_SECS));
         if detailed {
             req = req.query(&[
                 ("streams", "true"),
@@ -243,7 +284,7 @@ impl KuboClient {
             .client
             .post(&url)
             .query(&[("arg", valid_multiaddr)])
-            .timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
+            .timeout(self.connect_timeout)
             .send()
             .await
             .map_err(|e| format!("Falha de conexão com Kubo RPC (/swarm/connect): {e}"))?;
@@ -285,8 +326,15 @@ impl KuboClient {
         }
     }
 
-    /// Envia um fluxo de arquivo para o Kubo via `/api/v0/add`.
-    /// O parâmetro `pin` é definido explicitamente conforme política do DevOS.
+    /// Envia um fluxo de arquivo para o Kubo via `/api/v0/add` sem teto fixo de 300 s (apenas timeout de inatividade
+    /// e teto total opcional configurável).
+    ///
+    /// NOTA SOBRE TRAILERS HTTP:
+    /// A biblioteca `reqwest` não expõe trailers HTTP (`X-Stream-Error`) ao final de respostas `chunked`
+    /// (ao contrário de `cat_to_writer`, que opera diretamente sobre HTTP/1.1 TCP). Para mitigar essa limitação
+    /// e impedir falsos sucessos em streams abortados pelo Kubo, esta função processa o NDJSON incrementalmente
+    /// com limite por linha e exige que a **última** linha não vazia do stream seja um objeto completo contendo
+    /// um `Hash` estruturalmente válido (`validate_cid`), tratando qualquer stream sem `Hash` terminal como truncado.
     pub async fn add_file_multipart(
         &self,
         file_name: &str,
@@ -297,62 +345,87 @@ impl KuboClient {
         let pin_str = if pin { "true" } else { "false" };
         let part = Part::stream(body).file_name(file_name.to_string());
         let form = Form::new().part("file", part);
+        let idle_timeout = self.stream_idle_timeout;
 
-        let res = self
-            .client
-            .post(&url)
-            .query(&[("pin", pin_str), ("quieter", "true")])
-            .header("TE", "trailers")
-            .header("Connection", "TE")
-            .timeout(self.transfer_timeout)
-            .multipart(form)
-            .send()
-            .await
-            .map_err(|e| format!("Falha de conexão com Kubo RPC (/add): {e}"))?;
-
-        let res = ensure_success_status(res, "/add").await?;
-
-        let response_text = res
-            .text()
-            .await
-            .map_err(|e| format!("Falha ao ler stream de resposta de /add: {e}"))?;
-
-        let mut final_response: Option<KuboAddResponse> = None;
-
-        for line in response_text.lines() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
-                continue;
+        let transfer_fut = async {
+            let mut req = self
+                .client
+                .post(&url)
+                .query(&[("pin", pin_str), ("quieter", "true")])
+                .header("TE", "trailers")
+                .header("Connection", "TE")
+                .multipart(form);
+            if let Some(max_t) = self.max_transfer_timeout {
+                req = req.timeout(max_t);
             }
 
-            let obj: KuboAddResponse = serde_json::from_str(trimmed).map_err(|e| {
-                format!("Falha ao decodificar linha JSON de /add ('{trimmed}'): {e}")
-            })?;
+            let res = req
+                .send()
+                .await
+                .map_err(|e| format!("Falha de conexão com Kubo RPC (/add): {e}"))?;
 
-            if obj.r#type.as_deref() == Some("error")
-                || (obj.message.is_some() && obj.hash.is_none())
-            {
-                let msg = obj
-                    .message
-                    .unwrap_or_else(|| "Erro desconhecido informado pelo Kubo em /add".to_string());
-                return Err(format!(
-                    "Kubo /api/v0/add encerrou com erro terminal: {msg}"
-                ));
-            }
+            let res = ensure_success_status(res, "/add").await?;
 
-            if obj.hash.is_some() {
-                final_response = Some(obj);
-            }
+            let mut last_non_empty_obj: Option<KuboAddResponse> = None;
+
+            consume_ndjson_stream(
+                res,
+                idle_timeout,
+                MAX_HTTP_LINE_BYTES,
+                "/add",
+                |trimmed, _idx| {
+                    let obj: KuboAddResponse = serde_json::from_str(trimmed).map_err(|e| {
+                        format!("Falha ao decodificar linha JSON de /add ('{trimmed}'): {e}")
+                    })?;
+
+                    if obj.r#type.as_deref() == Some("error")
+                        || (obj.message.is_some() && obj.hash.is_none())
+                    {
+                        let msg = obj.message.unwrap_or_else(|| {
+                            "Erro desconhecido informado pelo Kubo em /add".to_string()
+                        });
+                        return Err(format!(
+                            "Kubo /api/v0/add encerrou com erro terminal: {msg}"
+                        ));
+                    }
+
+                    last_non_empty_obj = Some(obj);
+                    Ok(())
+                },
+            )
+            .await?;
+
+            let Some(terminal_obj) = last_non_empty_obj else {
+                return Err(
+                    "Stream de Kubo /api/v0/add encerrado vazio ou truncado sem emitir CID final."
+                        .to_string(),
+                );
+            };
+
+            let Some(ref cid_str) = terminal_obj.hash else {
+                return Err(
+                    "Stream de Kubo /api/v0/add truncado antes da conclusão: última linha NDJSON não contém Hash final (possível falha reportada em trailer X-Stream-Error)."
+                        .to_string(),
+                );
+            };
+
+            let _ = validate_cid(cid_str)?;
+            Ok(terminal_obj)
+        };
+
+        if let Some(max_t) = self.max_transfer_timeout {
+            tokio::time::timeout(max_t, transfer_fut)
+                .await
+                .map_err(|_| {
+                    format!("Timeout total excedido ({max_t:?}) durante upload em /add.")
+                })?
+        } else {
+            transfer_fut.await
         }
-
-        final_response.ok_or_else(|| {
-            format!("Kubo /api/v0/add não retornou um CID válido na resposta: {response_text}")
-        })
     }
 
-    /// Executa a leitura de arquivo via `/api/v0/cat?arg=<cid>` em streaming assíncrono não bloqueante,
-    /// com buffer fixo de 64 KiB, timeouts por operação e total, proteção contra Request Splitting
-    /// e captura estrita de erros terminais em trailers HTTP (`X-Stream-Error`, RFC 7230).
+    /// Executa a leitura de arquivo via `/api/v0/cat?arg=<cid>` gravando em `W: std::io::Write`
+    /// (ex.: buffers em memória), sem teto fixo de 300 s (apenas timeout de inatividade e teto opcional).
     pub async fn cat_to_writer<W: std::io::Write>(
         &self,
         cid: &str,
@@ -360,18 +433,54 @@ impl KuboClient {
         writer: W,
         hasher: &mut sha2::Sha256,
     ) -> Result<u64, String> {
+        self.cat_with_output(cid, offline, CatOutput::SyncWriter(writer), hasher)
+            .await
+    }
+
+    /// Executa a leitura de `/api/v0/cat?arg=<cid>` enviando blocos de até 64 KiB por um canal limitado
+    /// para uma tarefa `spawn_blocking` dedicada de escrita em disco, sem bloquear o runtime Tokio.
+    pub(crate) async fn cat_to_channel(
+        &self,
+        cid: &str,
+        offline: bool,
+        tx: tokio::sync::mpsc::Sender<Vec<u8>>,
+        hasher: &mut sha2::Sha256,
+    ) -> Result<u64, String> {
+        self.cat_with_output(
+            cid,
+            offline,
+            CatOutput::<std::io::Sink>::BoundedChannel(tx),
+            hasher,
+        )
+        .await
+    }
+
+    /// Executa a leitura de `/api/v0/cat?arg=<cid>` descartando os bytes de forma 100% assíncrona
+    /// e atualizando apenas o `Sha256` (utilizado pela auditoria offline de integridade).
+    pub(crate) async fn cat_to_sink(
+        &self,
+        cid: &str,
+        offline: bool,
+        hasher: &mut sha2::Sha256,
+    ) -> Result<u64, String> {
+        self.cat_with_output(cid, offline, CatOutput::<std::io::Sink>::AsyncSink, hasher)
+            .await
+    }
+
+    async fn cat_with_output<W: std::io::Write>(
+        &self,
+        cid: &str,
+        offline: bool,
+        output: CatOutput<W>,
+        hasher: &mut sha2::Sha256,
+    ) -> Result<u64, String> {
         let valid_cid = validate_cid(cid)?;
         let (host, port, base_path) = parse_http_target(&self.base_url)?;
 
-        let overall_timeout_opt = if offline {
-            self.offline_transfer_timeout
-        } else {
-            Some(self.transfer_timeout)
-        };
         let idle_timeout = self.stream_idle_timeout;
         let connect_timeout = self.connect_timeout;
 
-        let fut = self.cat_to_writer_inner(
+        let fut = self.cat_to_output_inner(
             valid_cid,
             offline,
             &host,
@@ -379,17 +488,16 @@ impl KuboClient {
             &base_path,
             connect_timeout,
             idle_timeout,
-            writer,
+            output,
             hasher,
         );
 
-        if let Some(overall_timeout) = overall_timeout_opt {
+        if let Some(overall_timeout) = self.max_transfer_timeout {
             tokio::time::timeout(overall_timeout, fut)
                 .await
                 .map_err(|_| {
                     format!(
-                        "Timeout total excedido ({:?}) durante leitura em streaming de /cat para o CID '{valid_cid}'.",
-                        overall_timeout
+                        "Timeout total excedido ({overall_timeout:?}) durante leitura em streaming de /cat para o CID '{valid_cid}'."
                     )
                 })?
         } else {
@@ -398,7 +506,7 @@ impl KuboClient {
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn cat_to_writer_inner<W: std::io::Write>(
+    async fn cat_to_output_inner<W: std::io::Write>(
         &self,
         valid_cid: &str,
         offline: bool,
@@ -407,7 +515,7 @@ impl KuboClient {
         base_path: &str,
         connect_timeout: Duration,
         idle_timeout: Duration,
-        mut writer: W,
+        mut output: CatOutput<W>,
         hasher: &mut sha2::Sha256,
     ) -> Result<u64, String> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
@@ -551,11 +659,11 @@ impl KuboClient {
         }
 
         if is_chunked {
-            decode_chunked_response_with_timeout(buf_reader, &mut writer, hasher, idle_timeout)
+            decode_chunked_to_output_with_timeout(buf_reader, &mut output, hasher, idle_timeout)
                 .await
         } else if let Some(len) = content_length {
             let mut remaining = len;
-            let mut buf = [0u8; CHUNK_STREAM_BUFFER_BYTES];
+            let mut buf = vec![0u8; CHUNK_STREAM_BUFFER_BYTES];
             while remaining > 0 {
                 let to_read = std::cmp::min(remaining, buf.len() as u64) as usize;
                 tokio::time::timeout(idle_timeout, buf_reader.read_exact(&mut buf[..to_read]))
@@ -566,9 +674,7 @@ impl KuboClient {
                     .map_err(|e| format!("Falha de transporte ao ler stream de dados: {e}"))?;
 
                 hasher.update(&buf[..to_read]);
-                writer
-                    .write_all(&buf[..to_read])
-                    .map_err(|e| format!("Falha ao gravar bloco: {e}"))?;
+                output.write_chunk(&buf[..to_read]).await?;
 
                 remaining -= to_read as u64;
             }
@@ -581,29 +687,59 @@ impl KuboClient {
         }
     }
 
-    /// Fixa um CID no repositório local via `/api/v0/pin/add`.
+    /// Fixa um CID no repositório local via `/api/v0/pin/add` sem teto fixo de 300 s
+    /// (mantendo timeout de inatividade por leitura e teto total opcional configurável).
     pub async fn pin_add(&self, cid: &str, recursive: bool) -> Result<Vec<String>, String> {
         let valid_cid = validate_cid(cid)?;
         let url = self.endpoint_url("pin/add")?;
         let recursive_str = if recursive { "true" } else { "false" };
+        let idle_timeout = self.stream_idle_timeout;
 
-        let res = self
-            .client
-            .post(&url)
-            .query(&[("arg", valid_cid), ("recursive", recursive_str)])
-            .timeout(self.transfer_timeout)
-            .send()
-            .await
-            .map_err(|e| format!("Falha de conexão com Kubo RPC (/pin/add): {e}"))?;
+        let pin_fut = async {
+            let mut req = self
+                .client
+                .post(&url)
+                .query(&[("arg", valid_cid), ("recursive", recursive_str)]);
+            if let Some(max_t) = self.max_transfer_timeout {
+                req = req.timeout(max_t);
+            }
 
-        let res = ensure_success_status(res, "/pin/add").await?;
+            let res = req
+                .send()
+                .await
+                .map_err(|e| format!("Falha de conexão com Kubo RPC (/pin/add): {e}"))?;
 
-        let body = res
-            .json::<KuboPinAddResponse>()
-            .await
-            .map_err(|e| format!("Falha ao decodificar resposta de pin/add: {e}"))?;
+            let mut res = ensure_success_status(res, "/pin/add").await?;
+            let mut raw_body = Vec::with_capacity(256);
+            loop {
+                let chunk_opt = tokio::time::timeout(idle_timeout, res.chunk())
+                    .await
+                    .map_err(|_| "Timeout de inatividade ao aguardar /pin/add.".to_string())?
+                    .map_err(|e| format!("Falha ao ler resposta de /pin/add: {e}"))?;
+                let Some(chunk) = chunk_opt else {
+                    break;
+                };
+                if raw_body.len().saturating_add(chunk.len()) > MAX_HTTP_LINE_BYTES * 8 {
+                    return Err(
+                        "Resposta de /pin/add excedeu o limite máximo esperado.".to_string()
+                    );
+                }
+                raw_body.extend_from_slice(&chunk);
+            }
 
-        Ok(body.pins.unwrap_or_default())
+            let body: KuboPinAddResponse = serde_json::from_slice(&raw_body)
+                .map_err(|e| format!("Falha ao decodificar resposta de pin/add: {e}"))?;
+
+            Ok(body.pins.unwrap_or_default())
+        };
+
+        if let Some(max_t) = self.max_transfer_timeout {
+            tokio::time::timeout(max_t, pin_fut)
+                .await
+                .map_err(|_| format!("Timeout total excedido ({max_t:?}) em /pin/add."))?
+        } else {
+            pin_fut.await
+        }
     }
 
     /// Remove a fixação de um CID via `/api/v0/pin/rm`.
@@ -692,61 +828,60 @@ impl KuboClient {
         Ok(Some(pin_type))
     }
 
-    /// Executa a auditoria completa de todos os pins recursivos do repositório via `/api/v0/pin/verify`.
-    ///
-    /// Política estrita de integridade:
-    /// - Sempre requisita `verbose=true` e `quiet=false` para inspecionar todos os pins e detalhes de falha.
-    /// - Rejeita imediatamente com `Err` qualquer linha JSON inválida, erro RPC em stream ou registro inconclusivo.
-    /// - Nunca interpreta omissão de `Ok` (como `Ok` possui `omitempty` no Go) como confirmação de integridade.
+    /// Executa a auditoria completa de todos os pins recursivos do repositório via `/api/v0/pin/verify`,
+    /// processando o stream NDJSON incrementalmente chunk a chunk (sem `res.text()`) com limite por linha.
     pub async fn pin_verify(&self, _verbose: bool) -> Result<IpfsAllPinsVerifyResult, String> {
         let url = self.endpoint_url("pin/verify")?;
 
-        let res = self
+        let mut req = self
             .client
             .post(&url)
-            .query(&[("verbose", "true"), ("quiet", "false")])
-            .timeout(Duration::from_secs(PIN_VERIFY_TIMEOUT_SECS))
+            .query(&[("verbose", "true"), ("quiet", "false")]);
+        if let Some(max_t) = self.max_transfer_timeout {
+            req = req.timeout(max_t);
+        }
+
+        let res = req
             .send()
             .await
             .map_err(|e| format!("Falha de conexão com Kubo RPC (/pin/verify): {e}"))?;
 
         let res = ensure_success_status(res, "/pin/verify").await?;
 
-        let text = res
-            .text()
-            .await
-            .map_err(|e| format!("Falha ao ler stream de /pin/verify: {e}"))?;
+        let mut acc = PinVerifyAccumulator::default();
+        consume_ndjson_stream(
+            res,
+            self.stream_idle_timeout,
+            MAX_HTTP_LINE_BYTES,
+            "/pin/verify",
+            |trimmed, line_no| acc.ingest_line(trimmed, line_no),
+        )
+        .await?;
 
-        parse_pin_verify_ndjson(&text)
+        Ok(acc.finish())
     }
 
     /// Verifica a presença completa da DAG local em modo offline via `/api/v0/refs?arg=<cid>&recursive=true&offline=true`.
     ///
     /// Fonte: Kubo RPC API Reference (`/api/v0/refs` — `https://docs.ipfs.tech/reference/kubo/rpc/#api-v0-refs`)
     /// e `core/commands/refs.go` do Kubo v0.43.1 (`arg`, `recursive=true` e flag global `offline=true`).
-    /// Retorna `Ok(true)` quando todos os blocos da DAG (arquivos ou diretórios UnixFS) estão presentes localmente,
-    /// `Ok(false)` quando algum bloco está ausente no blockstore local, ou `Err` em falha de transporte/protocolo.
     pub async fn verify_dag_refs_offline(&self, cid: &str) -> Result<bool, String> {
         let valid_cid = validate_cid(cid)?;
         let url = self.endpoint_url("refs")?;
 
-        // Build de requisição sem teto total curto (usa builder sem timeout global para streams longos;
-        // o timeout de inatividade é aplicado por chunk na leitura incremental do stream).
-        let res = tokio::time::timeout(
-            self.connect_timeout,
-            self.client
-                .post(&url)
-                .query(&[
-                    ("arg", valid_cid),
-                    ("recursive", "true"),
-                    ("offline", "true"),
-                ])
-                .timeout(Duration::from_secs(3600))
-                .send(),
-        )
-        .await
-        .map_err(|_| "Timeout ao conectar ao Kubo RPC (/refs).".to_string())?
-        .map_err(|e| format!("Falha de conexão com Kubo RPC (/refs): {e}"))?;
+        let mut req = self.client.post(&url).query(&[
+            ("arg", valid_cid),
+            ("recursive", "true"),
+            ("offline", "true"),
+        ]);
+        if let Some(max_t) = self.max_transfer_timeout {
+            req = req.timeout(max_t);
+        }
+
+        let res = tokio::time::timeout(self.connect_timeout, req.send())
+            .await
+            .map_err(|_| "Timeout ao conectar ao Kubo RPC (/refs).".to_string())?
+            .map_err(|e| format!("Falha de conexão com Kubo RPC (/refs): {e}"))?;
 
         if !res.status().is_success() {
             let status = res.status();
@@ -778,8 +913,8 @@ impl KuboClient {
             .providers)
     }
 
-    /// Consulta provedores na DHT retornando telemetria detalhada dos eventos `QueryEventType`
-    /// (`Provider`, `PeerResponse`, `FinalPeer`, `QueryError`) para diferenciar `Unavailable` de `Unverified`.
+    /// Consulta provedores na DHT processando o stream NDJSON incrementalmente chunk a chunk (sem `res.text()`)
+    /// com limite de tamanho por linha.
     pub async fn routing_findprovs_detailed(
         &self,
         cid: &str,
@@ -811,18 +946,231 @@ impl KuboClient {
 
         let res = ensure_success_status(res, "/routing/findprovs").await?;
 
-        let text = res
-            .text()
-            .await
-            .map_err(|e| format!("Falha ao ler stream de /routing/findprovs: {e}"))?;
+        let mut acc = RoutingFindProvsAccumulator::default();
+        consume_ndjson_stream(
+            res,
+            self.stream_idle_timeout,
+            MAX_HTTP_LINE_BYTES,
+            "/routing/findprovs",
+            |trimmed, line_no| acc.ingest_line(trimmed, line_no),
+        )
+        .await?;
 
-        parse_routing_findprovs_outcome(&text)
+        Ok(acc.finish())
     }
+}
+
+enum CatOutput<W> {
+    SyncWriter(W),
+    BoundedChannel(tokio::sync::mpsc::Sender<Vec<u8>>),
+    AsyncSink,
+}
+
+impl<W: std::io::Write> CatOutput<W> {
+    async fn write_chunk(&mut self, bytes: &[u8]) -> Result<(), String> {
+        match self {
+            Self::SyncWriter(w) => w
+                .write_all(bytes)
+                .map_err(|e| format!("Falha ao gravar bytes recebidos: {e}")),
+            Self::BoundedChannel(tx) => tx
+                .send(bytes.to_vec())
+                .await
+                .map_err(|_| "Canal de escrita em disco encerrado por falha de I/O.".to_string()),
+            Self::AsyncSink => Ok(()),
+        }
+    }
+}
+
+/// Consome incrementalmente o stream de `Bytes` de uma `reqwest::Response` (equivalente a `bytes_stream`
+/// sobre `hyper::body::Incoming`, sem acumular o corpo inteiro via `res.text()`), aplicando timeout de
+/// inatividade por chunk e limite estrito de bytes por linha NDJSON.
+async fn consume_ndjson_stream<F>(
+    mut res: Response,
+    idle_timeout: Duration,
+    max_line_bytes: usize,
+    endpoint: &str,
+    mut on_line: F,
+) -> Result<(), String>
+where
+    F: FnMut(&str, usize) -> Result<(), String>,
+{
+    let mut pending = Vec::<u8>::new();
+    let mut line_no = 0usize;
+
+    loop {
+        let chunk_opt = tokio::time::timeout(idle_timeout, res.chunk())
+            .await
+            .map_err(|_| format!("Timeout de inatividade ao ler stream NDJSON de {endpoint}."))?
+            .map_err(|e| format!("Falha de transporte ao ler stream NDJSON de {endpoint}: {e}"))?;
+
+        let Some(chunk) = chunk_opt else {
+            break;
+        };
+
+        for &byte in chunk.as_ref() {
+            if byte == b'\n' {
+                line_no += 1;
+                let line = String::from_utf8(std::mem::take(&mut pending)).map_err(|e| {
+                    format!("Bytes UTF-8 inválidos na linha {line_no} de {endpoint}: {e}")
+                })?;
+                let trimmed = line.trim();
+                if !trimmed.is_empty() {
+                    on_line(trimmed, line_no)?;
+                }
+            } else {
+                pending.push(byte);
+                if pending.len() > max_line_bytes {
+                    return Err(format!(
+                        "Stream NDJSON de {endpoint} violou o limite máximo de {max_line_bytes} bytes por linha."
+                    ));
+                }
+            }
+        }
+    }
+
+    if !pending.is_empty() {
+        line_no += 1;
+        let line = String::from_utf8(pending).map_err(|e| {
+            format!("Bytes UTF-8 inválidos na linha final {line_no} de {endpoint}: {e}")
+        })?;
+        let trimmed = line.trim();
+        if !trimmed.is_empty() {
+            on_line(trimmed, line_no)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn read_uvarint(bytes: &[u8]) -> Result<(u64, usize), String> {
+    let mut value: u64 = 0;
+    let mut shift: u32 = 0;
+    for (idx, &b) in bytes.iter().enumerate() {
+        if idx >= 9 {
+            return Err("Varint excedeu limite canônico em CIDv1.".to_string());
+        }
+        let low = (b & 0x7F) as u64;
+        value |= low << shift;
+        if (b & 0x80) == 0 {
+            if idx > 0 && b == 0 {
+                return Err("Varint não mínimo em CIDv1.".to_string());
+            }
+            return Ok((value, idx + 1));
+        }
+        shift += 7;
+    }
+    Err("Varint truncado em CIDv1.".to_string())
+}
+
+fn decode_rfc4648_base32_lower(input: &str) -> Result<Vec<u8>, String> {
+    if input.is_empty() {
+        return Err("Payload base32 vazio.".to_string());
+    }
+    let mut buffer: u32 = 0;
+    let mut bits_left: u32 = 0;
+    let mut out = Vec::with_capacity((input.len() * 5) / 8);
+
+    for b in input.bytes() {
+        let val: u32 = match b {
+            b'a'..=b'z' => (b - b'a') as u32,
+            b'2'..=b'7' => (b - b'2' + 26) as u32,
+            _ => {
+                return Err(format!(
+                    "Caractere inválido em CIDv1 base32: '{}'",
+                    b as char
+                ));
+            }
+        };
+        buffer = (buffer << 5) | val;
+        bits_left += 5;
+        if bits_left >= 8 {
+            bits_left -= 8;
+            out.push(((buffer >> bits_left) & 0xFF) as u8);
+        }
+    }
+
+    if bits_left >= 5 || (bits_left > 0 && (buffer & ((1 << bits_left) - 1)) != 0) {
+        return Err("Bits finais inválidos em CIDv1 base32.".to_string());
+    }
+    Ok(out)
+}
+
+fn decode_base36_lower(input: &str) -> Result<Vec<u8>, String> {
+    if input.is_empty() {
+        return Err("Payload base36 vazio.".to_string());
+    }
+    let mut leading_zeros = 0usize;
+    for b in input.bytes() {
+        if b == b'0' {
+            leading_zeros += 1;
+        } else {
+            break;
+        }
+    }
+
+    let mut bytes_le = Vec::<u8>::new();
+    for b in input.bytes() {
+        let digit: u32 = match b {
+            b'0'..=b'9' => (b - b'0') as u32,
+            b'a'..=b'z' => (b - b'a' + 10) as u32,
+            _ => {
+                return Err(format!(
+                    "Caractere inválido em CIDv1 base36: '{}'",
+                    b as char
+                ));
+            }
+        };
+        let mut carry = digit;
+        for slot in &mut bytes_le {
+            let acc = (*slot as u32) * 36 + carry;
+            *slot = (acc & 0xFF) as u8;
+            carry = acc >> 8;
+        }
+        while carry > 0 {
+            bytes_le.push((carry & 0xFF) as u8);
+            carry >>= 8;
+        }
+    }
+
+    let mut out = vec![0u8; leading_zeros + bytes_le.len()];
+    for (i, &b) in bytes_le.iter().rev().enumerate() {
+        out[leading_zeros + i] = b;
+    }
+    Ok(out)
+}
+
+fn validate_cidv1_bytes(decoded: &[u8]) -> Result<(), String> {
+    if decoded.len() < 4 {
+        return Err("CIDv1 decodificado curto demais.".to_string());
+    }
+    let (version, n1) = read_uvarint(decoded)?;
+    if version != 1 {
+        return Err(format!(
+            "Versão de CIDv1 inválida após decodificação multibase: {version}"
+        ));
+    }
+    let rest1 = &decoded[n1..];
+    let (_codec, n2) = read_uvarint(rest1)?;
+    let rest2 = &rest1[n2..];
+    let (_mh_code, n3) = read_uvarint(rest2)?;
+    let rest3 = &rest2[n3..];
+    let (mh_len, n4) = read_uvarint(rest3)?;
+    let digest = &rest3[n4..];
+
+    if mh_len > 128 || digest.len() != mh_len as usize {
+        return Err(format!(
+            "Comprimento de multihash inválido em CIDv1 (declarado={mh_len}, real={}).",
+            digest.len()
+        ));
+    }
+    Ok(())
 }
 
 /// Valida estritamente um CID recebido via IPC antes de enviá-lo à API RPC local do Kubo.
 ///
-/// Previne HTTP Request Splitting, injeção de query parameters e path traversal.
+/// Previne HTTP Request Splitting, injeção de query parameters, DoS por strings gigantes (`<= 256` bytes)
+/// e valida estruturalmente tanto CIDv0 (`Qm...`, 46 chars base58btc, multihash SHA2-256 de 34 bytes)
+/// quanto CIDv1 multibase (`b`, `B`, `z`, `f`, `F`, `u`, `m`, `k`) com layout binário `<v1><codec><multihash>`.
 pub fn validate_cid(cid: &str) -> Result<&str, String> {
     if cid.trim().is_empty() {
         return Err("CID de conteúdo ausente ou vazio.".to_string());
@@ -833,6 +1181,12 @@ pub fn validate_cid(cid: &str) -> Result<&str, String> {
                 .to_string(),
         );
     }
+    if cid.len() > MAX_CID_LENGTH {
+        return Err(format!(
+            "CID inválido: comprimento ({}) excede o limite máximo permitido ({MAX_CID_LENGTH} caracteres).",
+            cid.len()
+        ));
+    }
     if !cid
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
@@ -841,6 +1195,91 @@ pub fn validate_cid(cid: &str) -> Result<&str, String> {
             "CID inválido ('{cid}'): contém caracteres não permitidos em identificadores CID."
         ));
     }
+
+    // CIDv0: exatamente 46 caracteres base58btc iniciando em "Qm" -> 34 bytes [0x12, 0x20, <32-bytes>]
+    if cid.starts_with("Qm") {
+        if cid.len() != 46 {
+            return Err(format!(
+                "CIDv0 inválido ('{cid}'): esperado exatamente 46 caracteres base58btc."
+            ));
+        }
+        let decoded = bs58::decode(cid)
+            .into_vec()
+            .map_err(|e| format!("CIDv0 inválido ('{cid}'): erro base58btc ({e})."))?;
+        if decoded.len() != 34 || decoded[0] != 0x12 || decoded[1] != 0x20 {
+            return Err(format!(
+                "CIDv0 inválido ('{cid}'): cabeçalho multihash SHA2-256 ausente ou tamanho incorreto."
+            ));
+        }
+        return Ok(cid);
+    }
+
+    // CIDv1: <multibase-prefix><binary-cidv1>
+    if cid.len() < 8 {
+        return Err(format!("CID inválido ('{cid}'): comprimento insuficiente."));
+    }
+
+    let prefix = cid.as_bytes()[0] as char;
+    let payload = &cid[1..];
+    let decoded = match prefix {
+        'b' => decode_rfc4648_base32_lower(payload)?,
+        'B' => {
+            if !payload
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || (b'2'..=b'7').contains(&b))
+            {
+                return Err(format!(
+                    "CIDv1 base32upper inválido ('{cid}'): caracteres fora do alfabeto A-Z2-7."
+                ));
+            }
+            decode_rfc4648_base32_lower(&payload.to_ascii_lowercase())?
+        }
+        'z' => bs58::decode(payload)
+            .into_vec()
+            .map_err(|e| format!("CIDv1 base58btc inválido ('{cid}'): {e}"))?,
+        'f' => {
+            if !payload
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                return Err(format!(
+                    "CIDv1 base16lower inválido ('{cid}'): esperado hex minúsculo."
+                ));
+            }
+            hex::decode(payload).map_err(|e| format!("CIDv1 base16 inválido ('{cid}'): {e}"))?
+        }
+        'F' => {
+            if !payload
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b))
+            {
+                return Err(format!(
+                    "CIDv1 base16upper inválido ('{cid}'): esperado hex maiúsculo."
+                ));
+            }
+            hex::decode(payload).map_err(|e| format!("CIDv1 base16 inválido ('{cid}'): {e}"))?
+        }
+        'u' => {
+            use base64::Engine;
+            base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(payload)
+                .map_err(|e| format!("CIDv1 base64url inválido ('{cid}'): {e}"))?
+        }
+        'm' => {
+            use base64::Engine;
+            base64::engine::general_purpose::STANDARD_NO_PAD
+                .decode(payload)
+                .map_err(|e| format!("CIDv1 base64 inválido ('{cid}'): {e}"))?
+        }
+        'k' => decode_base36_lower(payload)?,
+        _ => {
+            return Err(format!(
+                "CID inválido ('{cid}'): prefixo multibase '{prefix}' não reconhecido."
+            ));
+        }
+    };
+
+    validate_cidv1_bytes(&decoded)?;
     Ok(cid)
 }
 
@@ -888,22 +1327,16 @@ pub fn parse_kubo_pin_type(raw_type: &str) -> Result<IpfsPinType, String> {
     }
 }
 
-/// Interpreta o stream NDJSON de `/api/v0/pin/verify` garantindo ausência de falsos-positivos.
-pub fn parse_pin_verify_ndjson(text: &str) -> Result<IpfsAllPinsVerifyResult, String> {
-    let mut total_audited = 0u32;
-    let mut bad_nodes = Vec::new();
+#[derive(Default)]
+struct PinVerifyAccumulator {
+    total_audited: u32,
+    bad_nodes: Vec<String>,
+}
 
-    for (idx, line) in text.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-
+impl PinVerifyAccumulator {
+    fn ingest_line(&mut self, trimmed: &str, line_no: usize) -> Result<(), String> {
         let item = serde_json::from_str::<KuboPinVerifyItem>(trimmed).map_err(|e| {
-            format!(
-                "Auditoria /pin/verify abortada: linha JSON inválida na posição {}: {e}",
-                idx + 1
-            )
+            format!("Auditoria /pin/verify abortada: linha JSON inválida na posição {line_no}: {e}")
         })?;
 
         if let Some(rpc_err) = item.rpc_error_message() {
@@ -914,32 +1347,52 @@ pub fn parse_pin_verify_ndjson(text: &str) -> Result<IpfsAllPinsVerifyResult, St
 
         match item.evaluate() {
             PinVerifyEvaluation::Confirmed => {
-                total_audited += 1;
+                self.total_audited += 1;
+                Ok(())
             }
             PinVerifyEvaluation::Compromised => {
-                total_audited += 1;
+                self.total_audited += 1;
                 for bad in item.collect_bad_nodes() {
-                    if !bad_nodes.contains(&bad) {
-                        bad_nodes.push(bad);
+                    if !self.bad_nodes.contains(&bad) {
+                        self.bad_nodes.push(bad);
                     }
                 }
+                Ok(())
             }
-            PinVerifyEvaluation::Inconclusive => {
-                return Err(format!(
-                    "Auditoria /pin/verify inconclusiva na linha {}: resposta não confirma integridade nem especifica blocos corrompidos ('{trimmed}').",
-                    idx + 1
-                ));
-            }
+            PinVerifyEvaluation::Inconclusive => Err(format!(
+                "Auditoria /pin/verify inconclusiva na linha {line_no}: resposta não confirma integridade nem especifica blocos corrompidos ('{trimmed}')."
+            )),
         }
     }
 
-    let is_clean = bad_nodes.is_empty();
-    Ok(IpfsAllPinsVerifyResult {
-        total_pins_audited: total_audited,
-        bad_nodes_count: bad_nodes.len() as u32,
-        bad_nodes,
-        is_clean,
-    })
+    fn finish(self) -> IpfsAllPinsVerifyResult {
+        let is_clean = self.bad_nodes.is_empty();
+        IpfsAllPinsVerifyResult {
+            total_pins_audited: self.total_audited,
+            bad_nodes_count: self.bad_nodes.len() as u32,
+            bad_nodes: self.bad_nodes,
+            is_clean,
+        }
+    }
+}
+
+/// Interpreta o stream NDJSON de `/api/v0/pin/verify` garantindo ausência de falsos-positivos.
+pub fn parse_pin_verify_ndjson(text: &str) -> Result<IpfsAllPinsVerifyResult, String> {
+    let mut acc = PinVerifyAccumulator::default();
+    for (idx, line) in text.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.len() > MAX_HTTP_LINE_BYTES {
+            return Err(format!(
+                "Linha {} de /pin/verify excedeu o limite máximo de {MAX_HTTP_LINE_BYTES} bytes.",
+                idx + 1
+            ));
+        }
+        acc.ingest_line(trimmed, idx + 1)?;
+    }
+    Ok(acc.finish())
 }
 
 fn is_missing_local_block_error(msg: &str) -> bool {
@@ -1030,28 +1483,21 @@ fn parse_refs_line(line: &str, idx: usize) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Interpreta o stream NDJSON de `/api/v0/routing/findprovs`, filtrando apenas eventos `Provider` (`Type == 4`)
-/// e deduplicando provedores por `peer_id`.
-pub fn parse_routing_findprovs_ndjson(text: &str) -> Result<Vec<IpfsProviderPeer>, String> {
-    Ok(parse_routing_findprovs_outcome(text)?.providers)
+#[derive(Default)]
+struct RoutingFindProvsAccumulator {
+    providers: Vec<IpfsProviderPeer>,
+    peer_responses_count: u32,
+    query_errors_count: u32,
+    timed_out: bool,
 }
 
-/// Interpreta o stream NDJSON completo de `/api/v0/routing/findprovs`, contabilizando respostas de pares
-/// (`PeerResponse = 1`, `FinalPeer = 2`), erros de consulta (`QueryError = 3`) e provedores (`Provider = 4`).
-///
-/// Fonte dos códigos de evento: `github.com/libp2p/go-libp2p/core/routing/query.go` (`QueryEventType`).
-pub fn parse_routing_findprovs_outcome(text: &str) -> Result<RoutingFindProvsOutcome, String> {
-    let mut providers: Vec<IpfsProviderPeer> = Vec::new();
-    let mut peer_responses_count = 0u32;
-    let mut query_errors_count = 0u32;
-    let mut timed_out = false;
-
-    let mut upsert_provider = |peer_id: String, addrs: Vec<String>| {
+impl RoutingFindProvsAccumulator {
+    fn upsert_provider(&mut self, peer_id: String, addrs: Vec<String>) {
         let trimmed_id = peer_id.trim();
         if trimmed_id.is_empty() {
             return;
         }
-        if let Some(existing) = providers.iter_mut().find(|p| p.peer_id == trimmed_id) {
+        if let Some(existing) = self.providers.iter_mut().find(|p| p.peer_id == trimmed_id) {
             for addr in addrs {
                 let clean_addr = addr.trim();
                 if !clean_addr.is_empty() && !existing.addresses.iter().any(|a| a == clean_addr) {
@@ -1066,23 +1512,17 @@ pub fn parse_routing_findprovs_outcome(text: &str) -> Result<RoutingFindProvsOut
                     clean_addrs.push(clean_addr.to_string());
                 }
             }
-            providers.push(IpfsProviderPeer {
+            self.providers.push(IpfsProviderPeer {
                 peer_id: trimmed_id.to_string(),
                 addresses: clean_addrs,
             });
         }
-    };
+    }
 
-    for (idx, line) in text.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-
+    fn ingest_line(&mut self, trimmed: &str, line_no: usize) -> Result<(), String> {
         let raw_val: serde_json::Value = serde_json::from_str(trimmed).map_err(|e| {
             format!(
-                "Falha ao decodificar evento JSON de /routing/findprovs na linha {}: {e}",
-                idx + 1
+                "Falha ao decodificar evento JSON de /routing/findprovs na linha {line_no}: {e}"
             )
         })?;
 
@@ -1103,18 +1543,15 @@ pub fn parse_routing_findprovs_outcome(text: &str) -> Result<RoutingFindProvsOut
         }
 
         let item: KuboRoutingFindprovsItem = serde_json::from_value(raw_val).map_err(|e| {
-            format!(
-                "Estrutura inválida em evento de /routing/findprovs na linha {}: {e}",
-                idx + 1
-            )
+            format!("Estrutura inválida em evento de /routing/findprovs na linha {line_no}: {e}")
         })?;
 
         match item.r#type {
             Some(KUBO_ROUTING_EVENT_PEER_RESPONSE | KUBO_ROUTING_EVENT_FINAL_PEER) => {
-                peer_responses_count = peer_responses_count.saturating_add(1);
+                self.peer_responses_count = self.peer_responses_count.saturating_add(1);
             }
             Some(KUBO_ROUTING_EVENT_QUERY_ERROR) => {
-                query_errors_count = query_errors_count.saturating_add(1);
+                self.query_errors_count = self.query_errors_count.saturating_add(1);
                 if let Some(ref extra) = item.extra {
                     let lower = extra.to_ascii_lowercase();
                     if lower.contains("deadline exceeded")
@@ -1122,7 +1559,7 @@ pub fn parse_routing_findprovs_outcome(text: &str) -> Result<RoutingFindProvsOut
                         || lower.contains("timed out")
                         || lower.contains("context canceled")
                     {
-                        timed_out = true;
+                        self.timed_out = true;
                     }
                 }
             }
@@ -1130,29 +1567,61 @@ pub fn parse_routing_findprovs_outcome(text: &str) -> Result<RoutingFindProvsOut
                 if let Some(responses) = item.responses {
                     if responses.is_empty() {
                         if let Some(peer_id) = item.id {
-                            upsert_provider(peer_id, Vec::new());
+                            self.upsert_provider(peer_id, Vec::new());
                         }
                     } else {
                         for r in responses {
                             if let Some(peer_id) = r.id {
-                                upsert_provider(peer_id, r.addrs.unwrap_or_default());
+                                self.upsert_provider(peer_id, r.addrs.unwrap_or_default());
                             }
                         }
                     }
                 } else if let Some(peer_id) = item.id {
-                    upsert_provider(peer_id, Vec::new());
+                    self.upsert_provider(peer_id, Vec::new());
                 }
             }
             _ => {}
         }
+
+        Ok(())
     }
 
-    Ok(RoutingFindProvsOutcome {
-        providers,
-        peer_responses_count,
-        query_errors_count,
-        timed_out,
-    })
+    fn finish(self) -> RoutingFindProvsOutcome {
+        RoutingFindProvsOutcome {
+            providers: self.providers,
+            peer_responses_count: self.peer_responses_count,
+            query_errors_count: self.query_errors_count,
+            timed_out: self.timed_out,
+        }
+    }
+}
+
+/// Interpreta o stream NDJSON de `/api/v0/routing/findprovs`, filtrando apenas eventos `Provider` (`Type == 4`)
+/// e deduplicando provedores por `peer_id`.
+pub fn parse_routing_findprovs_ndjson(text: &str) -> Result<Vec<IpfsProviderPeer>, String> {
+    Ok(parse_routing_findprovs_outcome(text)?.providers)
+}
+
+/// Interpreta o stream NDJSON completo de `/api/v0/routing/findprovs`, contabilizando respostas de pares
+/// (`PeerResponse = 1`, `FinalPeer = 2`), erros de consulta (`QueryError = 3`) e provedores (`Provider = 4`).
+///
+/// Fonte dos códigos de evento: `github.com/libp2p/go-libp2p/core/routing/query.go` (`QueryEventType`).
+pub fn parse_routing_findprovs_outcome(text: &str) -> Result<RoutingFindProvsOutcome, String> {
+    let mut acc = RoutingFindProvsAccumulator::default();
+    for (idx, line) in text.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.len() > MAX_HTTP_LINE_BYTES {
+            return Err(format!(
+                "Linha {} de /routing/findprovs excedeu o limite máximo de {MAX_HTTP_LINE_BYTES} bytes.",
+                idx + 1
+            ));
+        }
+        acc.ingest_line(trimmed, idx + 1)?;
+    }
+    Ok(acc.finish())
 }
 
 /// Parseia e valida uma URL local Kubo RPC, exigindo `http://` sem credenciais e host estritamente loopback.
@@ -1240,10 +1709,10 @@ fn extract_kubo_error_message(raw_body: &str) -> String {
     if trimmed.is_empty() {
         return "sem detalhes no corpo da resposta".to_string();
     }
-    if let Ok(rpc_err) = serde_json::from_str::<KuboRpcError>(trimmed) {
-        if let Some(msg) = rpc_err.message.filter(|m| !m.trim().is_empty()) {
-            return msg;
-        }
+    if let Ok(rpc_err) = serde_json::from_str::<KuboRpcError>(trimmed)
+        && let Some(msg) = rpc_err.message.filter(|m| !m.trim().is_empty())
+    {
+        return msg;
     }
     trimmed.to_string()
 }
@@ -1315,10 +1784,24 @@ where
     .await
 }
 
-/// Variante interna de `decode_chunked_response` parametrizada com timeout de inatividade por operação.
+/// Variante de `decode_chunked_response` parametrizada com timeout de inatividade por operação.
 pub async fn decode_chunked_response_with_timeout<R, W>(
+    reader: R,
+    writer: W,
+    hasher: &mut sha2::Sha256,
+    idle_timeout: Duration,
+) -> Result<u64, String>
+where
+    R: tokio::io::AsyncBufRead + Unpin,
+    W: std::io::Write,
+{
+    let mut out = CatOutput::SyncWriter(writer);
+    decode_chunked_to_output_with_timeout(reader, &mut out, hasher, idle_timeout).await
+}
+
+async fn decode_chunked_to_output_with_timeout<R, W>(
     mut reader: R,
-    mut writer: W,
+    output: &mut CatOutput<W>,
     hasher: &mut sha2::Sha256,
     idle_timeout: Duration,
 ) -> Result<u64, String>
@@ -1329,7 +1812,7 @@ where
     use tokio::io::AsyncReadExt;
 
     let mut total_bytes = 0u64;
-    let mut io_buf = [0u8; CHUNK_STREAM_BUFFER_BYTES];
+    let mut io_buf = vec![0u8; CHUNK_STREAM_BUFFER_BYTES];
 
     loop {
         let Some(line) = read_line_bounded(
@@ -1414,9 +1897,7 @@ where
                 .map_err(|e| format!("Falha de transporte ao ler corpo do chunk HTTP: {e}"))?;
 
             hasher.update(&io_buf[..to_read]);
-            writer
-                .write_all(&io_buf[..to_read])
-                .map_err(|e| format!("Falha ao gravar bytes recebidos: {e}"))?;
+            output.write_chunk(&io_buf[..to_read]).await?;
 
             remaining -= to_read as u64;
             total_bytes = total_bytes

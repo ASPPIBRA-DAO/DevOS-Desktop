@@ -15,7 +15,7 @@ use super::models::{
     AvailabilityState, CustodyState, IntegrityState, IpfsAllPinsVerifyResult, IpfsCidCustodyStatus,
     IpfsPinType,
 };
-use super::pinning::find_managed_pin_in_context;
+use super::pinning::find_managed_pin_in_context_async;
 
 /// Executa a auditoria completa e independente de custódia, integridade e disponibilidade para um CID específico.
 pub async fn verify_cid_custody(
@@ -31,7 +31,7 @@ pub async fn verify_cid_custody(
 
     // 1. Identificar se o CID é gerenciado pelo DevOS no contexto ativo e buscar checksum original registrado
     let current_context = DaemonManager::get_repo_context().await;
-    let managed_record = find_managed_pin_in_context(valid_cid, &current_context)?;
+    let managed_record = find_managed_pin_in_context_async(valid_cid, &current_context).await?;
     let is_managed = managed_record.is_some();
     let registered_sha256 = match managed_record {
         Some(r) => Some(validate_and_normalize_sha256(&r.original_sha256)?),
@@ -66,12 +66,8 @@ pub async fn verify_cid_custody(
     // dedicada exclusivamente ao cálculo do SHA-256 de integridade quando os blocos locais estão presentes.
     let mut recovered_sha256 = None;
     if dag_present_locally {
-        let mut dev_null = std::io::sink();
         let mut hasher = Sha256::new();
-        match client
-            .cat_to_writer(valid_cid, true, &mut dev_null, &mut hasher)
-            .await
-        {
+        match client.cat_to_sink(valid_cid, true, &mut hasher).await {
             Ok(_bytes) => {
                 // Inclui Ok(0) como recuperação válida de arquivo vazio (0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)
                 let digest = hasher.finalize();

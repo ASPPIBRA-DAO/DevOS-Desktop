@@ -262,7 +262,7 @@ async fn test_safe_unpin_shared_repo_requires_confirmation_for_managed_pin() {
     set_exclusive_repo_override_for_test(Some(false));
 
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
-    let managed_cid = "bafybeihdwdcefghrandomcidtest123456";
+    let managed_cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
     register_managed_pin(ManagedPinRecord {
         cid: managed_cid.to_string(),
@@ -291,7 +291,7 @@ async fn test_safe_unpin_rejects_unmanaged_pin_without_confirmation() {
     set_exclusive_repo_override_for_test(Some(false));
 
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
-    let unmanaged_cid = "bafybeihdwdcefghrandomcidtest999999";
+    let unmanaged_cid = "bafybeihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
 
     let res = safe_unpin(&client, unmanaged_cid, true, false, false).await;
     assert!(res.is_err());
@@ -356,7 +356,7 @@ async fn test_ipfs_download_rejects_empty_cid_or_invalid_dir() {
     assert!(download_file(&client, empty_cid_options).await.is_err());
 
     let invalid_dir_options = IpfsDownloadOptions {
-        cid: "bafybeihdwdcefghrandomcidtest123456".to_string(),
+        cid: "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi".to_string(),
         target_path: "/non_existent_folder_abc_123/dest.pdf".to_string(),
         expected_sha256: None,
         overwrite: false,
@@ -463,7 +463,7 @@ async fn test_download_overwrite_false_preserves_existing_destination() {
 
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let options = IpfsDownloadOptions {
-        cid: "bafybeihdwdcefghrandomcidtest123456".to_string(),
+        cid: "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi".to_string(),
         target_path: target_file.to_string_lossy().to_string(),
         expected_sha256: None,
         overwrite: false,
@@ -491,7 +491,7 @@ async fn test_download_failures_clean_up_temp_files() {
 
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let options = IpfsDownloadOptions {
-        cid: "bafybeihdwdcefghrandomcidtest123456".to_string(),
+        cid: "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi".to_string(),
         target_path: target_file.to_string_lossy().to_string(),
         expected_sha256: None,
         overwrite: false,
@@ -2875,6 +2875,148 @@ async fn test_a10_dht_availability_distinguishes_unavailable_from_unverified_and
     let st_unavailable = verify_cid_custody(&client2, cid, None).await.unwrap();
     assert_eq!(st_unavailable.availability, AvailabilityState::Unavailable);
     srv2.abort();
+}
+
+#[test]
+fn test_a13_validate_cid_enforces_length_and_structural_cidv0_cidv1() {
+    // CIDs reais válidos (CIDv0 base58btc de 46 chars e CIDv1 base32)
+    assert!(validate_cid("QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco").is_ok());
+    assert!(validate_cid("QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG").is_ok());
+    assert!(validate_cid("bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi").is_ok());
+    assert!(validate_cid("bafybeihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku").is_ok());
+
+    // Excesso de comprimento (> 256 chars)
+    let too_long = format!("bafy{}", "a".repeat(260));
+    assert!(
+        validate_cid(&too_long).is_err(),
+        "CID acima de 256 caracteres DEVE ser rejeitado"
+    );
+
+    // CIDv0 com tamanho incorreto ou caracteres inválidos em base58 ('0', 'O', 'I', 'l')
+    assert!(validate_cid("QmTooShort12345").is_err());
+    assert!(validate_cid("Qm00000000000000000000000000000000000000000000").is_err());
+
+    // CIDv1 base32 ('b') com dígitos fora do alfabeto RFC 4648 ('0', '1', '8', '9') ou versão != 1
+    assert!(validate_cid("bafybeig1111888899990000invalidbase32").is_err());
+    assert!(validate_cid("notacid").is_err());
+}
+
+#[tokio::test]
+async fn test_a09_ndjson_incremental_rejects_oversized_lines_and_truncated_add_stream() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    // 1. Linha NDJSON > 8 KiB em /routing/findprovs e /pin/verify DEVE ser rejeitada incrementalmente sem res.text()
+    let huge_extra = "x".repeat(12_000);
+    let listener1 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port1 = listener1.local_addr().unwrap().port();
+    let huge_findprovs_line = format!("{{\"ID\":\"\",\"Type\":3,\"Extra\":\"{huge_extra}\"}}\n");
+    let huge_pinverify_line = format!(
+        "{{\"Cid\":\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\",\"Ok\":true,\"Err\":\"{}\"}}\n",
+        " ".repeat(12_000)
+    );
+    let srv1 = tokio::spawn(async move {
+        for _ in 0..2 {
+            let Ok((mut sock, _)) = listener1.accept().await else {
+                break;
+            };
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n]);
+            let body = if first.contains("/pin/verify") {
+                &huge_pinverify_line
+            } else {
+                &huge_findprovs_line
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let client1 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port1}/api/v0")).unwrap();
+    assert!(
+        client1.routing_findprovs(cid, 5).await.is_err(),
+        "routing_findprovs incremental DEVE rejeitar linha NDJSON acima do limite por linha"
+    );
+    assert!(
+        client1.pin_verify(true).await.is_err(),
+        "pin_verify incremental DEVE rejeitar linha NDJSON acima do limite por linha"
+    );
+    srv1.abort();
+
+    // 2. add_file_multipart truncado (linha intermediária teve Hash, mas linha final terminou apenas com progresso sem Hash)
+    let listener2 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port2 = listener2.local_addr().unwrap().port();
+    let srv2 = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener2.accept().await {
+            let _ = read_mock_http_request(&mut sock).await;
+            let body = concat!(
+                "{\"Name\":\"sub.txt\",\"Hash\":\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\",\"Size\":\"10\"}\n",
+                "{\"Name\":\"root\",\"Bytes\":4096}\n"
+            );
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client2 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port2}/api/v0")).unwrap();
+    let add_truncated = client2
+        .add_file_multipart("root.bin", reqwest::Body::from("dados"), false)
+        .await;
+    assert!(
+        add_truncated.is_err(),
+        "add_file_multipart DEVE rejeitar stream cuja linha final não contém o Hash final válido: {:?}",
+        add_truncated
+    );
+    srv2.abort();
+
+    // 3. Stream ativo (/cat) sem teto total fixo (max_transfer_timeout = None) completa mesmo quando
+    // a duração total (5 × 50ms = 250ms) supera cada janela individual de inatividade (150ms).
+    let listener3 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port3 = listener3.local_addr().unwrap().port();
+    let srv3 = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener3.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+                )
+                .await;
+            for _ in 0..5 {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                let _ = sock.write_all(b"2\r\nAB\r\n").await;
+            }
+            let _ = sock.write_all(b"0\r\n\r\n").await;
+        }
+    });
+
+    let client3 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port3}/api/v0"))
+        .unwrap()
+        .with_idle_and_optional_max_timeout(
+            Duration::from_millis(300),
+            Duration::from_millis(150),
+            None,
+        );
+    let mut out3 = Vec::new();
+    let mut hasher3 = sha2::Sha256::new();
+    let res3 = client3
+        .cat_to_writer(cid, false, &mut out3, &mut hasher3)
+        .await;
+    assert_eq!(res3.unwrap(), 10);
+    assert_eq!(out3, b"ABABABABAB");
+    srv3.abort();
 }
 
 // ============================================================================

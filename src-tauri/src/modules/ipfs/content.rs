@@ -23,9 +23,10 @@ use super::daemon::DaemonManager;
 use super::models::{
     IpfsDownloadOptions, IpfsDownloadResult, IpfsUploadOptions, IpfsUploadResult, ManagedPinRecord,
 };
-use super::pinning::{find_managed_pin_in_context, register_managed_pin};
+use super::pinning::{find_managed_pin_in_context_async, register_managed_pin_async};
 
 const CHUNK_SIZE_BYTES: usize = 65_536; // 64 KiB chunks para streaming
+const DOWNLOAD_WRITE_CHANNEL_CAPACITY: usize = 8; // Backpressure limitado a 8 blocos (~512 KiB)
 
 /// Leitor assíncrono que intercepta cada bloco transmitido para calcular o SHA-256 e tamanho de forma concorrente.
 pub(crate) struct HashingAsyncReader<R> {
@@ -360,7 +361,7 @@ pub async fn upload_file(
             origin: "devos_upload".to_string(),
             repo_context,
         };
-        register_managed_pin(record).map_err(|e| {
+        register_managed_pin_async(record).await.map_err(|e| {
             format!(
                 "O pin existe no Kubo (CID '{cid}'), mas não foi catalogado em managed-pins.json: {e}"
             )
@@ -390,70 +391,89 @@ pub async fn download_file(
     };
 
     let target_path = PathBuf::from(&options.target_path);
+    let overwrite = options.overwrite;
 
-    if target_path.is_dir() {
-        return Err(format!(
-            "O caminho de destino é um diretório e não um arquivo: '{}'",
-            target_path.display()
-        ));
-    }
+    // 0. Validações de filesystem e abertura exclusiva do temporário curto em spawn_blocking
+    let target_for_prep = target_path.clone();
+    let (tmp_path, mut tmp_file) =
+        tokio::task::spawn_blocking(move || -> Result<(PathBuf, File), String> {
+            if target_for_prep.is_dir() {
+                return Err(format!(
+                    "O caminho de destino é um diretório e não um arquivo: '{}'",
+                    target_for_prep.display()
+                ));
+            }
 
-    let parent_dir = target_path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .ok_or_else(|| "Caminho de destino inválido.".to_string())?;
+            let parent_dir = target_for_prep
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .ok_or_else(|| "Caminho de destino inválido.".to_string())?;
 
-    if !parent_dir.exists() {
-        return Err(format!(
-            "Diretório de destino não existe: '{}'",
-            parent_dir.display()
-        ));
-    }
+            if !parent_dir.exists() {
+                return Err(format!(
+                    "Diretório de destino não existe: '{}'",
+                    parent_dir.display()
+                ));
+            }
 
-    // Se overwrite for false e o arquivo já existir, rejeita imediatamente antes de iniciar o download
-    if !options.overwrite && target_path.exists() {
-        return Err(format!(
-            "O arquivo de destino já existe e a opção de sobrescrita (overwrite) não foi habilitada: '{}'",
-            target_path.display()
-        ));
-    }
+            if !overwrite && target_for_prep.exists() {
+                return Err(format!(
+                    "O arquivo de destino já existe e a opção de sobrescrita (overwrite) não foi habilitada: '{}'",
+                    target_for_prep.display()
+                ));
+            }
 
-    // Temporário curto e de tamanho fixo no diretório de destino (imune a ENAMETOOLONG)
-    let tmp_path = parent_dir.join(format!(".devos-dl-{}.tmp", uuid::Uuid::new_v4()));
+            // Temporário curto e de tamanho fixo no diretório de destino (imune a ENAMETOOLONG)
+            let tmp = parent_dir.join(format!(".devos-dl-{}.tmp", uuid::Uuid::new_v4()));
+            let file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&tmp)
+                .map_err(|e| format!("Falha ao criar arquivo temporário exclusivo: {e}"))?;
 
-    let mut tmp_file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp_path)
-        .map_err(|e| format!("Falha ao criar arquivo temporário exclusivo: {e}"))?;
-
-    // 1. Executar download em streaming com captura direta de frames e trailers HTTP
-    let mut hasher = Sha256::new();
-    let bytes_written = match client
-        .cat_to_writer(&valid_cid, false, &mut tmp_file, &mut hasher)
+            Ok((tmp, file))
+        })
         .await
-    {
-        Ok(b) => b,
-        Err(e) => {
-            drop(tmp_file);
-            let _ = fs::remove_file(&tmp_path);
-            return Err(e);
+        .map_err(|e| format!("Falha na tarefa de preparação do download: {e}"))??;
+
+    // 1. Executar download em streaming alimentando writer dedicado em spawn_blocking via canal limitado
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(DOWNLOAD_WRITE_CHANNEL_CAPACITY);
+    let writer_handle = tokio::task::spawn_blocking(move || -> Result<(), String> {
+        use std::io::Write;
+        while let Some(chunk) = rx.blocking_recv() {
+            tmp_file
+                .write_all(&chunk)
+                .map_err(|e| format!("Falha ao gravar bloco no arquivo temporário: {e}"))?;
+        }
+        tmp_file
+            .flush()
+            .map_err(|e| format!("Falha ao descarregar buffer do arquivo temporário: {e}"))?;
+        tmp_file
+            .sync_all()
+            .map_err(|e| format!("Falha ao sincronizar arquivo temporário: {e}"))?;
+        Ok(())
+    });
+
+    let mut hasher = Sha256::new();
+    let stream_res = client
+        .cat_to_channel(&valid_cid, false, tx, &mut hasher)
+        .await;
+
+    let writer_res = writer_handle
+        .await
+        .map_err(|e| format!("Falha na thread de escrita em disco do download: {e}"))?;
+
+    let bytes_written = match (stream_res, writer_res) {
+        (Ok(b), Ok(())) => b,
+        (Err(stream_err), _) => {
+            cleanup_temp_file_async(tmp_path).await;
+            return Err(stream_err);
+        }
+        (Ok(_), Err(write_err)) => {
+            cleanup_temp_file_async(tmp_path).await;
+            return Err(write_err);
         }
     };
-
-    if let Err(e) = std::io::Write::flush(&mut tmp_file) {
-        drop(tmp_file);
-        let _ = fs::remove_file(&tmp_path);
-        return Err(format!(
-            "Falha ao descarregar buffer do arquivo temporário: {e}"
-        ));
-    }
-    if let Err(e) = tmp_file.sync_all() {
-        drop(tmp_file);
-        let _ = fs::remove_file(&tmp_path);
-        return Err(format!("Falha ao sincronizar arquivo temporário: {e}"));
-    }
-    drop(tmp_file);
 
     let digest = hasher.finalize();
     let recovered_sha256 = format!("0x{}", hex::encode(digest));
@@ -463,11 +483,11 @@ pub async fn download_file(
         Some(norm) => Some(norm),
         None => {
             let current_context = DaemonManager::get_repo_context().await;
-            match find_managed_pin_in_context(&valid_cid, &current_context) {
+            match find_managed_pin_in_context_async(&valid_cid, &current_context).await {
                 Ok(Some(rec)) => match validate_and_normalize_sha256(&rec.original_sha256) {
                     Ok(norm) => Some(norm),
                     Err(e) => {
-                        let _ = fs::remove_file(&tmp_path);
+                        cleanup_temp_file_async(tmp_path).await;
                         return Err(format!(
                             "Registro de catálogo do CID '{valid_cid}' possui original_sha256 corrompido: {e}"
                         ));
@@ -475,7 +495,7 @@ pub async fn download_file(
                 },
                 Ok(None) => None,
                 Err(e) => {
-                    let _ = fs::remove_file(&tmp_path);
+                    cleanup_temp_file_async(tmp_path).await;
                     return Err(e);
                 }
             }
@@ -485,7 +505,7 @@ pub async fn download_file(
     let mut integrity_matched = false;
     if let Some(ref normalized_ref) = normalized_reference {
         if &recovered_sha256 != normalized_ref {
-            let _ = fs::remove_file(&tmp_path);
+            cleanup_temp_file_async(tmp_path).await;
             return Err(format!(
                 "Falha de integridade: SHA-256 recuperado ('{recovered_sha256}') difere da referência esperada ('{normalized_ref}')."
             ));
@@ -493,17 +513,23 @@ pub async fn download_file(
         integrity_matched = true;
     }
 
-    // 3. Publicação atômica do arquivo com salvaguarda estrita contra sobrescrita concorrente
-    if options.overwrite {
-        if let Err(e) = fs::rename(&tmp_path, &target_path) {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(format!(
-                "Falha ao publicar arquivo final com sobrescrita: {e}"
-            ));
+    // 3. Publicação atômica do arquivo em spawn_blocking com salvaguarda estrita contra sobrescrita concorrente
+    let target_for_pub = target_path.clone();
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        if overwrite {
+            if let Err(e) = fs::rename(&tmp_path, &target_for_pub) {
+                let _ = fs::remove_file(&tmp_path);
+                return Err(format!(
+                    "Falha ao publicar arquivo final com sobrescrita: {e}"
+                ));
+            }
+            Ok(())
+        } else {
+            publish_temp_without_overwrite(&tmp_path, &target_for_pub)
         }
-    } else {
-        publish_temp_without_overwrite(&tmp_path, &target_path)?;
-    }
+    })
+    .await
+    .map_err(|e| format!("Falha na tarefa de publicação atômica do download: {e}"))??;
 
     Ok(IpfsDownloadResult {
         cid: valid_cid,
@@ -512,4 +538,11 @@ pub async fn download_file(
         recovered_sha256,
         integrity_matched,
     })
+}
+
+async fn cleanup_temp_file_async(tmp_path: PathBuf) {
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = fs::remove_file(tmp_path);
+    })
+    .await;
 }

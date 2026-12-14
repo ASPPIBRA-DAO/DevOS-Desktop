@@ -363,25 +363,29 @@ impl DaemonManager {
             return Ok(DaemonOrigin::DevOsSpawned);
         }
 
-        let bin_path = Self::resolve_ipfs_binary().ok_or_else(|| {
-            "Binário 'ipfs' (Kubo) não encontrado no PATH do sistema nem nos caminhos canônicos (~/.local/opt/kubo, ~/.local/bin, /usr/local/bin).".to_string()
-        })?;
+        // Resolução do binário, criação do diretório dedicado e aplicação de config loopback
+        // executam em spawn_blocking para jamais bloquear workers assíncronos do Tokio.
+        let (bin_path, dedicated_dir) = tokio::task::spawn_blocking(|| -> Result<(PathBuf, PathBuf), String> {
+            let bin = Self::resolve_ipfs_binary().ok_or_else(|| {
+                "Binário 'ipfs' (Kubo) não encontrado no PATH do sistema nem nos caminhos canônicos (~/.local/opt/kubo, ~/.local/bin, /usr/local/bin).".to_string()
+            })?;
 
-        let dedicated_dir = Self::get_dedicated_devos_repo_dir().ok_or_else(|| {
-            "Não foi possível resolver o diretório de dados dedicado do DevOS para o repositório IPFS.".to_string()
-        })?;
+            let dir = Self::get_dedicated_devos_repo_dir().ok_or_else(|| {
+                "Não foi possível resolver o diretório de dados dedicado do DevOS para o repositório IPFS.".to_string()
+            })?;
 
-        std::fs::create_dir_all(&dedicated_dir).map_err(|e| {
-            format!(
-                "Falha ao criar diretório dedicado do repositório IPFS ('{}'): {e}",
-                dedicated_dir.display()
-            )
-        })?;
+            std::fs::create_dir_all(&dir).map_err(|e| {
+                format!(
+                    "Falha ao criar diretório dedicado do repositório IPFS ('{}'): {e}",
+                    dir.display()
+                )
+            })?;
 
-        // Se o repositório já possui config, força API estritamente em loopback (/ip4/127.0.0.1/tcp/5001)
-        // antes de subir o daemon. Para repositórios novos, `ipfs daemon --init` já inicializa com
-        // `/ip4/127.0.0.1/tcp/5001` por padrão no Kubo (`config/init.go`).
-        Self::enforce_loopback_api_config(&bin_path, &dedicated_dir)?;
+            Self::enforce_loopback_api_config(&bin, &dir)?;
+            Ok((bin, dir))
+        })
+        .await
+        .map_err(|e| format!("Falha interna em tarefa de preparação do daemon IPFS: {e}"))??;
 
         let mut cmd = Command::new(&bin_path);
         cmd.args(["daemon", "--init"])
@@ -498,10 +502,13 @@ impl DaemonManager {
         let Some(devos_dedicated_dir) = dedicated_dir else {
             return false;
         };
-        let Ok(canon_spawned) = spawned_repo.canonicalize() else {
-            return false;
-        };
-        let Ok(canon_dedicated) = devos_dedicated_dir.canonicalize() else {
+        let Ok(Ok((canon_spawned, canon_dedicated))) = tokio::task::spawn_blocking(move || {
+            spawned_repo
+                .canonicalize()
+                .and_then(|cs| devos_dedicated_dir.canonicalize().map(|cd| (cs, cd)))
+        })
+        .await
+        else {
             return false;
         };
         if !canon_spawned.starts_with(&canon_dedicated) {
@@ -528,7 +535,10 @@ impl DaemonManager {
             let Some(raw_repo_path) = stat.repo_path.filter(|s| !s.trim().is_empty()) else {
                 return false;
             };
-            let Ok(canon_live) = PathBuf::from(raw_repo_path).canonicalize() else {
+            let Ok(Ok(canon_live)) =
+                tokio::task::spawn_blocking(move || PathBuf::from(raw_repo_path).canonicalize())
+                    .await
+            else {
                 return false;
             };
 
@@ -556,14 +566,19 @@ impl DaemonManager {
     pub async fn get_repo_context() -> String {
         let is_exclusive = Self::is_exclusive_devos_repo().await;
         if is_exclusive {
-            let path_fingerprint = Self::get_effective_repo_path()
-                .map(|p| {
+            let effective_opt = Self::get_effective_repo_path();
+            let path_fingerprint = if let Some(p) = effective_opt {
+                tokio::task::spawn_blocking(move || {
                     use sha2::{Digest, Sha256};
                     let canon = p.canonicalize().unwrap_or(p);
                     let hash = Sha256::digest(canon.to_string_lossy().as_bytes());
                     hex::encode(&hash[0..6])
                 })
-                .unwrap_or_else(|| "devos_dedicated".to_string());
+                .await
+                .unwrap_or_else(|_| "devos_dedicated".to_string())
+            } else {
+                "devos_dedicated".to_string()
+            };
 
             if let Ok(client) = KuboClient::new()
                 && let Ok(node_id) = client.get_node_id().await

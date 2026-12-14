@@ -195,6 +195,13 @@ pub fn list_managed_pins() -> Result<Vec<ManagedPinRecord>, String> {
     load_records_internal()
 }
 
+/// Variante assíncrona não bloqueante (`spawn_blocking`) de `list_managed_pins`.
+pub async fn list_managed_pins_async() -> Result<Vec<ManagedPinRecord>, String> {
+    tokio::task::spawn_blocking(list_managed_pins)
+        .await
+        .map_err(|e| format!("Falha na tarefa de leitura do catálogo de pins: {e}"))?
+}
+
 /// Busca um registro gerenciado para o par `(cid, repo_context)`.
 pub fn find_managed_pin_in_context(
     cid: &str,
@@ -207,15 +214,37 @@ pub fn find_managed_pin_in_context(
         .find(|r| r.cid == cid && r.repo_context == repo_context))
 }
 
+/// Variante assíncrona não bloqueante (`spawn_blocking`) de `find_managed_pin_in_context`.
+pub async fn find_managed_pin_in_context_async(
+    cid: &str,
+    repo_context: &str,
+) -> Result<Option<ManagedPinRecord>, String> {
+    let cid_owned = cid.to_string();
+    let ctx_owned = repo_context.to_string();
+    tokio::task::spawn_blocking(move || find_managed_pin_in_context(&cid_owned, &ctx_owned))
+        .await
+        .map_err(|e| format!("Falha na tarefa de consulta do catálogo de pins: {e}"))?
+}
+
 /// Verifica se um CID está registrado sob um contexto de repositório específico.
 pub fn is_managed_pin_in_context(cid: &str, repo_context: &str) -> Result<bool, String> {
     Ok(find_managed_pin_in_context(cid, repo_context)?.is_some())
 }
 
+/// Variante assíncrona não bloqueante (`spawn_blocking`) de `is_managed_pin_in_context`.
+pub async fn is_managed_pin_in_context_async(
+    cid: &str,
+    repo_context: &str,
+) -> Result<bool, String> {
+    Ok(find_managed_pin_in_context_async(cid, repo_context)
+        .await?
+        .is_some())
+}
+
 /// Verifica se um CID está registrado como conteúdo gerenciado pelo DevOS no contexto do repositório ativo.
 pub async fn is_managed_pin(cid: &str) -> Result<bool, String> {
     let current_context = DaemonManager::get_repo_context().await;
-    is_managed_pin_in_context(cid, &current_context)
+    is_managed_pin_in_context_async(cid, &current_context).await
 }
 
 /// Registra um novo pin no catálogo gerenciado, indexado por `(cid, repo_context)`.
@@ -227,6 +256,13 @@ pub fn register_managed_pin(record: ManagedPinRecord) -> Result<(), String> {
     records.push(record);
 
     save_records_internal(&records)
+}
+
+/// Variante assíncrona não bloqueante (`spawn_blocking`, incluindo `sync_all`) de `register_managed_pin`.
+pub async fn register_managed_pin_async(record: ManagedPinRecord) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || register_managed_pin(record))
+        .await
+        .map_err(|e| format!("Falha na tarefa de gravação do catálogo de pins: {e}"))?
 }
 
 /// Remove o registro de um pin do catálogo gerenciado restrito ao `repo_context` informado.
@@ -245,6 +281,18 @@ pub fn unregister_managed_pin_in_context(cid: &str, repo_context: &str) -> Resul
     Ok(removed)
 }
 
+/// Variante assíncrona não bloqueante (`spawn_blocking`, incluindo `sync_all`) de `unregister_managed_pin_in_context`.
+pub async fn unregister_managed_pin_in_context_async(
+    cid: &str,
+    repo_context: &str,
+) -> Result<bool, String> {
+    let cid_owned = cid.to_string();
+    let ctx_owned = repo_context.to_string();
+    tokio::task::spawn_blocking(move || unregister_managed_pin_in_context(&cid_owned, &ctx_owned))
+        .await
+        .map_err(|e| format!("Falha na tarefa de remoção no catálogo de pins: {e}"))?
+}
+
 /// Remove o registro de um pin no contexto padrão `shared_or_external`.
 pub fn unregister_managed_pin(cid: &str) -> Result<bool, String> {
     unregister_managed_pin_in_context(cid, "shared_or_external")
@@ -260,7 +308,7 @@ pub async fn safe_unpin(
 ) -> Result<IpfsUnpinResult, String> {
     let is_exclusive = DaemonManager::is_exclusive_devos_repo().await;
     let current_context = DaemonManager::get_repo_context().await;
-    let was_managed_in_context = is_managed_pin_in_context(cid, &current_context)?;
+    let was_managed_in_context = is_managed_pin_in_context_async(cid, &current_context).await?;
     let confirmed = confirm_shared_repo || force_external;
 
     if !is_exclusive {
@@ -284,11 +332,13 @@ pub async fn safe_unpin(
     let _ = client.pin_rm(cid, recursive).await?;
 
     if was_managed_in_context {
-        unregister_managed_pin_in_context(cid, &current_context).map_err(|e| {
-            format!(
-                "O pin '{cid}' foi removido no Kubo, mas houve falha ao atualizar managed-pins.json: {e}"
-            )
-        })?;
+        unregister_managed_pin_in_context_async(cid, &current_context)
+            .await
+            .map_err(|e| {
+                format!(
+                    "O pin '{cid}' foi removido no Kubo, mas houve falha ao atualizar managed-pins.json: {e}"
+                )
+            })?;
     }
 
     Ok(IpfsUnpinResult {
