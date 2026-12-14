@@ -7,8 +7,8 @@
 
 use sha2::{Digest, Sha256};
 
-use super::client::KuboClient;
-use super::content::normalize_hex_hash;
+use super::client::{KuboClient, validate_cid};
+use super::content::validate_and_normalize_sha256;
 use super::daemon::DaemonManager;
 use super::models::{
     AvailabilityState, CustodyState, IntegrityState, IpfsAllPinsVerifyResult, IpfsCidCustodyStatus,
@@ -22,17 +22,22 @@ pub async fn verify_cid_custody(
     cid: &str,
     expected_sha256: Option<String>,
 ) -> Result<IpfsCidCustodyStatus, String> {
-    if cid.trim().is_empty() {
-        return Err("CID de conteúdo ausente ou vazio.".to_string());
-    }
+    let valid_cid = validate_cid(cid)?;
+    let normalized_explicit_sha = match expected_sha256 {
+        Some(ref raw_sha) => Some(validate_and_normalize_sha256(raw_sha)?),
+        None => None,
+    };
 
     // 1. Identificar se o CID é gerenciado pelo DevOS no contexto ativo e buscar checksum original registrado
     let current_context = DaemonManager::get_repo_context().await;
-    let managed_record = find_managed_pin_in_context(cid, &current_context)?;
+    let managed_record = find_managed_pin_in_context(valid_cid, &current_context)?;
     let is_managed = managed_record.is_some();
-    let registered_sha256 = managed_record.map(|r| r.original_sha256);
+    let registered_sha256 = match managed_record {
+        Some(r) => Some(validate_and_normalize_sha256(&r.original_sha256)?),
+        None => None,
+    };
 
-    let target_expected_sha256 = expected_sha256.or(registered_sha256);
+    let target_expected_sha256 = normalized_explicit_sha.or(registered_sha256);
 
     // 2. Consulta de pin local (/api/v0/pin/ls?arg=<cid>&type=all)
     let pin_type_res = client.pin_ls(cid).await;
@@ -76,7 +81,7 @@ pub async fn verify_cid_custody(
     // 4. Avaliação do Indicador 1: Integridade
     let integrity = match (&recovered_sha256, &target_expected_sha256) {
         (Some(rec), Some(exp)) => {
-            if rec == &normalize_hex_hash(exp) {
+            if rec == exp {
                 IntegrityState::Confirmed
             } else {
                 IntegrityState::Failed

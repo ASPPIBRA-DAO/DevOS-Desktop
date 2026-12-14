@@ -2290,6 +2290,208 @@ async fn test_a06_cat_to_writer_rejects_unframed_200_and_chunked_plus_content_le
     );
 }
 
+#[tokio::test]
+async fn test_a06_a11_download_supports_245_byte_filename_with_short_temp_name() {
+    use crate::modules::ipfs::content::download_file;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_a11_longname").await;
+    let long_filename = format!("{}.pdf", "a".repeat(241)); // 245 bytes (válido em NAME_MAX=255)
+    let target_path = guard.catalog_dir().join(&long_filename);
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5\r\nHello\r\n0\r\n\r\n",
+                )
+                .await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let res = download_file(
+        &client,
+        IpfsDownloadOptions {
+            cid: "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco".to_string(),
+            target_path: target_path.to_string_lossy().to_string(),
+            expected_sha256: None,
+            overwrite: false,
+        },
+    )
+    .await;
+
+    assert!(
+        res.is_ok(),
+        "Download para nome de 245 bytes DEVE funcionar usando temporário curto .devos-dl-<uuid>.tmp: {:?}",
+        res
+    );
+    assert_eq!(std::fs::read(&target_path).unwrap(), b"Hello");
+
+    // Teste comportamental direto de atomic_rename_noreplace (RENAME_NOREPLACE / RENAME_EXCL / MoveFileExW)
+    use crate::modules::ipfs::content::atomic_rename_noreplace;
+
+    let src_a = guard.catalog_dir().join("atomic_src_a.tmp");
+    let dst_a = guard.catalog_dir().join("atomic_dst_a.bin");
+    std::fs::write(&src_a, b"novo_conteudo").unwrap();
+    atomic_rename_noreplace(&src_a, &dst_a).expect("Rename atômico para destino inexistente");
+    assert!(!src_a.exists());
+    assert_eq!(std::fs::read(&dst_a).unwrap(), b"novo_conteudo");
+
+    let src_b = guard.catalog_dir().join("atomic_src_b.tmp");
+    std::fs::write(&src_b, b"tentativa_sobrescrita").unwrap();
+    let err_noreplace = atomic_rename_noreplace(&src_b, &dst_a)
+        .expect_err("atomic_rename_noreplace DEVE recusar destino existente");
+    assert_eq!(err_noreplace.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(
+        std::fs::read(&dst_a).unwrap(),
+        b"novo_conteudo",
+        "Destino existente deve permanecer 100% intacto"
+    );
+    assert!(
+        src_b.exists(),
+        "Origem permanece intacta para remoção controlada pelo chamador"
+    );
+}
+
+#[tokio::test]
+async fn test_a12_sha256_validation_rejects_invalid_before_network_and_accepts_uppercase_0x() {
+    use crate::modules::ipfs::content::{download_file, upload_file};
+    use crate::modules::ipfs::integrity::verify_cid_custody;
+    use sha2::Sha256;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_a12_sha").await;
+    let sample_file = guard.catalog_dir().join("doc.txt");
+    let payload = b"conteudo_a12";
+    std::fs::write(&sample_file, payload).unwrap();
+    let dest_file = guard.catalog_dir().join("out.txt");
+
+    let net_hits = Arc::new(AtomicUsize::new(0));
+    let net_hits_srv = net_hits.clone();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            net_hits_srv.fetch_add(1, Ordering::SeqCst);
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+            let body = if first.contains("/api/v0/add") {
+                "{\"Name\":\"doc.txt\",\"Hash\":\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\"}\n"
+            } else {
+                "{\"Pins\":[\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\"]}"
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    // 1. Hashes malformados DEVEM falhar imediatamente ANTES de qualquer tráfego de rede
+    for invalid in [
+        "0x1234",
+        "zzzz",
+        "",
+        "0xGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+    ] {
+        assert!(
+            upload_file(
+                &client,
+                IpfsUploadOptions {
+                    file_path: sample_file.to_string_lossy().to_string(),
+                    pin: false,
+                    expected_sha256: Some(invalid.to_string()),
+                },
+            )
+            .await
+            .is_err(),
+            "upload_file deve rejeitar SHA-256 inválido '{invalid}'"
+        );
+        assert!(
+            download_file(
+                &client,
+                IpfsDownloadOptions {
+                    cid: cid.to_string(),
+                    target_path: dest_file.to_string_lossy().to_string(),
+                    expected_sha256: Some(invalid.to_string()),
+                    overwrite: false,
+                },
+            )
+            .await
+            .is_err(),
+            "download_file deve rejeitar SHA-256 inválido '{invalid}'"
+        );
+        assert!(
+            verify_cid_custody(&client, cid, Some(invalid.to_string()))
+                .await
+                .is_err(),
+            "verify_cid_custody deve rejeitar SHA-256 inválido '{invalid}'"
+        );
+    }
+
+    assert_eq!(
+        net_hits.load(Ordering::SeqCst),
+        0,
+        "Nenhuma requisição HTTP deve ocorrer quando expected_sha256 é sintaticamente inválido"
+    );
+    assert!(
+        !dest_file.exists(),
+        "Nenhum arquivo deve ser publicado após rejeição prévia de SHA-256"
+    );
+
+    // 2. Prefixo 0X maiúsculo + dígitos hex maiúsculos DEVEM ser aceitos e normalizados para 0x<minúsculas>
+    let upper_0x = format!("0X{}", hex::encode_upper(Sha256::digest(payload)));
+    let up_ok = upload_file(
+        &client,
+        IpfsUploadOptions {
+            file_path: sample_file.to_string_lossy().to_string(),
+            pin: false,
+            expected_sha256: Some(upper_0x),
+        },
+    )
+    .await;
+    assert!(
+        up_ok.is_ok(),
+        "upload_file DEVE aceitar prefixo 0X e hex maiúsculo: {:?}",
+        up_ok
+    );
+
+    // 3. Diretório passado para upload_file deve falhar em tokio_file.metadata().is_file() sem rede
+    let hits_before_dir = net_hits.load(Ordering::SeqCst);
+    let dir_err = upload_file(
+        &client,
+        IpfsUploadOptions {
+            file_path: guard.catalog_dir().to_string_lossy().to_string(),
+            pin: false,
+            expected_sha256: None,
+        },
+    )
+    .await;
+    assert!(dir_err.is_err());
+    assert_eq!(net_hits.load(Ordering::SeqCst), hits_before_dir);
+
+    srv.abort();
+}
+
 // ============================================================================
 // 3. Testes Operacionais de Ambiente Host / Kubo Real (Isolados com #[ignore])
 // ============================================================================
