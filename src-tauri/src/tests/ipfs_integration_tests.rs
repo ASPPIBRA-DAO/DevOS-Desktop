@@ -1368,7 +1368,8 @@ async fn test_cat_to_writer_aborts_on_stalled_async_stream_within_timeout() {
             Duration::from_millis(300),
             Duration::from_millis(120),
             Duration::from_millis(600),
-        );
+        )
+        .unwrap();
 
     let start = std::time::Instant::now();
     let mut out = Vec::new();
@@ -3008,7 +3009,8 @@ async fn test_a09_ndjson_incremental_rejects_oversized_lines_and_truncated_add_s
             Duration::from_millis(300),
             Duration::from_millis(150),
             None,
-        );
+        )
+        .unwrap();
     let mut out3 = Vec::new();
     let mut hasher3 = sha2::Sha256::new();
     let res3 = client3
@@ -3447,4 +3449,183 @@ async fn test_daemon_control_ipc_commands_lifecycle() {
     if !status_before.running {
         assert!(!status_after_stop.running);
     }
+}
+
+#[tokio::test]
+async fn test_client_audit_fixes_multibase_m_chunked_error_bounded_reads_and_strict_framing() {
+    use base64::Engine;
+    use sha2::Sha256;
+    use std::io::Cursor;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    // 1. EC-01: CIDv1 multibase 'm' (base64 padrão sem padding) contendo '+' e '/' DEVE ser aceito
+    // Bytes binários de CIDv1: <version=0x01><codec=0x55 raw><mh_code=0x12 sha2-256><mh_len=0x20><32 bytes com 0xFB/0xFF -> '+' e '/'>
+    let mut cidv1_bytes = vec![0x01, 0x55, 0x12, 0x20];
+    cidv1_bytes.extend_from_slice(&[0xFBu8; 16]);
+    cidv1_bytes.extend_from_slice(&[0xFFu8; 16]);
+    let b64_payload = base64::engine::general_purpose::STANDARD_NO_PAD.encode(&cidv1_bytes);
+    assert!(
+        b64_payload.contains('+') && b64_payload.contains('/'),
+        "Payload base64 de teste deve exercitar '+' e '/': {b64_payload}"
+    );
+    let cid_m = format!("m{b64_payload}");
+    assert_eq!(
+        validate_cid(&cid_m),
+        Ok(cid_m.as_str()),
+        "CIDv1 multibase 'm' com '+' e '/' DEVE validar com sucesso"
+    );
+    // '+' e '/' permanecem proibidos em outros prefixos multibase (ex.: 'b' ou 'u')
+    assert!(validate_cid(&format!("u{b64_payload}")).is_err());
+
+    // 2. MR-03: validate_multiaddr rejeita "/" isolado e excesso de tamanho (> 1024)
+    assert!(validate_multiaddr("/").is_err());
+    assert!(validate_multiaddr("///").is_err());
+    assert!(validate_multiaddr(&format!("/ip4/{}", "1".repeat(1030))).is_err());
+
+    // 3. RT-04: tamanho de chunk com sinal '+' DEVE ser rejeitado no decoder chunked
+    let mut bad_out = Vec::new();
+    let mut bad_hasher = Sha256::new();
+    let plus_chunk = Cursor::new(b"+5\r\nHello\r\n0\r\n\r\n");
+    assert!(
+        decode_chunked_response(plus_chunk, &mut bad_out, &mut bad_hasher)
+            .await
+            .is_err(),
+        "Chunk size com sinal '+' DEVE ser rejeitado conforme RFC 9112"
+    );
+
+    // 4. EC-02, EC-04 & RT-04 via TCP em /cat:
+    //    (a) Erro HTTP 500 chunked extrai Message JSON limpa sem vazar framing hexadecimal;
+    //    (b) Content-Length: +5 é rejeitado;
+    //    (c) Linha de cabeçalho com exatos 8192 bytes + '\n' (8193 bytes no fio) é rejeitada (EC-04).
+    let listener_cat = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port_cat = listener_cat.local_addr().unwrap().port();
+    let srv_cat = tokio::spawn(async move {
+        // (a) 500 chunked
+        if let Ok((mut s1, _)) = listener_cat.accept().await {
+            let mut b = [0u8; 1024];
+            let _ = s1.read(&mut b).await;
+            let json_err = r#"{"Message":"merkledag: not found","Code":0,"Type":"error"}"#;
+            let resp = format!(
+                "HTTP/1.1 500 Internal Server Error\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:X}\r\n{}\r\n0\r\n\r\n",
+                json_err.len(),
+                json_err
+            );
+            let _ = s1.write_all(resp.as_bytes()).await;
+        }
+        // (b) 200 Content-Length: +5
+        if let Ok((mut s2, _)) = listener_cat.accept().await {
+            let mut b = [0u8; 1024];
+            let _ = s2.read(&mut b).await;
+            let _ = s2
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: +5\r\nConnection: close\r\n\r\nHello",
+                )
+                .await;
+        }
+        // (c) Cabeçalho com 8192 bytes antes do '\n' (total 8193 > 8192)
+        if let Ok((mut s3, _)) = listener_cat.accept().await {
+            let mut b = [0u8; 1024];
+            let _ = s3.read(&mut b).await;
+            let long_header = format!("X-Pad: {}\n", "A".repeat(8192 - 7));
+            assert_eq!(long_header.len(), 8193);
+            let _ = s3.write_all(b"HTTP/1.1 200 OK\r\n").await;
+            let _ = s3.write_all(long_header.as_bytes()).await;
+        }
+    });
+
+    let client_cat =
+        KuboClient::with_base_url(&format!("http://127.0.0.1:{port_cat}/api/v0")).unwrap();
+    let valid_cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    let mut sink = Vec::new();
+    let mut h = Sha256::new();
+    let err_chunked = client_cat
+        .cat_to_writer(valid_cid, false, &mut sink, &mut h)
+        .await
+        .unwrap_err();
+    assert!(
+        err_chunked.contains("merkledag: not found") && !err_chunked.contains("\r\n0"),
+        "Erro HTTP 500 chunked em /cat deve extrair Message limpa sem framing chunked: {err_chunked}"
+    );
+
+    let err_plus_cl = client_cat
+        .cat_to_writer(valid_cid, false, &mut sink, &mut h)
+        .await;
+    assert!(err_plus_cl.is_err(), "Content-Length: +5 DEVE falhar");
+
+    let err_off_by_one = client_cat
+        .cat_to_writer(valid_cid, false, &mut sink, &mut h)
+        .await;
+    assert!(
+        err_off_by_one.is_err(),
+        "Linha HTTP de 8193 bytes (8192 + LF) DEVE ser rejeitada pelo limite estrito de 8192 bytes"
+    );
+    srv_cat.abort();
+
+    // 5. RT-01, RT-02 & MR-03 via TCP RPC:
+    //    - HTTP 200 '{}' em /pin/ls, /pin/add e /pin/rm retorna Err (fail-closed);
+    //    - Corpo de erro > 16 KiB é truncado com segurança ('... [truncado]');
+    //    - with_routing_findprovs_timeout aplica timeout customizado na query '?timeout=250ms'.
+    let listener_rpc = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port_rpc = listener_rpc.local_addr().unwrap().port();
+    let captured_findprovs = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let captured_clone = captured_findprovs.clone();
+
+    let srv_rpc = tokio::spawn(async move {
+        for idx in 0..5 {
+            let Ok((mut sock, _)) = listener_rpc.accept().await else {
+                break;
+            };
+            let req = read_mock_http_request(&mut sock).await;
+            let first = req.lines().next().unwrap_or_default().to_string();
+            let (status, body) = match idx {
+                0..=2 => ("200 OK", "{}".to_string()),
+                3 => ("500 Internal Server Error", "E".repeat(24_000)),
+                _ => {
+                    *captured_clone.lock().unwrap() = first;
+                    ("200 OK", String::new())
+                }
+            };
+            let resp = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let client_rpc = KuboClient::with_base_url(&format!("http://127.0.0.1:{port_rpc}/api/v0"))
+        .unwrap()
+        .with_routing_findprovs_timeout(Duration::from_millis(250));
+
+    assert!(
+        client_rpc.pin_ls(valid_cid).await.is_err(),
+        "pin_ls HTTP 200 sem 'Keys' DEVE retornar Err"
+    );
+    assert!(
+        client_rpc.pin_add(valid_cid, true).await.is_err(),
+        "pin_add HTTP 200 sem 'Pins' DEVE retornar Err"
+    );
+    assert!(
+        client_rpc.pin_rm(valid_cid, true).await.is_err(),
+        "pin_rm HTTP 200 sem 'Pins' DEVE retornar Err"
+    );
+
+    let bounded_err = client_rpc.pin_rm(valid_cid, true).await.unwrap_err();
+    assert!(
+        bounded_err.contains("[truncado]") && bounded_err.len() < 17_000,
+        "Corpo de erro acima de 16 KiB DEVE ser truncado com segurança: len={}",
+        bounded_err.len()
+    );
+
+    let provs = client_rpc.routing_findprovs(valid_cid, 3).await.unwrap();
+    assert!(provs.is_empty());
+    assert!(
+        captured_findprovs.lock().unwrap().contains("timeout=250ms"),
+        "with_routing_findprovs_timeout DEVE propagar timeout=250ms: {}",
+        *captured_findprovs.lock().unwrap()
+    );
+    srv_rpc.abort();
 }
