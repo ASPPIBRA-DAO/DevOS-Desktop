@@ -3,16 +3,28 @@
 //! Fornece comunicação com a API RPC do Kubo, controle seguro do ciclo de vida
 //! do daemon local e resolução de desafios criptográficos de armazenamento.
 
-pub mod client;
-pub mod content;
-pub mod daemon;
-pub mod integrity;
-pub mod models;
-pub mod pinning;
+pub(crate) mod client;
+pub(crate) mod content;
+pub(crate) mod daemon;
+pub(crate) mod integrity;
+pub(crate) mod models;
+pub(crate) mod pinning;
 
-pub use client::*;
-pub use content::*;
-pub use daemon::*;
-pub use integrity::*;
-pub use models::*;
-pub use pinning::*;
+pub use client::{DEFAULT_KUBO_RPC_BASE_URL, KuboClient, validate_cid, validate_multiaddr};
+pub use content::{download_file, upload_file, validate_and_normalize_sha256};
+pub use daemon::{DaemonManager, DaemonOrigin};
+pub use integrity::{verify_all_pins, verify_cid_custody};
+pub use models::{
+    AvailabilityState, CustodyState, IntegrityState, IpfsAllPinsVerifyResult, IpfsCidCustodyStatus,
+    IpfsDaemonStatus, IpfsDownloadOptions, IpfsDownloadResult, IpfsPinRequest, IpfsPinResult,
+    IpfsPinType, IpfsProviderPeer, IpfsProvidersResult, IpfsUnpinRequest, IpfsUnpinResult,
+    IpfsUploadOptions, IpfsUploadResult, ManagedPinRecord, StorageProofChallenge,
+    StorageProofResponse,
+};
+pub use pinning::{
+    find_managed_pin_in_context, find_managed_pin_in_context_async, is_managed_pin,
+    is_managed_pin_in_context, is_managed_pin_in_context_async, list_managed_pins,
+    list_managed_pins_async, register_managed_pin, register_managed_pin_async, safe_unpin,
+    unregister_managed_pin, unregister_managed_pin_in_context,
+    unregister_managed_pin_in_context_async,
+};

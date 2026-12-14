@@ -166,6 +166,50 @@ fn send_sigterm_unix(pid: u32) {
     }
 }
 
+fn ipfs_executable_name() -> String {
+    let ext = std::env::consts::EXE_EXTENSION;
+    if ext.is_empty() {
+        "ipfs".to_string()
+    } else {
+        format!("ipfs.{ext}")
+    }
+}
+
+fn parse_kubo_version_key(dir_name: &str) -> (u64, u64, u64, String) {
+    let stripped = dir_name
+        .trim()
+        .strip_prefix("kubo_")
+        .unwrap_or(dir_name.trim());
+    let ver = stripped
+        .strip_prefix('v')
+        .or_else(|| stripped.strip_prefix('V'))
+        .unwrap_or(stripped);
+    let core = ver.split(['-', '+']).next().unwrap_or(ver);
+    let mut parts = core.split('.');
+    let major = parts
+        .next()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+    let minor = parts
+        .next()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+    let patch = parts
+        .next()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+    (major, minor, patch, dir_name.to_string())
+}
+
+fn probe_ipfs_binary(candidate: &Path) -> bool {
+    Command::new(candidate)
+        .arg("version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DaemonOrigin {
     External,
@@ -208,61 +252,83 @@ impl DaemonManager {
         None
     }
 
-    /// Resolve o caminho executável do binário `ipfs` (Kubo).
+    /// Resolve o caminho executável do binário `ipfs` (Kubo) sem versão fixa embutida.
+    ///
+    /// Ordem de busca (respeitando `std::env::consts::EXE_EXTENSION`):
+    /// 1. `ipfs` diretamente no `PATH` atual do processo;
+    /// 2. `~/.local/opt/kubo/*/ipfs` ordenado da versão semântica mais recente para a mais antiga;
+    /// 3. `~/.local/bin/ipfs` e `~/.bin/ipfs`;
+    /// 4. Caminhos padrão de sistema (`/usr/local/bin`, `/usr/bin`, `/opt/kubo`, `/opt/kubo/bin`).
     pub fn resolve_ipfs_binary() -> Option<PathBuf> {
-        // 1. Tentar `ipfs` diretamente no PATH
-        if let Ok(status) = Command::new("ipfs")
-            .arg("version")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            && status.success()
+        let exe_name = ipfs_executable_name();
+
+        // 1. Tentar diretamente no PATH
+        let path_cmd = PathBuf::from(&exe_name);
+        if probe_ipfs_binary(&path_cmd) {
+            return Some(path_cmd);
+        }
+
+        // 2. Diretórios do usuário (~/.local/opt/kubo/*, ~/.local/bin, ~/.bin)
+        let home_opt = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .or_else(dirs::home_dir);
+        if let Some(ref home_dir) = home_opt
+            && let Some(found) = Self::resolve_ipfs_binary_in_home(home_dir)
         {
-            return Some(PathBuf::from("ipfs"));
+            return Some(found);
         }
 
-        // 2. Verificar diretórios canônicos do usuário
-        if let Ok(home) = std::env::var("HOME") {
-            let home_path = Path::new(&home);
-            let user_candidates = [
-                home_path.join(".local/opt/kubo/v0.43.1/ipfs"),
-                home_path.join(".local/bin/ipfs"),
-                home_path.join(".bin/ipfs"),
-            ];
-            for candidate in user_candidates {
-                if candidate.is_file()
-                    && let Ok(status) = Command::new(&candidate)
-                        .arg("version")
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .status()
-                    && status.success()
-                {
-                    return Some(candidate);
-                }
-            }
-        }
-
-        // 3. Verificar diretórios de sistema
-        let system_candidates = [
-            PathBuf::from("/usr/local/bin/ipfs"),
-            PathBuf::from("/usr/bin/ipfs"),
-            PathBuf::from("/opt/kubo/ipfs"),
+        // 3. Diretórios de sistema
+        let system_dirs = [
+            Path::new("/usr/local/bin"),
+            Path::new("/usr/bin"),
+            Path::new("/opt/kubo"),
+            Path::new("/opt/kubo/bin"),
         ];
-        for candidate in system_candidates {
-            if candidate.is_file()
-                && let Ok(status) = Command::new(&candidate)
-                    .arg("version")
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status()
-                && status.success()
-            {
+        for sys_dir in system_dirs {
+            let candidate = sys_dir.join(&exe_name);
+            if candidate.is_file() && probe_ipfs_binary(&candidate) {
                 return Some(candidate);
             }
         }
 
         None
+    }
+
+    pub(crate) fn resolve_ipfs_binary_in_home(home_path: &Path) -> Option<PathBuf> {
+        let exe_name = ipfs_executable_name();
+        let mut candidates = Vec::<PathBuf>::new();
+
+        let kubo_opt_dir = home_path.join(".local").join("opt").join("kubo");
+        if let Ok(entries) = std::fs::read_dir(&kubo_opt_dir) {
+            let mut versioned_dirs: Vec<((u64, u64, u64, String), PathBuf)> = entries
+                .flatten()
+                .filter_map(|entry| {
+                    let path = entry.path();
+                    if path.is_dir() {
+                        let name = entry.file_name().to_string_lossy().to_string();
+                        Some((parse_kubo_version_key(&name), path))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+
+            // Ordenação decrescente: versão mais recente primeiro (ex.: v0.100.1 > v0.44.2 > v0.43.1 > v0.9.0)
+            versioned_dirs.sort_by(|(key_a, _), (key_b, _)| key_b.cmp(key_a));
+
+            for (_, ver_dir) in versioned_dirs {
+                candidates.push(ver_dir.join(&exe_name));
+                candidates.push(ver_dir.join("kubo").join(&exe_name));
+            }
+        }
+
+        candidates.push(home_path.join(".local").join("bin").join(&exe_name));
+        candidates.push(home_path.join(".bin").join(&exe_name));
+
+        candidates
+            .into_iter()
+            .find(|candidate| candidate.is_file() && probe_ipfs_binary(candidate))
     }
 
     /// Verifica se o binário `ipfs` (Kubo) está instalado e acessível no sistema.

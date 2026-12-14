@@ -170,7 +170,7 @@ impl KuboClient {
     }
 
     /// Obtém a versão do Kubo (`/api/v0/version`).
-    pub async fn get_version(&self) -> Result<KuboVersionResponse, String> {
+    pub(crate) async fn get_version(&self) -> Result<KuboVersionResponse, String> {
         let url = self.endpoint_url("version")?;
         let res = self
             .client
@@ -188,7 +188,7 @@ impl KuboClient {
     }
 
     /// Consulta a identificação do nó (`/api/v0/id`).
-    pub async fn get_node_id(&self) -> Result<KuboIdResponse, String> {
+    pub(crate) async fn get_node_id(&self) -> Result<KuboIdResponse, String> {
         let url = self.endpoint_url("id")?;
         let res = self
             .client
@@ -206,13 +206,13 @@ impl KuboClient {
     }
 
     /// Consulta estatísticas completas do repositório local (`/api/v0/repo/stat`).
-    pub async fn get_repo_stat(&self) -> Result<KuboRepoStatResponse, String> {
+    pub(crate) async fn get_repo_stat(&self) -> Result<KuboRepoStatResponse, String> {
         self.fetch_repo_stat(false).await
     }
 
     /// Consulta apenas métricas rápidas de tamanho do repositório (`/api/v0/repo/stat?size-only=true`),
     /// evitando contagem completa de blocos durante o polling periódico de telemetria.
-    pub async fn get_repo_stat_size_only(&self) -> Result<KuboRepoStatResponse, String> {
+    pub(crate) async fn get_repo_stat_size_only(&self) -> Result<KuboRepoStatResponse, String> {
         self.fetch_repo_stat(true).await
     }
 
@@ -239,31 +239,13 @@ impl KuboClient {
     }
 
     /// Consulta os peers conectados na rede (`/api/v0/swarm/peers`).
-    pub async fn get_swarm_peers(&self) -> Result<KuboSwarmPeersResponse, String> {
-        self.fetch_swarm_peers(false).await
-    }
-
-    /// Consulta os peers conectados com telemetria completa de streams, latência, direção e Identify.
-    pub async fn get_swarm_peers_detailed(&self) -> Result<KuboSwarmPeersResponse, String> {
-        self.fetch_swarm_peers(true).await
-    }
-
-    async fn fetch_swarm_peers(&self, detailed: bool) -> Result<KuboSwarmPeersResponse, String> {
+    pub(crate) async fn get_swarm_peers(&self) -> Result<KuboSwarmPeersResponse, String> {
         let url = self.endpoint_url("swarm/peers")?;
-        let mut req = self
+
+        let res = self
             .client
             .post(&url)
-            .timeout(Duration::from_secs(STATUS_TIMEOUT_SECS));
-        if detailed {
-            req = req.query(&[
-                ("streams", "true"),
-                ("latency", "true"),
-                ("direction", "true"),
-                ("identify", "true"),
-            ]);
-        }
-
-        let res = req
+            .timeout(Duration::from_secs(STATUS_TIMEOUT_SECS))
             .send()
             .await
             .map_err(|e| format!("Falha de conexão com Kubo RPC (/swarm/peers): {e}"))?;
@@ -335,7 +317,7 @@ impl KuboClient {
     /// e impedir falsos sucessos em streams abortados pelo Kubo, esta função processa o NDJSON incrementalmente
     /// com limite por linha e exige que a **última** linha não vazia do stream seja um objeto completo contendo
     /// um `Hash` estruturalmente válido (`validate_cid`), tratando qualquer stream sem `Hash` terminal como truncado.
-    pub async fn add_file_multipart(
+    pub(crate) async fn add_file_multipart(
         &self,
         file_name: &str,
         body: Body,
@@ -915,7 +897,7 @@ impl KuboClient {
 
     /// Consulta provedores na DHT processando o stream NDJSON incrementalmente chunk a chunk (sem `res.text()`)
     /// com limite de tamanho por linha.
-    pub async fn routing_findprovs_detailed(
+    pub(crate) async fn routing_findprovs_detailed(
         &self,
         cid: &str,
         num_providers: u32,
@@ -1310,7 +1292,7 @@ pub fn validate_multiaddr(multiaddr: &str) -> Result<&str, String> {
 
 /// Classifica a string `Type` retornada por `/api/v0/pin/ls` do Kubo,
 /// incluindo o formato real `"indirect through <Parent-CID>"` para pins indiretos.
-pub fn parse_kubo_pin_type(raw_type: &str) -> Result<IpfsPinType, String> {
+pub(crate) fn parse_kubo_pin_type(raw_type: &str) -> Result<IpfsPinType, String> {
     let normalized = raw_type.trim();
     if normalized.eq_ignore_ascii_case("direct") {
         Ok(IpfsPinType::Direct)
@@ -1377,7 +1359,8 @@ impl PinVerifyAccumulator {
 }
 
 /// Interpreta o stream NDJSON de `/api/v0/pin/verify` garantindo ausência de falsos-positivos.
-pub fn parse_pin_verify_ndjson(text: &str) -> Result<IpfsAllPinsVerifyResult, String> {
+#[cfg(test)]
+pub(crate) fn parse_pin_verify_ndjson(text: &str) -> Result<IpfsAllPinsVerifyResult, String> {
     let mut acc = PinVerifyAccumulator::default();
     for (idx, line) in text.lines().enumerate() {
         let trimmed = line.trim();
@@ -1598,7 +1581,8 @@ impl RoutingFindProvsAccumulator {
 
 /// Interpreta o stream NDJSON de `/api/v0/routing/findprovs`, filtrando apenas eventos `Provider` (`Type == 4`)
 /// e deduplicando provedores por `peer_id`.
-pub fn parse_routing_findprovs_ndjson(text: &str) -> Result<Vec<IpfsProviderPeer>, String> {
+#[cfg(test)]
+pub(crate) fn parse_routing_findprovs_ndjson(text: &str) -> Result<Vec<IpfsProviderPeer>, String> {
     Ok(parse_routing_findprovs_outcome(text)?.providers)
 }
 
@@ -1606,7 +1590,10 @@ pub fn parse_routing_findprovs_ndjson(text: &str) -> Result<Vec<IpfsProviderPeer
 /// (`PeerResponse = 1`, `FinalPeer = 2`), erros de consulta (`QueryError = 3`) e provedores (`Provider = 4`).
 ///
 /// Fonte dos códigos de evento: `github.com/libp2p/go-libp2p/core/routing/query.go` (`QueryEventType`).
-pub fn parse_routing_findprovs_outcome(text: &str) -> Result<RoutingFindProvsOutcome, String> {
+#[cfg(test)]
+pub(crate) fn parse_routing_findprovs_outcome(
+    text: &str,
+) -> Result<RoutingFindProvsOutcome, String> {
     let mut acc = RoutingFindProvsAccumulator::default();
     for (idx, line) in text.lines().enumerate() {
         let trimmed = line.trim();
@@ -1625,7 +1612,7 @@ pub fn parse_routing_findprovs_outcome(text: &str) -> Result<RoutingFindProvsOut
 }
 
 /// Parseia e valida uma URL local Kubo RPC, exigindo `http://` sem credenciais e host estritamente loopback.
-pub fn parse_http_target(base_url: &str) -> Result<(String, u16, String), String> {
+pub(crate) fn parse_http_target(base_url: &str) -> Result<(String, u16, String), String> {
     let trimmed = base_url.trim();
     let parsed = url::Url::parse(trimmed)
         .map_err(|e| format!("URL Kubo RPC inválida ('{trimmed}'): {e}"))?;
@@ -1766,7 +1753,8 @@ where
 
 /// Decodifica um fluxo HTTP/1.1 `chunked` em streaming com buffer fixo de 64 KiB e timeout padrão,
 /// gravando no `writer`, atualizando o `hasher` e interceptando trailers `X-Stream-Error` (RFC 7230).
-pub async fn decode_chunked_response<R, W>(
+#[cfg(test)]
+pub(crate) async fn decode_chunked_response<R, W>(
     reader: R,
     writer: W,
     hasher: &mut sha2::Sha256,
@@ -1785,7 +1773,8 @@ where
 }
 
 /// Variante de `decode_chunked_response` parametrizada com timeout de inatividade por operação.
-pub async fn decode_chunked_response_with_timeout<R, W>(
+#[cfg(test)]
+pub(crate) async fn decode_chunked_response_with_timeout<R, W>(
     reader: R,
     writer: W,
     hasher: &mut sha2::Sha256,

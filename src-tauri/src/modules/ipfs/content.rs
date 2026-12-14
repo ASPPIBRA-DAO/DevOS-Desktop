@@ -10,7 +10,6 @@
 use chrono::Utc;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -25,7 +24,6 @@ use super::models::{
 };
 use super::pinning::{find_managed_pin_in_context_async, register_managed_pin_async};
 
-const CHUNK_SIZE_BYTES: usize = 65_536; // 64 KiB chunks para streaming
 const DOWNLOAD_WRITE_CHANNEL_CAPACITY: usize = 8; // Backpressure limitado a 8 blocos (~512 KiB)
 
 /// Leitor assíncrono que intercepta cada bloco transmitido para calcular o SHA-256 e tamanho de forma concorrente.
@@ -61,7 +59,11 @@ impl<R: AsyncRead + Unpin> AsyncRead for HashingAsyncReader<R> {
 }
 
 /// Calcula o checksum linear SHA-256 de um arquivo em streaming (utilizado para validações estáticas e testes).
-pub fn compute_file_sha256(path: &Path) -> Result<(String, u64), String> {
+#[cfg(test)]
+pub(crate) fn compute_file_sha256(path: &Path) -> Result<(String, u64), String> {
+    use std::io::Read;
+    const CHUNK_SIZE_BYTES: usize = 65_536;
+
     let mut file = File::open(path)
         .map_err(|e| format!("Falha ao abrir arquivo '{}': {e}", path.display()))?;
 

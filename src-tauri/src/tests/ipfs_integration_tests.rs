@@ -3019,6 +3019,43 @@ async fn test_a09_ndjson_incremental_rejects_oversized_lines_and_truncated_add_s
     srv3.abort();
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn test_a15_resolve_ipfs_binary_scans_kubo_versions_descending_with_exe_extension() {
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_a15_bin").await;
+    let fake_home = guard.catalog_dir().join("fake_home");
+
+    let exe_name = if std::env::consts::EXE_EXTENSION.is_empty() {
+        "ipfs".to_string()
+    } else {
+        format!("ipfs.{}", std::env::consts::EXE_EXTENSION)
+    };
+
+    let true_bin = ["/usr/bin/true", "/bin/true"]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|p| p.is_file())
+        .expect("Binário /usr/bin/true disponível no Linux");
+
+    // Cria múltiplas versões em ~/.local/opt/kubo/*/ipfs (sem v0.43.1 fixa) + fallback ~/.local/bin
+    for ver in ["v0.9.0", "v0.42.0", "v0.44.2", "v0.100.1"] {
+        let dir = fake_home.join(".local/opt/kubo").join(ver);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(&true_bin, dir.join(&exe_name)).unwrap();
+    }
+    let local_bin = fake_home.join(".local/bin");
+    std::fs::create_dir_all(&local_bin).unwrap();
+    std::fs::copy(&true_bin, local_bin.join(&exe_name)).unwrap();
+
+    // Deve escolher a versão semântica mais recente (v0.100.1 > v0.44.2 > v0.42.0 > v0.9.0)
+    let resolved = DaemonManager::resolve_ipfs_binary_in_home(&fake_home);
+    assert_eq!(
+        resolved,
+        Some(fake_home.join(".local/opt/kubo/v0.100.1").join(&exe_name)),
+        "resolve_ipfs_binary DEVE varrer ~/.local/opt/kubo/*/ipfs ordenando pela versão mais recente primeiro"
+    );
+}
+
 // ============================================================================
 // 3. Testes Operacionais de Ambiente Host / Kubo Real (Isolados com #[ignore])
 // ============================================================================
