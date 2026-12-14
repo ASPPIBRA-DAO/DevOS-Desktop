@@ -4,6 +4,7 @@
 //! sem uso de proxies externos e sem exposição de rotas administrativas à rede pública.
 
 use reqwest::multipart::{Form, Part};
+use reqwest::redirect::Policy;
 use reqwest::{Body, Client, Response};
 use sha2::Digest;
 use std::time::Duration;
@@ -42,32 +43,32 @@ pub struct KuboClient {
     offline_transfer_timeout: Duration,
 }
 
-impl Default for KuboClient {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl KuboClient {
-    pub fn new() -> Self {
+    pub fn new() -> Result<Self, String> {
         Self::with_base_url(DEFAULT_KUBO_RPC_BASE_URL)
     }
 
-    pub fn with_base_url(base_url: impl Into<String>) -> Self {
+    pub fn with_base_url(base_url: impl Into<String>) -> Result<Self, String> {
+        let base_url_str = base_url.into();
+        let _ = parse_http_target(&base_url_str)?;
+
         let client = Client::builder()
             .no_proxy()
+            .redirect(Policy::none())
             .timeout(Duration::from_secs(STATUS_TIMEOUT_SECS))
             .build()
-            .unwrap_or_default();
+            .map_err(|e| {
+                format!("Falha ao construir cliente HTTP Kubo (no_proxy + sem redirects): {e}")
+            })?;
 
-        Self {
-            base_url: base_url.into(),
+        Ok(Self {
+            base_url: base_url_str,
             client,
             connect_timeout: Duration::from_secs(CONNECT_TIMEOUT_SECS),
             stream_idle_timeout: Duration::from_secs(STREAM_IDLE_TIMEOUT_SECS),
             transfer_timeout: Duration::from_secs(TRANSFER_TIMEOUT_SECS),
             offline_transfer_timeout: Duration::from_secs(OFFLINE_TRANSFER_TIMEOUT_SECS),
-        }
+        })
     }
 
     /// Configura timeouts customizados de streaming (utilizado em testes determinísticos de timeout).
@@ -517,12 +518,26 @@ impl KuboClient {
                             val.trim()
                         )
                     })?;
+                    if let Some(prev_len) = content_length
+                        && prev_len != parsed_len
+                    {
+                        return Err(format!(
+                            "Protocolo HTTP violado em /cat: múltiplos cabeçalhos Content-Length conflitantes ({prev_len} vs {parsed_len})."
+                        ));
+                    }
                     content_length = Some(parsed_len);
                 }
             }
         }
 
-        // 3. Decodificar corpo com buffer fixo de 64 KiB e timeout por leitura
+        // 3. Validar framing HTTP estrito (RFC 9112) e decodificar corpo com buffer fixo de 64 KiB
+        if is_chunked && content_length.is_some() {
+            return Err(
+                "Protocolo HTTP violado em /cat: resposta ambígua combina Transfer-Encoding: chunked com Content-Length."
+                    .to_string(),
+            );
+        }
+
         if is_chunked {
             decode_chunked_response_with_timeout(buf_reader, &mut writer, hasher, idle_timeout)
                 .await
@@ -547,27 +562,10 @@ impl KuboClient {
             }
             Ok(len)
         } else {
-            let mut buf = [0u8; CHUNK_STREAM_BUFFER_BYTES];
-            let mut total = 0u64;
-            loop {
-                let n = tokio::time::timeout(idle_timeout, buf_reader.read(&mut buf))
-                    .await
-                    .map_err(|_| {
-                        "Timeout de inatividade ao ler stream contínuo de /cat.".to_string()
-                    })?
-                    .map_err(|e| format!("Falha de transporte ao ler stream: {e}"))?;
-                if n == 0 {
-                    break;
-                }
-                hasher.update(&buf[..n]);
-                writer
-                    .write_all(&buf[..n])
-                    .map_err(|e| format!("Falha ao gravar bloco: {e}"))?;
-                total = total.checked_add(n as u64).ok_or_else(|| {
-                    "Overflow na contagem de bytes recebidos em /cat.".to_string()
-                })?;
-            }
-            Ok(total)
+            Err(
+                "Protocolo HTTP violado em /cat: resposta 200 sem Transfer-Encoding: chunked e sem Content-Length."
+                    .to_string(),
+            )
         }
     }
 
@@ -995,7 +993,7 @@ pub fn parse_http_target(base_url: &str) -> Result<(String, u16, String), String
         None => return Err(format!("URL Kubo RPC sem host válido: '{trimmed}'")),
     };
 
-    let port = parsed.port().unwrap_or(5001);
+    let port = parsed.port_or_known_default().unwrap_or(5001);
     let base_path = parsed.path().trim_end_matches('/').to_string();
 
     Ok((host, port, base_path))

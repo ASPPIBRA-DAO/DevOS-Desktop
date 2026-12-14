@@ -272,7 +272,9 @@ impl DaemonManager {
 
     /// Identifica a origem do daemon: externo, gerido pelo DevOS ou inativo.
     pub async fn check_daemon_origin() -> DaemonOrigin {
-        let client = KuboClient::new();
+        let Ok(client) = KuboClient::new() else {
+            return DaemonOrigin::Offline;
+        };
         Self::check_daemon_origin_with_client(&client).await
     }
 
@@ -292,7 +294,9 @@ impl DaemonManager {
     /// Consulta o status completo do daemon local via cliente HTTP RPC, derivando `origin`
     /// diretamente do estado do processo filho sem disparar um segundo `POST /version`.
     pub async fn get_status() -> IpfsDaemonStatus {
-        let client = KuboClient::new();
+        let Ok(client) = KuboClient::new() else {
+            return IpfsDaemonStatus::default();
+        };
         Self::get_status_with_client(&client).await
     }
 
@@ -346,7 +350,7 @@ impl DaemonManager {
 
         let _ = Self::has_live_spawned_child();
 
-        let client = KuboClient::new();
+        let client = KuboClient::new()?;
         if client.is_alive().await {
             return if Self::has_live_spawned_child() {
                 Ok(DaemonOrigin::DevOsSpawned)
@@ -450,7 +454,9 @@ impl DaemonManager {
     /// por isso esta verificação utiliza `get_repo_stat()` completo e faz cache de `RepoPath`
     /// por sessão do `Child` (invalidado automaticamente quando o `Child` muda ou encerra).
     pub async fn is_exclusive_devos_repo() -> bool {
-        let client = KuboClient::new();
+        let Ok(client) = KuboClient::new() else {
+            return false;
+        };
         Self::is_exclusive_devos_repo_with_client(&client, Self::get_dedicated_devos_repo_dir())
             .await
     }
@@ -559,8 +565,8 @@ impl DaemonManager {
                 })
                 .unwrap_or_else(|| "devos_dedicated".to_string());
 
-            let client = KuboClient::new();
-            if let Ok(node_id) = client.get_node_id().await
+            if let Ok(client) = KuboClient::new()
+                && let Ok(node_id) = client.get_node_id().await
                 && let Some(id) = node_id.id
             {
                 return format!("devos_repo_{path_fingerprint}_peer_{id}");
@@ -576,7 +582,7 @@ impl DaemonManager {
     /// Tenta encerramento gracioso via `/api/v0/shutdown` e `SIGTERM` (Unix), aguardando até ~3 s
     /// com `try_wait()` antes de recorrer a `kill()` forçado.
     pub async fn shutdown_if_spawned_by_devos() -> Result<bool, String> {
-        let client = KuboClient::new();
+        let client = KuboClient::new()?;
         Self::shutdown_if_spawned_by_devos_with_client(&client).await
     }
 

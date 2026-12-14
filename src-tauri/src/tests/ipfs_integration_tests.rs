@@ -102,7 +102,7 @@ fn test_ipfs_daemon_status_default_offline() {
 
 #[tokio::test]
 async fn test_kubo_client_offline_graceful_fallback() {
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     assert!(!client.is_alive().await);
 
     let status = client.query_daemon_status().await;
@@ -261,7 +261,7 @@ async fn test_safe_unpin_shared_repo_requires_confirmation_for_managed_pin() {
     let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_unpin_test").await;
     set_exclusive_repo_override_for_test(Some(false));
 
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let managed_cid = "bafybeihdwdcefghrandomcidtest123456";
 
     register_managed_pin(ManagedPinRecord {
@@ -290,7 +290,7 @@ async fn test_safe_unpin_rejects_unmanaged_pin_without_confirmation() {
     let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_unmanaged_unpin").await;
     set_exclusive_repo_override_for_test(Some(false));
 
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let unmanaged_cid = "bafybeihdwdcefghrandomcidtest999999";
 
     let res = safe_unpin(&client, unmanaged_cid, true, false, false).await;
@@ -304,7 +304,7 @@ async fn test_safe_unpin_rejects_unmanaged_pin_without_confirmation() {
 async fn test_ipfs_upload_rejects_missing_file() {
     use crate::modules::ipfs::content::upload_file;
 
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let missing_file_options = IpfsUploadOptions {
         file_path: "/tmp/non_existent_devos_file_9999.xyz".to_string(),
         pin: true,
@@ -329,7 +329,7 @@ async fn test_upload_failure_does_not_register_in_catalog() {
     f.write_all(b"dados para upload").unwrap();
     drop(f);
 
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let options = IpfsUploadOptions {
         file_path: sample_file.to_string_lossy().to_string(),
         pin: true,
@@ -345,7 +345,7 @@ async fn test_upload_failure_does_not_register_in_catalog() {
 async fn test_ipfs_download_rejects_empty_cid_or_invalid_dir() {
     use crate::modules::ipfs::content::download_file;
 
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
 
     let empty_cid_options = IpfsDownloadOptions {
         cid: "   ".to_string(),
@@ -369,7 +369,7 @@ async fn test_offline_recovery_does_not_confirm_decentralized_availability() {
     use crate::modules::ipfs::integrity::verify_cid_custody;
 
     let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_offline_rec").await;
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
     let report = verify_cid_custody(&client, cid, None)
@@ -415,7 +415,7 @@ async fn test_download_overwrite_false_preserves_existing_destination() {
     f.write_all(original_bytes).unwrap();
     drop(f);
 
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let options = IpfsDownloadOptions {
         cid: "bafybeihdwdcefghrandomcidtest123456".to_string(),
         target_path: target_file.to_string_lossy().to_string(),
@@ -443,7 +443,7 @@ async fn test_download_failures_clean_up_temp_files() {
     let _ = std::fs::create_dir_all(&temp_dir);
     let target_file = temp_dir.join("destino.bin");
 
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let options = IpfsDownloadOptions {
         cid: "bafybeihdwdcefghrandomcidtest123456".to_string(),
         target_path: target_file.to_string_lossy().to_string(),
@@ -600,7 +600,7 @@ async fn test_unpin_authorization_in_exclusive_devos_repo() {
     set_exclusive_repo_override_for_test(Some(true));
     set_spawned_repo_path_for_test(Some(guard.catalog_dir().clone()));
 
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
     let repo_ctx = DaemonManager::get_repo_context().await;
@@ -631,7 +631,7 @@ async fn test_unpin_rejected_when_devos_spawned_but_repo_is_shared() {
     let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_shared_spawn").await;
     set_exclusive_repo_override_for_test(Some(false));
 
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
     register_managed_pin(ManagedPinRecord {
@@ -684,7 +684,7 @@ async fn test_remote_node_recovery_remains_unverified_without_second_node() {
     use crate::modules::ipfs::integrity::verify_cid_custody;
 
     let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_remote_rec").await;
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let test_cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
     let custody_status = verify_cid_custody(&client, test_cid, None).await.unwrap();
@@ -721,7 +721,7 @@ async fn test_tcp_server_captures_reqwest_multipart_te_trailers_header() {
         request_str
     });
 
-    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
     let res = client
         .add_file_multipart("test.txt", reqwest::Body::from("dados_de_teste"), true)
         .await;
@@ -765,7 +765,7 @@ async fn test_tcp_server_captures_cat_to_writer_te_trailers_header() {
         request_str
     });
 
-    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
     let mut writer = Vec::new();
     let mut hasher = Sha256::new();
     let res = client
@@ -895,7 +895,7 @@ async fn test_kubo_client_repo_stat_size_only_and_http_500_rejection() {
         req1
     });
 
-    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
 
     let ok_stat = client
         .get_repo_stat_size_only()
@@ -1020,7 +1020,7 @@ async fn test_pin_verify_tcp_enforces_verbose_true_and_quiet_false() {
         req
     });
 
-    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
     // Mesmo passando `false`, o cliente deve impor verbose=true&quiet=false para auditoria completa
     let result = client.pin_verify(false).await.expect("pin_verify via TCP");
     assert_eq!(result.total_pins_audited, 1);
@@ -1147,7 +1147,7 @@ async fn test_security_rejects_request_splitting_and_query_injection() {
         "QmXoypizjW3WknFiJnKLwHCnL72/subpath",
     ];
 
-    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0");
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     for payload in malicious_cids {
         assert!(
             validate_cid(payload).is_err(),
@@ -1232,7 +1232,7 @@ async fn test_cat_to_writer_streams_chunk_larger_than_64kib_buffer_accurately() 
         let _ = socket.write_all(b"\r\n0\r\n\r\n").await;
     });
 
-    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
     let mut out = Vec::new();
     let mut hasher = Sha256::new();
 
@@ -1275,6 +1275,7 @@ async fn test_cat_to_writer_aborts_on_stalled_async_stream_within_timeout() {
     });
 
     let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"))
+        .unwrap()
         .with_stream_timeouts(
             Duration::from_millis(300),
             Duration::from_millis(120),
@@ -1343,7 +1344,7 @@ async fn test_download_file_end_to_end_over_mock_tcp_overwrite_and_checksum() {
         }
     });
 
-    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
     let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
 
     // 1. Download inicial (overwrite = false)
@@ -1446,7 +1447,7 @@ async fn test_pin_ls_parses_indirect_through_not_pinned_and_rejects_unknown_type
         }
     });
 
-    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
 
     assert_eq!(
         client.pin_ls(cid).await.expect("indirect through via TCP"),
@@ -1547,7 +1548,7 @@ async fn test_query_daemon_status_single_version_probe_and_parallel_telemetry() 
         }
     });
 
-    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
     let status = client.query_daemon_status().await;
     let _ = server.await;
 
@@ -1673,7 +1674,7 @@ async fn test_a03_upload_sha_mismatch_uses_pin_false_without_pin_rm_and_propagat
         }
     });
 
-    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
 
     // Parte 1: expected_sha256 divergente -> deve enviar /add com pin=false e NUNCA chamar /pin/rm
     let mismatch_res = upload_file(
@@ -1856,7 +1857,7 @@ async fn test_a01_reaps_dead_child_and_classifies_live_daemon_as_external() {
         }
     });
 
-    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
     let origin = DaemonManager::check_daemon_origin_with_client(&client).await;
 
     assert_eq!(
@@ -1924,7 +1925,7 @@ async fn test_a01_is_exclusive_devos_repo_verifies_and_caches_canonical_kubo_rep
         }
     });
 
-    let client1 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port1}/api/v0"));
+    let client1 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port1}/api/v0")).unwrap();
     let is_excl_mismatch =
         DaemonManager::is_exclusive_devos_repo_with_client(&client1, Some(dedicated_root.clone()))
             .await;
@@ -1979,7 +1980,7 @@ async fn test_a01_is_exclusive_devos_repo_verifies_and_caches_canonical_kubo_rep
         }
     });
 
-    let client2 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port2}/api/v0"));
+    let client2 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port2}/api/v0")).unwrap();
     assert!(
         DaemonManager::is_exclusive_devos_repo_with_client(&client2, Some(dedicated_root.clone()))
             .await
@@ -2040,7 +2041,7 @@ async fn test_a14_get_status_derives_origin_without_second_version_probe() {
         }
     });
 
-    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
     let status = DaemonManager::get_status_with_client(&client).await;
 
     assert!(status.running);
@@ -2103,7 +2104,7 @@ async fn test_a01_graceful_shutdown_and_startup_port_conflict_diagnostics() {
         }
     });
 
-    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"));
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
     let stopped_dead = DaemonManager::shutdown_if_spawned_by_devos_with_client(&client)
         .await
         .unwrap();
@@ -2129,6 +2130,164 @@ async fn test_a01_graceful_shutdown_and_startup_port_conflict_diagnostics() {
     );
 
     srv.abort();
+}
+
+#[tokio::test]
+async fn test_a04_client_rejects_http_redirects() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let target_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let target_port = target_listener.local_addr().unwrap().port();
+    let target_hits = Arc::new(AtomicUsize::new(0));
+    let target_hits_srv = target_hits.clone();
+
+    let target_srv = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = target_listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            target_hits_srv.fetch_add(1, Ordering::SeqCst);
+            let body = r#"{"Version":"hijacked","Commit":"evil"}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let redirect_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let redirect_port = redirect_listener.local_addr().unwrap().port();
+    let redirect_srv = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = redirect_listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let resp = format!(
+                "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:{target_port}/api/v0/version\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let client =
+        KuboClient::with_base_url(&format!("http://127.0.0.1:{redirect_port}/api/v0")).unwrap();
+    assert!(KuboClient::with_base_url("http://192.168.1.50:5001/api/v0").is_err());
+    let res = client.get_version().await;
+
+    assert!(
+        res.is_err(),
+        "KuboClient DEVE desabilitar redirects HTTP (Policy::none()) e rejeitar status 307: {:?}",
+        res
+    );
+    assert_eq!(
+        target_hits.load(Ordering::SeqCst),
+        0,
+        "KuboClient NUNCA deve seguir Location de redirect HTTP"
+    );
+
+    redirect_srv.abort();
+    target_srv.abort();
+}
+
+#[test]
+fn test_a04_parse_http_target_preserves_port_80_5001_no_port_and_ipv6() {
+    let (h80, p80, path80) =
+        parse_http_target("http://127.0.0.1:80/api/v0").expect("Porta 80 explícita em loopback");
+    assert_eq!(h80, "127.0.0.1");
+    assert_eq!(
+        p80, 80,
+        "Porta :80 explícita NÃO deve cair silenciosamente para 5001"
+    );
+    assert_eq!(path80, "/api/v0");
+
+    let (h5001, p5001, path5001) =
+        parse_http_target("http://127.0.0.1:5001/api/v0").expect("Porta 5001 explícita");
+    assert_eq!(h5001, "127.0.0.1");
+    assert_eq!(p5001, 5001);
+    assert_eq!(path5001, "/api/v0");
+
+    let (h_def, p_def, path_def) =
+        parse_http_target("http://localhost/api/v0").expect("URL http sem porta usa padrão 80");
+    assert_eq!(h_def, "localhost");
+    assert_eq!(p_def, 80);
+    assert_eq!(path_def, "/api/v0");
+
+    let (h6_80, p6_80, _) =
+        parse_http_target("http://[::1]:80/api/v0").expect("IPv6 loopback porta 80");
+    assert_eq!(h6_80, "::1");
+    assert_eq!(p6_80, 80);
+
+    let (h6_5001, p6_5001, _) =
+        parse_http_target("http://[::1]:5001/api/v0").expect("IPv6 loopback porta 5001");
+    assert_eq!(h6_5001, "::1");
+    assert_eq!(p6_5001, 5001);
+
+    let (h6_def, p6_def, _) =
+        parse_http_target("http://[::1]/api/v0").expect("IPv6 loopback sem porta");
+    assert_eq!(h6_def, "::1");
+    assert_eq!(p6_def, 80);
+}
+
+#[tokio::test]
+async fn test_a06_cat_to_writer_rejects_unframed_200_and_chunked_plus_content_length() {
+    use sha2::Sha256;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    // Caso 1: HTTP 200 sem Transfer-Encoding: chunked e sem Content-Length -> DEVE falhar (evita truncamento silencioso)
+    let listener1 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port1 = listener1.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener1.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\nHelloTruncated")
+                .await;
+        }
+    });
+
+    let client1 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port1}/api/v0")).unwrap();
+    let mut out1 = Vec::new();
+    let mut hasher1 = Sha256::new();
+    let res1 = client1
+        .cat_to_writer(cid, false, &mut out1, &mut hasher1)
+        .await;
+    assert!(
+        res1.is_err(),
+        "Resposta 200 sem chunked e sem Content-Length DEVE ser rejeitada: {:?}",
+        res1
+    );
+
+    // Caso 2: HTTP 200 com Transfer-Encoding: chunked COMBINADO com Content-Length -> DEVE falhar (RFC 9112 smuggling)
+    let listener2 = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port2 = listener2.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener2.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\nConnection: close\r\n\r\n5\r\nHello\r\n0\r\n\r\n")
+                .await;
+        }
+    });
+
+    let client2 = KuboClient::with_base_url(&format!("http://127.0.0.1:{port2}/api/v0")).unwrap();
+    let mut out2 = Vec::new();
+    let mut hasher2 = Sha256::new();
+    let res2 = client2
+        .cat_to_writer(cid, false, &mut out2, &mut hasher2)
+        .await;
+    assert!(
+        res2.is_err(),
+        "Resposta 200 combinando chunked e Content-Length DEVE ser rejeitada: {:?}",
+        res2
+    );
 }
 
 // ============================================================================
@@ -2157,7 +2316,7 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         origin
     );
 
-    let client = KuboClient::new();
+    let client = KuboClient::new().unwrap();
     let mut ready = false;
     for _ in 0..40 {
         if client.is_alive().await {
@@ -2452,7 +2611,7 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         .spawn()
         .expect("Daemon do Nó 2 deve ser iniciado");
 
-    let client2 = KuboClient::with_base_url("http://127.0.0.1:5002/api/v0");
+    let client2 = KuboClient::with_base_url("http://127.0.0.1:5002/api/v0").unwrap();
     let mut node2_ready = false;
     for _ in 0..40 {
         if client2.is_alive().await {

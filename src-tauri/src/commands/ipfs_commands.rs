@@ -70,7 +70,7 @@ pub async fn execute_storage_proof(
 /// Envia um arquivo para o nó IPFS local em streaming.
 #[tauri::command]
 pub async fn ipfs_upload_file(options: IpfsUploadOptions) -> Result<IpfsUploadResult, String> {
-    let client = KuboClient::new();
+    let client = KuboClient::new()?;
     if !client.is_alive().await {
         return Err(
             "Nó IPFS (Kubo) não está em execução. Inicie o daemon antes de realizar uploads."
@@ -85,7 +85,7 @@ pub async fn ipfs_upload_file(options: IpfsUploadOptions) -> Result<IpfsUploadRe
 pub async fn ipfs_download_file(
     options: IpfsDownloadOptions,
 ) -> Result<IpfsDownloadResult, String> {
-    let client = KuboClient::new();
+    let client = KuboClient::new()?;
     if !client.is_alive().await {
         return Err(
             "Nó IPFS (Kubo) não está em execução. Inicie o daemon antes de recuperar arquivos."
@@ -101,7 +101,7 @@ pub async fn ipfs_pin_cid(request: IpfsPinRequest) -> Result<IpfsPinResult, Stri
     if request.cid.trim().is_empty() {
         return Err("CID ausente ou vazio.".to_string());
     }
-    let client = KuboClient::new();
+    let client = KuboClient::new()?;
     if !client.is_alive().await {
         return Err("Nó IPFS (Kubo) inativo. Não foi possível fixar o conteúdo.".to_string());
     }
@@ -124,7 +124,7 @@ pub async fn ipfs_unpin_cid(request: IpfsUnpinRequest) -> Result<IpfsUnpinResult
     if request.cid.trim().is_empty() {
         return Err("CID ausente ou vazio.".to_string());
     }
-    let client = KuboClient::new();
+    let client = KuboClient::new()?;
     if !client.is_alive().await {
         return Err("Nó IPFS (Kubo) inativo. Não foi possível desfixar o conteúdo.".to_string());
     }
@@ -144,7 +144,7 @@ pub async fn ipfs_verify_cid_custody(
     cid: String,
     expected_sha256: Option<String>,
 ) -> Result<IpfsCidCustodyStatus, String> {
-    let client = KuboClient::new();
+    let client = KuboClient::new()?;
     if !client.is_alive().await {
         return Err(
             "Nó IPFS (Kubo) inativo. Não foi possível auditar a custódia do conteúdo.".to_string(),
@@ -156,7 +156,7 @@ pub async fn ipfs_verify_cid_custody(
 /// Executa a auditoria completa de todos os pins recursivos do repositório Kubo.
 #[tauri::command]
 pub async fn ipfs_verify_all_pins() -> Result<IpfsAllPinsVerifyResult, String> {
-    let client = KuboClient::new();
+    let client = KuboClient::new()?;
     if !client.is_alive().await {
         return Err(
             "Nó IPFS (Kubo) inativo. Não foi possível auditar os pins do repositório.".to_string(),
@@ -171,7 +171,7 @@ pub async fn ipfs_query_providers(cid: String) -> Result<IpfsProvidersResult, St
     if cid.trim().is_empty() {
         return Err("CID ausente ou vazio.".to_string());
     }
-    let client = KuboClient::new();
+    let client = KuboClient::new()?;
     if !client.is_alive().await {
         return Err("Nó IPFS (Kubo) inativo. Não foi possível consultar provedores.".to_string());
     }
@@ -190,7 +190,7 @@ pub async fn ipfs_list_managed_pins() -> Result<Vec<crate::modules::ipfs::Manage
 /// Aguarda a inicialização do nó e retorna o status atualizado.
 #[tauri::command]
 pub async fn ipfs_start_daemon() -> Result<IpfsDaemonStatus, String> {
-    let client = KuboClient::new();
+    let client = KuboClient::new()?;
     if client.is_alive().await {
         return Ok(DaemonManager::get_status().await);
     }
@@ -223,7 +223,7 @@ pub async fn ipfs_restart_daemon() -> Result<IpfsDaemonStatus, String> {
     tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
     DaemonManager::start_daemon_if_needed().await?;
 
-    let client = KuboClient::new();
+    let client = KuboClient::new()?;
     for _ in 0..15 {
         tokio::time::sleep(tokio::time::Duration::from_millis(300)).await;
         if client.is_alive().await {
