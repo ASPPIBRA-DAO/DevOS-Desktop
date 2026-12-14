@@ -669,15 +669,27 @@ pub(crate) struct RoutingFindProvsOutcome {
     pub timed_out: bool,
 }
 
-/// Item da rota `/api/v0/routing/findprovs` do Kubo (`routing.QueryEvent`).
+/// Campo `Type` polimórfico em eventos NDJSON de `/api/v0/routing/findprovs` (`i32` em `QueryEvent` ou `"error"` em erro RPC).
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub(crate) enum KuboRoutingEventType {
+    Code(i32),
+    Text(String),
+}
+
+/// Item da rota `/api/v0/routing/findprovs` do Kubo (`routing.QueryEvent` ou objeto de erro RPC).
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
 pub(crate) struct KuboRoutingFindprovsItem {
     pub extra: Option<String>,
     #[serde(rename = "ID")]
     pub id: Option<String>,
-    pub r#type: Option<i32>,
+    pub r#type: Option<KuboRoutingEventType>,
     pub responses: Option<Vec<KuboRoutingProviderResponse>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<i32>,
 }
 
 /// Informações de resposta de provedor na rota `routing/findprovs`.
