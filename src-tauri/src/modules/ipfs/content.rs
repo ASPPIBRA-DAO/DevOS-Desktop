@@ -91,6 +91,7 @@ fn sync_parent_dir_best_effort(_target_path: &Path) {}
 
 /// Reconcilia o resultado do stream HTTP (`/cat`) com o resultado da thread de escrita em disco,
 /// priorizando sempre o erro raiz de escrita/sincronização sobre o erro secundário de fechamento do canal.
+#[cfg(test)]
 pub(crate) fn reconcile_stream_and_writer_results(
     stream_res: Result<u64, String>,
     writer_res: Result<(), String>,
@@ -284,6 +285,151 @@ pub(crate) fn atomic_rename_noreplace(src: &Path, dst: &Path) -> std::io::Result
     }
 }
 
+/// Resolve um caminho possivelmente ainda inexistente canonicalizando o ancestral existente mais profundo
+/// e anexando os componentes restantes (compatível com prefixo `\\?\` no Windows e diretórios futuros).
+fn canonicalize_deepest_existing_ancestor(path: &Path) -> std::io::Result<PathBuf> {
+    let mut existing = path;
+    let mut suffix = Vec::<std::ffi::OsString>::new();
+    while !existing.exists() {
+        let Some(name) = existing.file_name() else {
+            break;
+        };
+        suffix.push(name.to_os_string());
+        match existing.parent() {
+            Some(p) if !p.as_os_str().is_empty() => existing = p,
+            _ => break,
+        }
+    }
+    let mut base = existing.canonicalize()?;
+    for comp in suffix.into_iter().rev() {
+        base.push(comp);
+    }
+    Ok(base)
+}
+
+/// Valida fronteira de segurança v1 para caminhos de arquivo informados via IPC (`upload_file` / `download_file`).
+///
+/// Regras:
+/// - Rejeita `Component::ParentDir` (`..`).
+/// - Bloqueia acesso a `$APP_DATA_DIR/devos` (cofre, catálogo `managed-pins.json`, chaves e repositório dedicado).
+/// - Em upload (`is_upload == true`): exige arquivo regular e rejeita symlink direto no alvo (`symlink_metadata`).
+/// - Em download (`is_upload == false`): rejeita symlink direto no destino (mesmo com `overwrite = true`),
+///   sem bloquear symlinks legítimos em diretórios ancestrais do SO (ex.: `/tmp -> /private/tmp` no macOS).
+///
+/// **Limitação TOCTOU conhecida (fronteira v1):** esta guarda atende ao modelo de ameaça v1 (WebView comprometida
+/// tentando acessar caminhos arbitrários, symlinks ou dados internos sem atacante local simultâneo correndo
+/// contra o filesystem), mas mantém janela TOCTOU residual entre a validação e o `open()`/`rename`. A eliminação
+/// completa dessa janela pertence à Fase 2 (`XF-02 F2`: picker nativo + handles/tokens efêmeros).
+pub(crate) fn validate_user_file_path(path: &Path, is_upload: bool) -> Result<(), String> {
+    if path.as_os_str().is_empty() {
+        return Err("Caminho de arquivo vazio não é permitido.".to_string());
+    }
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(format!(
+            "Caminho inválido: travessia de diretório ('..') não é permitida ('{}').",
+            path.display()
+        ));
+    }
+
+    let devos_dir_canon = dirs::data_dir()
+        .map(|d| d.join("devos"))
+        .and_then(|d| canonicalize_deepest_existing_ancestor(&d).ok());
+
+    if is_upload {
+        let meta = fs::symlink_metadata(path).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                format!("Arquivo não encontrado: '{}'", path.display())
+            } else {
+                format!(
+                    "Falha ao inspecionar arquivo '{}' para upload: {e}",
+                    path.display()
+                )
+            }
+        })?;
+        if meta.file_type().is_symlink() {
+            return Err(format!(
+                "Upload bloqueado: links simbólicos não são permitidos ('{}').",
+                path.display()
+            ));
+        }
+        if !meta.file_type().is_file() {
+            return Err(format!(
+                "O caminho informado não é um arquivo regular: '{}'",
+                path.display()
+            ));
+        }
+        let canon_path = path.canonicalize().map_err(|e| {
+            format!(
+                "Falha ao resolver caminho canônico de '{}': {e}",
+                path.display()
+            )
+        })?;
+        if let Some(ref devos_dir) = devos_dir_canon
+            && canon_path.starts_with(devos_dir)
+        {
+            return Err(format!(
+                "Acesso bloqueado ao diretório interno protegido do DevOS ('{}').",
+                path.display()
+            ));
+        }
+    } else {
+        if let Ok(meta) = fs::symlink_metadata(path)
+            && meta.file_type().is_symlink()
+        {
+            return Err(format!(
+                "Download bloqueado: o destino é um link simbólico ('{}').",
+                path.display()
+            ));
+        }
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .ok_or_else(|| "Caminho de destino inválido.".to_string())?;
+        let file_name = path
+            .file_name()
+            .ok_or_else(|| "Caminho de destino inválido (nome de arquivo ausente).".to_string())?;
+        let canon_parent = parent.canonicalize().map_err(|e| {
+            format!(
+                "Diretório de destino inválido ou inexistente ('{}'): {e}",
+                parent.display()
+            )
+        })?;
+        let canon_target = canon_parent.join(file_name);
+        if let Some(ref devos_dir) = devos_dir_canon
+            && canon_target.starts_with(devos_dir)
+        {
+            return Err(format!(
+                "Gravação bloqueada no diretório interno protegido do DevOS ('{}').",
+                path.display()
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+/// Codifica unidades UTF-16 com terminador nulo rejeitando `0u16` interno para FFI Windows (`MoveFileExW`).
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn encode_wide_nul_checked(
+    units: impl IntoIterator<Item = u16>,
+) -> std::io::Result<Vec<u16>> {
+    let mut out = Vec::<u16>::new();
+    for unit in units {
+        if unit == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "Caminho contém unidade UTF-16 nula interna",
+            ));
+        }
+        out.push(unit);
+    }
+    out.push(0);
+    Ok(out)
+}
+
 /// Renomeia atomicamente `src` para `dst` sem sobrescrita no Windows (`MoveFileExW` sem `MOVEFILE_REPLACE_EXISTING`).
 #[cfg(target_os = "windows")]
 pub(crate) fn atomic_rename_noreplace(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -298,12 +444,10 @@ pub(crate) fn atomic_rename_noreplace(src: &Path, dst: &Path) -> std::io::Result
         ) -> i32;
     }
 
-    let mut w_src: Vec<u16> = src.as_os_str().encode_wide().collect();
-    w_src.push(0);
-    let mut w_dst: Vec<u16> = dst.as_os_str().encode_wide().collect();
-    w_dst.push(0);
+    let w_src = encode_wide_nul_checked(src.as_os_str().encode_wide())?;
+    let w_dst = encode_wide_nul_checked(dst.as_os_str().encode_wide())?;
 
-    // SAFETY: `w_src` e `w_dst` são buffers UTF-16 explicitamente terminados por `0` (`WCHAR` nulo)
+    // SAFETY: `w_src` e `w_dst` são buffers UTF-16 validados sem NUL interno, terminados por `0`,
     // e permanecem vivos durante toda a chamada síncrona `MoveFileExW`. `dwFlags = 0` omite
     // `MOVEFILE_REPLACE_EXISTING` e `MOVEFILE_COPY_ALLOWED`, garantindo atomicidade e fail-closed.
     let ok = unsafe { MoveFileExW(w_src.as_ptr(), w_dst.as_ptr(), 0) };
@@ -381,6 +525,11 @@ pub async fn upload_file(
     };
 
     let path = PathBuf::from(&options.file_path);
+    let path_for_guard = path.clone();
+    tokio::task::spawn_blocking(move || validate_user_file_path(&path_for_guard, true))
+        .await
+        .map_err(|e| format!("Falha na validação de caminho do upload: {e}"))??;
+
     let file_name = match path.file_name() {
         Some(os_name) => {
             let lossy = os_name.to_string_lossy();
@@ -467,7 +616,7 @@ pub async fn upload_file(
 
     // 5. Se pin=true, registrar no catálogo managed-pins.json associado ao contexto do repositório
     if options.pin {
-        let repo_context = DaemonManager::get_repo_context().await;
+        let repo_context = DaemonManager::get_repo_context_with_client(client).await;
         let record = ManagedPinRecord {
             cid: cid.clone(),
             name: file_name.clone(),
@@ -526,9 +675,11 @@ pub async fn download_file(
     }
     let overwrite = options.overwrite;
 
-    // 1. Pré-validação de filesystem (diretório pai, colisão com arquivo/symlink quebrado) antes da rede
+    // 1. Pré-validação de filesystem (fronteira v1, diretório pai, colisão com arquivo/symlink) antes da rede
     let target_for_check = target_path.clone();
     let parent_dir = tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
+        validate_user_file_path(&target_for_check, false)?;
+
         if target_for_check.is_dir() {
             return Err(format!(
                 "O caminho de destino é um diretório e não um arquivo: '{}'",
@@ -567,7 +718,7 @@ pub async fn download_file(
     let normalized_reference = match explicit_expected_sha {
         Some(norm) => Some(norm),
         None => {
-            let current_context = DaemonManager::get_repo_context().await;
+            let current_context = DaemonManager::get_repo_context_with_client(client).await;
             match find_managed_pin_in_context_async(&valid_cid, &current_context).await? {
                 Some(rec) => Some(
                     validate_and_normalize_sha256(&rec.original_sha256).map_err(|e| {
@@ -609,20 +760,14 @@ pub async fn download_file(
 
     // 4. Executar download em streaming alimentando writer dedicado em spawn_blocking via canal limitado
     let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(DOWNLOAD_WRITE_CHANNEL_CAPACITY);
-    let writer_handle = tokio::task::spawn_blocking(move || -> Result<(), String> {
+    let writer_handle = tokio::task::spawn_blocking(move || -> Result<File, String> {
         use std::io::Write;
         while let Some(chunk) = rx.blocking_recv() {
             tmp_file
                 .write_all(&chunk)
                 .map_err(|e| format!("Falha ao gravar bloco no arquivo temporário: {e}"))?;
         }
-        tmp_file
-            .flush()
-            .map_err(|e| format!("Falha ao descarregar buffer do arquivo temporário: {e}"))?;
-        tmp_file
-            .sync_all()
-            .map_err(|e| format!("Falha ao sincronizar arquivo temporário: {e}"))?;
-        Ok(())
+        Ok(tmp_file)
     });
 
     let mut hasher = Sha256::new();
@@ -637,21 +782,27 @@ pub async fn download_file(
         )),
     };
 
-    let bytes_written = match reconcile_stream_and_writer_results(stream_res, writer_res) {
-        Ok(b) => b,
-        Err(err) => {
+    let (bytes_written, mut tmp_file) = match (stream_res, writer_res) {
+        (Ok(bytes), Ok(file)) => (bytes, file),
+        (_, Err(write_err)) => {
             cleanup_temp_file_async(&mut temp_guard).await;
-            return Err(err);
+            return Err(write_err);
+        }
+        (Err(stream_err), Ok(file)) => {
+            drop(file);
+            cleanup_temp_file_async(&mut temp_guard).await;
+            return Err(stream_err);
         }
     };
 
     let digest = hasher.finalize();
     let recovered_sha256 = format!("0x{}", hex::encode(digest));
 
-    // 5. Validação de integridade contra a referência resolvida antes da publicação
+    // 5. Validação de integridade contra a referência resolvida antes de sync_all e publicação
     let mut integrity_matched = false;
     if let Some(ref normalized_ref) = normalized_reference {
         if &recovered_sha256 != normalized_ref {
+            drop(tmp_file);
             cleanup_temp_file_async(&mut temp_guard).await;
             return Err(format!(
                 "Falha de integridade: SHA-256 recuperado ('{recovered_sha256}') difere da referência esperada ('{normalized_ref}')."
@@ -660,9 +811,19 @@ pub async fn download_file(
         integrity_matched = true;
     }
 
-    // 6. Publicação atômica do arquivo em spawn_blocking com salvaguarda estrita contra sobrescrita concorrente
+    // 6. Flush + sync_all + fechamento do handle + publicação atômica em um único spawn_blocking
     let target_for_pub = target_path.clone();
     tokio::task::spawn_blocking(move || -> Result<(), String> {
+        use std::io::Write;
+        if let Err(e) = tmp_file.flush().and_then(|()| tmp_file.sync_all()) {
+            drop(tmp_file);
+            if let Some(p) = temp_guard.take() {
+                remove_temp_file_logged(&p);
+            }
+            return Err(format!("Falha ao sincronizar arquivo temporário: {e}"));
+        }
+        drop(tmp_file);
+
         let tmp_path = temp_guard
             .path()
             .ok_or_else(|| "Estado interno inválido: caminho temporário ausente.".to_string())?

@@ -5342,3 +5342,122 @@ async fn test_h1_f2_xf03_safe_unpin_uses_injected_client_for_repo_context() {
     let _ = guard;
     srv.abort();
 }
+
+// ---------------------------------------------------------------------------
+// Horizonte 1 — Fase 3: Upload, Download e Fronteira FS (XF-02, CON-02, CON-03)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn test_h1_f3_con03_encode_wide_nul_checked_rejects_interior_zero() {
+    use crate::modules::ipfs::content::encode_wide_nul_checked;
+
+    let ok = encode_wide_nul_checked([b'a' as u16, b'b' as u16]).unwrap();
+    assert_eq!(ok, vec![b'a' as u16, b'b' as u16, 0]);
+
+    let err = encode_wide_nul_checked([b'a' as u16, 0u16, b'b' as u16]).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+}
+
+#[test]
+fn test_h1_f3_xf02_validate_user_file_path_blocks_traversal_symlinks_and_devos_dir() {
+    use crate::modules::ipfs::content::validate_user_file_path;
+
+    let temp_dir = std::env::temp_dir().join(format!("devos_h1_xf02_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&temp_dir).unwrap();
+    let regular_file = temp_dir.join("ok.txt");
+    std::fs::write(&regular_file, b"ok").unwrap();
+
+    // Caminho legítimo em temp_dir é aceito para upload e download
+    assert!(validate_user_file_path(&regular_file, true).is_ok());
+    assert!(validate_user_file_path(&temp_dir.join("novo.txt"), false).is_ok());
+
+    // '..' é rejeitado
+    let traversal = temp_dir.join("..").join("ok.txt");
+    assert!(validate_user_file_path(&traversal, true).is_err());
+    assert!(validate_user_file_path(&traversal, false).is_err());
+
+    // Caminho sob $APP_DATA_DIR/devos é rejeitado
+    if let Some(data_dir) = dirs::data_dir() {
+        let protected = data_dir
+            .join("devos")
+            .join("ipfs")
+            .join("managed-pins.json");
+        assert!(validate_user_file_path(&protected, false).is_err());
+    }
+
+    #[cfg(unix)]
+    {
+        let link_path = temp_dir.join("link.txt");
+        std::os::unix::fs::symlink(&regular_file, &link_path).unwrap();
+        assert!(validate_user_file_path(&link_path, true).is_err());
+        assert!(validate_user_file_path(&link_path, false).is_err());
+    }
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[tokio::test]
+async fn test_h1_f3_con02_download_cleans_temp_on_stream_failure_and_sha_mismatch() {
+    use crate::modules::ipfs::content::download_file;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_h1_con02").await;
+    let dir = guard.catalog_dir().clone();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv = tokio::spawn(async move {
+        // 0: falha de stream após bloco parcial
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHello\r\n")
+                .await;
+            let _ = sock.shutdown().await;
+        }
+        // 1: stream completo, mas SHA-256 divergente
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nHello",
+                )
+                .await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    let err_stream = download_file(
+        &client,
+        IpfsDownloadOptions {
+            cid: cid.to_string(),
+            target_path: dir.join("out_stream_err.bin").to_string_lossy().to_string(),
+            expected_sha256: Some("0x".to_string() + &"a".repeat(64)),
+            overwrite: false,
+        },
+    )
+    .await;
+    assert!(err_stream.is_err());
+    assert_eq!(count_devos_download_temps(&dir), 0);
+
+    let err_sha = download_file(
+        &client,
+        IpfsDownloadOptions {
+            cid: cid.to_string(),
+            target_path: dir.join("out_sha_err.bin").to_string_lossy().to_string(),
+            expected_sha256: Some("0x".to_string() + &"b".repeat(64)),
+            overwrite: false,
+        },
+    )
+    .await;
+    assert!(err_sha.is_err());
+    assert_eq!(count_devos_download_temps(&dir), 0);
+
+    srv.abort();
+}
