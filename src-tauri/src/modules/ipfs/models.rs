@@ -1,8 +1,9 @@
 //! Modelos de dados e DTOs para o módulo IPFS e desafios DePIN.
 //!
-//! Alinhados com os contratos tipados definidos em `ipfs-contracts.ts`.
+//! Alinhados com os contratos tipados definidos em `ipfs-contracts.ts`
+//! e com as estruturas reais da API HTTP RPC do Kubo v0.43.1.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 /// Estado operacional do nó Kubo/IPFS local.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -56,44 +57,196 @@ pub struct StorageProofResponse {
     pub node_operational_pubkey: String,
 }
 
-/// Resposta bruta da rota `/api/v0/id` do Kubo.
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+/// Envelope de erro padrão retornado pela API HTTP RPC do Kubo (HTTP 4xx/5xx ou linhas NDJSON).
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboIdResponse {
+pub(crate) struct KuboRpcError {
+    pub message: Option<String>,
+    pub code: Option<i32>,
+    pub r#type: Option<String>,
+}
+
+/// Resposta bruta da rota `/api/v0/id` do Kubo (`IdOutput` em `core/commands/id.go`).
+///
+/// No Kubo v0.43.1, `IdOutput` fornece `ID`, `PublicKey`, `Addresses`, `AgentVersion` e `Protocols`.
+/// O campo `protocol_version` é mantido apenas como `Option` para retrocompatibilidade com daemons antigos.
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase")]
+pub(crate) struct KuboIdResponse {
     #[serde(rename = "ID")]
     pub id: Option<String>,
+    pub public_key: Option<String>,
+    pub addresses: Option<Vec<String>>,
     pub agent_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub protocol_version: Option<String>,
+    pub protocols: Option<Vec<String>>,
 }
 
 /// Resposta bruta da rota `/api/v0/version` do Kubo.
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboVersionResponse {
+pub(crate) struct KuboVersionResponse {
     pub version: Option<String>,
     pub commit: Option<String>,
 }
 
-/// Resposta da rota `/api/v0/repo/stat` do Kubo.
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+/// Estrutura auxiliar `SizeStat` de estatísticas de tamanho do repositório Kubo.
+///
+/// No Go do Kubo (`corerepo.Stat`), `SizeStat` é embutida anonimamente e seus campos são
+/// promovidos para a raiz do JSON; esta struct é mantida como fallback defensivo caso
+/// algum proxy ou versão futura serialize `SizeStat` de forma aninhada.
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboRepoStatResponse {
+pub(crate) struct KuboRepoSizeStat {
     pub repo_size: Option<u64>,
+    pub storage_max: Option<u64>,
+}
+
+/// Resposta da rota `/api/v0/repo/stat` do Kubo.
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase")]
+pub(crate) struct KuboRepoStatResponse {
+    pub repo_size: Option<u64>,
+    pub storage_max: Option<u64>,
     pub num_objects: Option<u64>,
+    pub repo_path: Option<String>,
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_stat: Option<KuboRepoSizeStat>,
+}
+
+impl KuboRepoStatResponse {
+    /// Retorna `RepoSize` priorizando o campo achatado na raiz (formato real do Kubo)
+    /// com fallback defensivo para `SizeStat.RepoSize`.
+    pub fn effective_repo_size(&self) -> Option<u64> {
+        self.repo_size
+            .or_else(|| self.size_stat.as_ref().and_then(|s| s.repo_size))
+    }
+
+    /// Retorna `StorageMax` priorizando o campo achatado na raiz com fallback para `SizeStat.StorageMax`.
+    #[cfg(test)]
+    pub fn effective_storage_max(&self) -> Option<u64> {
+        self.storage_max
+            .or_else(|| self.size_stat.as_ref().and_then(|s| s.storage_max))
+    }
+}
+
+/// Direção da conexão P2P conforme `github.com/libp2p/go-libp2p/core/network.Direction`.
+///
+/// No Go `network.Direction`, o `iota` define:
+/// - `0` = `DirUnknown`
+/// - `1` = `DirInbound`
+/// - `2` = `DirOutbound`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum KuboConnectionDirection {
+    #[default]
+    Unknown,
+    Inbound,
+    Outbound,
+}
+
+impl Serialize for KuboConnectionDirection {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match self {
+            Self::Unknown => serializer.serialize_u8(0),
+            Self::Inbound => serializer.serialize_u8(1),
+            Self::Outbound => serializer.serialize_u8(2),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for KuboConnectionDirection {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct DirectionVisitor;
+
+        impl<'de> de::Visitor<'de> for DirectionVisitor {
+            type Value = KuboConnectionDirection;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str(
+                    "inteiro de direção go-libp2p (0=Unknown, 1=Inbound, 2=Outbound) ou string ('unknown', 'inbound', 'outbound')",
+                )
+            }
+
+            fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                match v {
+                    0 => Ok(KuboConnectionDirection::Unknown),
+                    1 => Ok(KuboConnectionDirection::Inbound),
+                    2 => Ok(KuboConnectionDirection::Outbound),
+                    other => Err(E::custom(format!(
+                        "código numérico de direção libp2p desconhecido: {other}"
+                    ))),
+                }
+            }
+
+            fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                if v < 0 {
+                    return Err(E::custom(format!(
+                        "código numérico negativo inválido para direção libp2p: {v}"
+                    )));
+                }
+                self.visit_u64(v as u64)
+            }
+
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                match v.trim().to_ascii_lowercase().as_str() {
+                    "unknown" | "0" => Ok(KuboConnectionDirection::Unknown),
+                    "inbound" | "in" | "1" => Ok(KuboConnectionDirection::Inbound),
+                    "outbound" | "out" | "2" => Ok(KuboConnectionDirection::Outbound),
+                    other => Err(E::custom(format!(
+                        "string de direção libp2p inválida: '{other}'"
+                    ))),
+                }
+            }
+        }
+
+        deserializer.deserialize_any(DirectionVisitor)
+    }
+}
+
+/// Fluxo multiplexado aberto em uma conexão P2P (`/api/v0/swarm/peers?streams=true`).
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase")]
+pub(crate) struct KuboStreamInfo {
+    pub protocol: Option<String>,
 }
 
 /// Resposta da rota `/api/v0/swarm/peers` do Kubo.
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboSwarmPeersResponse {
+pub(crate) struct KuboSwarmPeersResponse {
     pub peers: Option<Vec<KuboPeerInfo>>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+/// Informações de conexão com um par no enxame (`/api/v0/swarm/peers` em `core/commands/swarm.go`).
+///
+/// O campo `identify` reutiliza `KuboIdResponse`, refletindo `Identify *IdOutput` do Kubo v0.43.1.
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboPeerInfo {
+pub(crate) struct KuboPeerInfo {
     pub peer: Option<String>,
     pub addr: Option<String>,
+    pub latency: Option<String>,
+    pub muxer: Option<String>,
+    pub direction: Option<KuboConnectionDirection>,
+    pub streams: Option<Vec<KuboStreamInfo>>,
+    pub identify: Option<KuboIdResponse>,
 }
 
 fn default_true() -> bool {
@@ -200,6 +353,7 @@ pub enum CustodyState {
     NotPinned,
     DirectPin,
     RecursivePin,
+    IndirectPin,
     IncompletePin,
 }
 
@@ -209,6 +363,8 @@ pub enum CustodyState {
 pub enum AvailabilityState {
     Unverified,
     ProvidersFound,
+    /// Reservada para comprovação física/criptográfica de recuperação a partir de múltiplos nós P2P independentes.
+    /// Nunca é emitida por auditorias locais ou consultas passivas de metadados na DHT.
     RecoveryConfirmed,
     Unavailable,
     LookupFailed,
@@ -256,7 +412,7 @@ fn default_repo_context() -> String {
     "shared_or_external".to_string()
 }
 
-/// Registro de catálogo local de pins gerenciados pelo DevOS ($APP_DATA_DIR/ipfs/managed-pins.json).
+/// Registro de catálogo local de pins gerenciados pelo DevOS ($APP_DATA_DIR/devos/ipfs/managed-pins.json).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ManagedPinRecord {
     pub cid: String,
@@ -273,7 +429,7 @@ pub struct ManagedPinRecord {
 /// Resposta bruta da rota `/api/v0/add` do Kubo.
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboAddResponse {
+pub(crate) struct KuboAddResponse {
     pub name: Option<String>,
     pub hash: Option<String>,
     pub size: Option<String>,
@@ -286,62 +442,260 @@ pub struct KuboAddResponse {
 /// Resposta bruta da rota `/api/v0/pin/add` do Kubo.
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboPinAddResponse {
+pub(crate) struct KuboPinAddResponse {
     pub pins: Option<Vec<String>>,
 }
 
 /// Resposta bruta da rota `/api/v0/pin/rm` do Kubo.
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboPinRmResponse {
+pub(crate) struct KuboPinRmResponse {
     pub pins: Option<Vec<String>>,
 }
 
 /// Item de pin na rota `/api/v0/pin/ls` do Kubo.
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboPinLsItem {
+pub(crate) struct KuboPinLsItem {
     pub r#type: Option<String>,
 }
 
 /// Resposta bruta da rota `/api/v0/pin/ls` do Kubo.
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboPinLsResponse {
+pub(crate) struct KuboPinLsResponse {
     pub keys: Option<std::collections::HashMap<String, KuboPinLsItem>>,
 }
 
-/// Item da rota `/api/v0/pin/verify` do Kubo.
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+/// Nó problemático individual retornado em `BadNodes` na rota `/api/v0/pin/verify` (`BadNode` no Kubo).
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboPinVerifyItem {
+pub(crate) struct KuboPinBadNode {
     pub cid: Option<String>,
-    pub pin_status: Option<KuboPinVerifyStatus>,
+    pub err: Option<String>,
 }
 
-/// Status de integridade de pin na rota `/api/v0/pin/verify`.
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+/// Status aninhado de integridade de pin na rota `/api/v0/pin/verify` (fallback defensivo).
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboPinVerifyStatus {
+pub(crate) struct KuboPinVerifyStatus {
     pub ok: Option<bool>,
-    pub bad_nodes: Option<Vec<String>>,
+    pub bad_nodes: Option<Vec<KuboPinBadNode>>,
 }
 
-/// Item da rota `/api/v0/routing/findprovs` do Kubo.
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+/// Classificação tri-estado estrita de um item retornado por `/api/v0/pin/verify`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PinVerifyEvaluation {
+    /// Integridade explicitamente comprovada (`Cid` presente, `Ok == true`, sem `Err` e sem `BadNodes`).
+    Confirmed,
+    /// Corrupção ou bloco ausente comprovado (`Err` preenchido, `BadNodes` não vazio ou `Ok == false`).
+    Compromised,
+    /// Resposta ambígua, erro RPC ou ausência de confirmação explícita (`Ok` omitido sem detalhes de falha).
+    Inconclusive,
+}
+
+/// Item da rota `/api/v0/pin/verify` do Kubo (`PinVerifyRes` em `core/commands/pin/pin.go`).
+///
+/// No Go do Kubo v0.43.1, `PinStatus` (`Ok` com `omitempty` e `BadNodes` com `omitempty`)
+/// é embutido anonimamente na raiz do JSON. Quando `Ok == false`, o Go omite o campo `"Ok"`,
+/// exigindo detecção explícita via `BadNodes`/`Err` e proibição de assumir integridade na ausência de `Ok`.
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboRoutingFindprovsItem {
+pub(crate) struct KuboPinVerifyItem {
+    pub cid: Option<String>,
+    pub err: Option<String>,
+    pub ok: Option<bool>,
+    pub bad_nodes: Option<Vec<KuboPinBadNode>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pin_status: Option<KuboPinVerifyStatus>,
+    /// Campos opcionais para detectar objetos de erro RPC emitidos em stream NDJSON.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+}
+
+impl KuboPinVerifyItem {
+    /// Retorna `Some(mensagem)` caso a linha NDJSON represente um erro administrativo/RPC do Kubo.
+    pub fn rpc_error_message(&self) -> Option<String> {
+        let is_error_type = self
+            .r#type
+            .as_deref()
+            .is_some_and(|t| t.eq_ignore_ascii_case("error"));
+        let has_message = self.message.as_ref().is_some_and(|m| !m.trim().is_empty());
+
+        if is_error_type || has_message {
+            Some(
+                self.message
+                    .clone()
+                    .unwrap_or_else(|| "Erro RPC reportado pelo Kubo em /pin/verify".to_string()),
+            )
+        } else {
+            None
+        }
+    }
+
+    /// Avalia o estado de integridade do registro sem jamais tratar omissão de `Ok` como sucesso.
+    pub fn evaluate(&self) -> PinVerifyEvaluation {
+        if self.rpc_error_message().is_some() {
+            return PinVerifyEvaluation::Inconclusive;
+        }
+
+        let has_cid = self.cid.as_ref().is_some_and(|c| !c.trim().is_empty());
+        let has_top_err = self.err.as_ref().is_some_and(|e| !e.trim().is_empty());
+
+        let root_bad_non_empty = self
+            .bad_nodes
+            .as_ref()
+            .is_some_and(|nodes| !nodes.is_empty());
+        let nested_bad_non_empty = self
+            .pin_status
+            .as_ref()
+            .and_then(|s| s.bad_nodes.as_ref())
+            .is_some_and(|nodes| !nodes.is_empty());
+
+        let explicit_false =
+            self.ok == Some(false) || self.pin_status.as_ref().and_then(|s| s.ok) == Some(false);
+
+        if has_top_err || root_bad_non_empty || nested_bad_non_empty || explicit_false {
+            return PinVerifyEvaluation::Compromised;
+        }
+
+        if !has_cid {
+            return PinVerifyEvaluation::Inconclusive;
+        }
+
+        let explicit_true =
+            self.ok == Some(true) || self.pin_status.as_ref().and_then(|s| s.ok) == Some(true);
+
+        if explicit_true {
+            PinVerifyEvaluation::Confirmed
+        } else {
+            PinVerifyEvaluation::Inconclusive
+        }
+    }
+
+    /// Extrai descrições determinísticas de todos os nós corrompidos para o contrato `IpfsAllPinsVerifyResult`.
+    pub fn collect_bad_nodes(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let root_cid = self
+            .cid
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("<cid-desconhecido>");
+
+        let mut push_bad_node = |node: &KuboPinBadNode| {
+            let bad_cid = node.cid.as_deref().map(str::trim).filter(|s| !s.is_empty());
+            let bad_err = node.err.as_deref().map(str::trim).filter(|s| !s.is_empty());
+            let entry = match (bad_cid, bad_err) {
+                (Some(c), Some(e)) => format!("{c} ({e})"),
+                (Some(c), None) => c.to_string(),
+                (None, Some(e)) => format!("{root_cid} ({e})"),
+                (None, None) => root_cid.to_string(),
+            };
+            if !out.contains(&entry) {
+                out.push(entry);
+            }
+        };
+
+        if let Some(ref nodes) = self.bad_nodes {
+            for node in nodes {
+                push_bad_node(node);
+            }
+        }
+        if let Some(ref status) = self.pin_status {
+            if let Some(ref nodes) = status.bad_nodes {
+                for node in nodes {
+                    push_bad_node(node);
+                }
+            }
+        }
+
+        if let Some(top_err) = self.err.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let entry = format!("{root_cid} ({top_err})");
+            if !out.contains(&entry) {
+                out.push(entry);
+            }
+        }
+
+        if out.is_empty() {
+            out.push(root_cid.to_string());
+        }
+
+        out
+    }
+}
+
+/// Item retornado em stream NDJSON pela rota `/api/v0/refs` do Kubo (`RefWrapper` em `core/commands/refs.go`).
+///
+/// Fonte: Kubo RPC API Reference (`https://docs.ipfs.tech/reference/kubo/rpc/#api-v0-refs`).
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase")]
+pub(crate) struct KuboRefsItem {
+    pub r#ref: Option<String>,
+    pub err: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+}
+
+/// Código do evento `PeerResponse` em `go-libp2p/core/routing.QueryEventType` (`PeerResponse = 1`).
+pub(crate) const KUBO_ROUTING_EVENT_PEER_RESPONSE: i32 = 1;
+
+/// Código do evento `FinalPeer` em `go-libp2p/core/routing.QueryEventType` (`FinalPeer = 2`).
+pub(crate) const KUBO_ROUTING_EVENT_FINAL_PEER: i32 = 2;
+
+/// Código do evento `QueryError` em `go-libp2p/core/routing.QueryEventType` (`QueryError = 3`).
+pub(crate) const KUBO_ROUTING_EVENT_QUERY_ERROR: i32 = 3;
+
+/// Código do evento `Provider` em `go-libp2p/core/routing.QueryEventType` (`Provider = 4`).
+pub(crate) const KUBO_ROUTING_EVENT_PROVIDER: i32 = 4;
+
+/// Resultado detalhado da busca de provedores na DHT (`/api/v0/routing/findprovs`).
+///
+/// Permite diferenciar `Unavailable` (busca concluída com respostas de pares da DHT e zero provedores)
+/// de `Unverified` (timeout, nó isolado sem respostas de pares ou apenas eventos `QueryError`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct RoutingFindProvsOutcome {
+    pub providers: Vec<IpfsProviderPeer>,
+    pub peer_responses_count: u32,
+    pub query_errors_count: u32,
+    pub timed_out: bool,
+}
+
+/// Campo `Type` polimórfico em eventos NDJSON de `/api/v0/routing/findprovs` (`i32` em `QueryEvent` ou `"error"` em erro RPC).
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub(crate) enum KuboRoutingEventType {
+    Code(i32),
+    Text(String),
+}
+
+/// Item da rota `/api/v0/routing/findprovs` do Kubo (`routing.QueryEvent` ou objeto de erro RPC).
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "PascalCase")]
+pub(crate) struct KuboRoutingFindprovsItem {
     pub extra: Option<String>,
     #[serde(rename = "ID")]
     pub id: Option<String>,
-    pub r#type: Option<i32>,
+    pub r#type: Option<KuboRoutingEventType>,
     pub responses: Option<Vec<KuboRoutingProviderResponse>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<i32>,
 }
 
-/// Informações de resposta de provedor na rota routing/findprovs.
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+/// Informações de resposta de provedor na rota `routing/findprovs`.
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
-pub struct KuboRoutingProviderResponse {
+pub(crate) struct KuboRoutingProviderResponse {
     #[serde(rename = "ID")]
     pub id: Option<String>,
     pub addrs: Option<Vec<String>>,

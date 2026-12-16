@@ -1,86 +1,93 @@
 //! Módulo de auditoria de integridade, custódia e disponibilidade de CIDs.
 //!
-//! Consolida a matriz dos três indicadores do DevOS:
-//! 1. Integridade: PENDENTE | CONFIRMADA | REPROVADA (SHA-256 original == SHA-256 recuperado).
-//! 2. Custódia Local: NÃO FIXADO | PIN DIRETO | PIN RECURSIVO | PIN INCOMPLETO.
-//! 3. Disponibilidade Descentralizada: NÃO VERIFICADA | PROVIDERS ENCONTRADOS | RECUPERAÇÃO CONFIRMADA | INDISPONÍVEL.
+//! Consolida a matriz dos três indicadores independentes do DevOS:
+//! 1. Integridade: `PENDING` | `CONFIRMED` | `FAILED` (SHA-256 original == SHA-256 recuperado via `/cat?offline=true` sem teto total).
+//! 2. Custódia Local: `NOT_PINNED` | `DIRECT_PIN` | `RECURSIVE_PIN` | `INDIRECT_PIN` | `INCOMPLETE_PIN`
+//!    (tipo de pin em `/pin/ls` + completude da DAG local em `/refs?arg=<cid>&recursive=true&offline=true`).
+//! 3. Disponibilidade Descentralizada: `UNVERIFIED` | `PROVIDERS_FOUND` | `RECOVERY_CONFIRMED` (reservada) | `UNAVAILABLE` | `LOOKUP_FAILED`.
 
 use sha2::{Digest, Sha256};
 
-use super::client::KuboClient;
-use super::content::normalize_hex_hash;
+use super::client::{KuboClient, validate_cid};
+use super::content::validate_and_normalize_sha256;
+use super::daemon::DaemonManager;
 use super::models::{
     AvailabilityState, CustodyState, IntegrityState, IpfsAllPinsVerifyResult, IpfsCidCustodyStatus,
     IpfsPinType,
 };
-use super::pinning::{is_managed_pin, list_managed_pins};
+use super::pinning::find_managed_pin_in_context_async;
 
-/// Executa a auditoria completa de custódia e integridade para um CID específico.
+/// Executa a auditoria completa e independente de custódia, integridade e disponibilidade para um CID específico.
 pub async fn verify_cid_custody(
     client: &KuboClient,
     cid: &str,
     expected_sha256: Option<String>,
 ) -> Result<IpfsCidCustodyStatus, String> {
-    if cid.trim().is_empty() {
-        return Err("CID de conteúdo ausente ou vazio.".to_string());
-    }
-
-    // 1. Identificar se o CID é gerenciado pelo DevOS e buscar checksum original registrado
-    let is_managed = is_managed_pin(cid);
-    let registered_sha256 = if is_managed {
-        list_managed_pins()
-            .into_iter()
-            .find(|r| r.cid == cid)
-            .map(|r| r.original_sha256)
-    } else {
-        None
+    let valid_cid = validate_cid(cid)?;
+    let normalized_explicit_sha = match expected_sha256 {
+        Some(ref raw_sha) => Some(validate_and_normalize_sha256(raw_sha)?),
+        None => None,
     };
 
-    let target_expected_sha256 = expected_sha256.or(registered_sha256);
-
-    // 2. Consulta de pin local (/api/v0/pin/ls?arg=<cid>&type=all)
-    let pin_type_res = client.pin_ls(cid).await;
-    let mut custody = match pin_type_res {
-        Ok(Some(IpfsPinType::Direct)) => CustodyState::DirectPin,
-        Ok(Some(IpfsPinType::Recursive)) | Ok(Some(IpfsPinType::Indirect)) => {
-            CustodyState::RecursivePin
-        }
-        Ok(None) => CustodyState::NotPinned,
-        Err(e) => {
-            log::warn!("[IPFS Integrity] Falha ao consultar pin_ls para {cid}: {e}");
-            CustodyState::NotPinned
-        }
+    // 1. Identificar se o CID é gerenciado pelo DevOS no contexto ativo e buscar checksum original registrado
+    let current_context = DaemonManager::get_repo_context().await;
+    let managed_record = find_managed_pin_in_context_async(valid_cid, &current_context).await?;
+    let is_managed = managed_record.is_some();
+    let registered_sha256 = match managed_record {
+        Some(r) => Some(validate_and_normalize_sha256(&r.original_sha256)?),
+        None => None,
     };
 
-    // 3. Teste de recuperação local em modo offline (/api/v0/cat?arg=<cid>&offline=true)
-    // Atribui estritamente a custódia local de blocos e extrai os bytes para cálculo de integridade.
-    let mut recovered_sha256 = None;
-    let mut local_recovery_ok = false;
-    let mut dev_null = std::io::sink();
-    let mut hasher = Sha256::new();
+    let target_expected_sha256 = normalized_explicit_sha.or(registered_sha256);
 
-    if let Ok(bytes) = client
-        .cat_to_writer(cid, true, &mut dev_null, &mut hasher)
-        .await
-    {
-        if bytes > 0 {
-            let digest = hasher.finalize();
-            recovered_sha256 = Some(format!("0x{}", hex::encode(digest)));
-            local_recovery_ok = true;
-        }
-    }
+    // 2. Consulta de pin local (/api/v0/pin/ls?arg=<cid>&type=all).
+    // Falhas de transporte ou RPC propagam Err (jamais mascaradas como NotPinned).
+    let pin_type = client.pin_ls(valid_cid).await?;
+    let mut custody = match pin_type {
+        Some(IpfsPinType::Direct) => CustodyState::DirectPin,
+        Some(IpfsPinType::Recursive) => CustodyState::RecursivePin,
+        Some(IpfsPinType::Indirect) => CustodyState::IndirectPin,
+        None => CustodyState::NotPinned,
+    };
 
-    // Se o conteúdo estava supostamente fixado mas a recuperação local offline falhou, pin incompleto!
-    if !local_recovery_ok
-        && (custody == CustodyState::RecursivePin || custody == CustodyState::DirectPin)
+    // 3. Verificação de custódia física da DAG local (/api/v0/refs?arg=<cid>&recursive=true&offline=true).
+    // Funciona uniformemente para arquivos vazios (0 bytes), arquivos multi-bloco e diretórios UnixFS.
+    let dag_present_locally = client.verify_dag_refs_offline(valid_cid).await?;
+    if !dag_present_locally
+        && matches!(
+            custody,
+            CustodyState::DirectPin | CustodyState::RecursivePin | CustodyState::IndirectPin
+        )
     {
         custody = CustodyState::IncompletePin;
     }
 
-    // 4. Avaliação do Indicador 1: Integridade
+    // 4. Leitura offline opcional (/api/v0/cat?arg=<cid>&offline=true, sem teto total, apenas timeout de inatividade)
+    // dedicada exclusivamente ao cálculo do SHA-256 de integridade quando os blocos locais estão presentes.
+    let mut recovered_sha256 = None;
+    if dag_present_locally {
+        let mut hasher = Sha256::new();
+        match client.cat_to_sink(valid_cid, true, &mut hasher).await {
+            Ok(_bytes) => {
+                // Inclui Ok(0) como recuperação válida de arquivo vazio (0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)
+                let digest = hasher.finalize();
+                recovered_sha256 = Some(format!("0x{}", hex::encode(digest)));
+            }
+            Err(cat_err) => {
+                let lower = cat_err.to_ascii_lowercase();
+                if !lower.contains("is a directory") {
+                    log::warn!(
+                        "[IPFS Integrity] Leitura offline /cat falhou para {valid_cid} após /refs positivo: {cat_err}"
+                    );
+                }
+            }
+        }
+    }
+
+    // 5. Avaliação do Indicador 1: Integridade
     let integrity = match (&recovered_sha256, &target_expected_sha256) {
         (Some(rec), Some(exp)) => {
-            if rec == &normalize_hex_hash(exp) {
+            if rec == exp {
                 IntegrityState::Confirmed
             } else {
                 IntegrityState::Failed
@@ -89,27 +96,33 @@ pub async fn verify_cid_custody(
         _ => IntegrityState::Pending,
     };
 
-    // 5. Consulta de disponibilidade na rede (/api/v0/routing/findprovs)
-    // Avalia disponibilidade descentralizada real na DHT sem confundir com a presença de blocos locais.
-    let providers_res = client.routing_findprovs(cid, 5).await;
-    let (availability, providers_count) = match providers_res {
-        Ok(providers) => {
-            let count = providers.len() as u32;
-            let state = if count > 0 {
-                AvailabilityState::ProvidersFound
+    // 6. Consulta de disponibilidade na rede (/api/v0/routing/findprovs).
+    // Unavailable só é emitido quando a busca concluiu sem timeout e recebeu respostas reais de pares da DHT sem nenhum provedor;
+    // timeout, ausência de peers ou apenas QueryError resultam em Unverified; falha de transporte/RPC resulta em LookupFailed.
+    let (availability, providers_count) = match client
+        .routing_findprovs_detailed(valid_cid, 5)
+        .await
+    {
+        Ok(outcome) => {
+            let count = outcome.providers.len() as u32;
+            if count > 0 {
+                (AvailabilityState::ProvidersFound, count)
+            } else if !outcome.timed_out && outcome.peer_responses_count > 0 {
+                (AvailabilityState::Unavailable, 0)
             } else {
-                AvailabilityState::Unavailable
-            };
-            (state, count)
+                (AvailabilityState::Unverified, 0)
+            }
         }
         Err(e) => {
-            log::warn!("[IPFS Integrity] Falha ao consultar provedores na DHT para {cid}: {e}");
+            log::warn!(
+                "[IPFS Integrity] Falha de transporte/RPC ao consultar provedores na DHT para {valid_cid}: {e}"
+            );
             (AvailabilityState::LookupFailed, 0)
         }
     };
 
     Ok(IpfsCidCustodyStatus {
-        cid: cid.to_string(),
+        cid: valid_cid.to_string(),
         integrity,
         custody,
         availability,

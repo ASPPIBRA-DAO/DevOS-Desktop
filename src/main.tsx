@@ -1,44 +1,20 @@
-import '@fontsource-variable/public-sans';
-import '@fontsource/barlow/400.css';
-import '@fontsource/barlow/500.css';
-import '@fontsource/barlow/600.css';
-import '@fontsource/barlow/700.css';
-import '@fontsource/barlow/800.css';
-import '@fontsource/orbitron/400.css';
-import '@fontsource/orbitron/500.css';
-import '@fontsource/orbitron/600.css';
-import '@fontsource/orbitron/700.css';
-import '@fontsource/orbitron/800.css';
-import '@fontsource/orbitron/900.css';
-import './global.css';
-
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-
 import {
   ensureSplashFontReady,
   initializeThemeBeforeBoot,
   initNativeSplashController,
-} from 'src/shared/components/settings';
+} from 'src/shared/components/settings/native-boot-splash';
 
 import { injectNativeThemeStyleSheet } from 'src/theme/native';
 
-import { App } from './app/app';
-
-// 1. Hidratação síncrona do esquema de cor ('light' | 'dark') e injeção 100% nativa das CSS Variables antes do boot
+// 1. Hidratação síncrona do esquema de cor, CSS Variables nativas e Liquid Comet Ribbon antes do bundle React/MUI/3D
 initializeThemeBeforeBoot();
 injectNativeThemeStyleSheet();
 initNativeSplashController();
 void ensureSplashFontReady(150);
 
-const rootElement = document.getElementById('root');
-
-if (!rootElement) {
-  throw new Error('Falha ao localizar elemento raiz #root no DOM.');
-}
-
-ReactDOM.createRoot(rootElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+// 2. Carregamento assíncrono em módulo único para manter a 1ª tela fluida desde o primeiro frame
+void import('./app/mount')
+  .then(({ mountApp }) => mountApp())
+  .catch((error) => {
+    console.error('[DevOS Boot] Falha crítica ao montar aplicação React:', error);
+  });
