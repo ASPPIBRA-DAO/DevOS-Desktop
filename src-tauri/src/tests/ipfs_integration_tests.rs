@@ -4761,3 +4761,237 @@ async fn test_client_f3_m13_error_messages_truncate_oversized_utf8_snippets() {
     );
     srv.abort();
 }
+
+// ---------------------------------------------------------------------------
+// Patch cirúrgico pós-auditoria de client.rs (BUG-1 e Ajustes 1 a 3)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn test_client_post_audit_refs_early_stop_without_trailing_newline() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+    let payload = format!("{{\"Ref\":\"\",\"Err\":\"ipld: could not find {cid}\"}}");
+
+    let payload_srv = payload.clone();
+    let srv = tokio::spawn(async move {
+        // Caso 1: Content-Length exato sem \n final
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                payload_srv.len(),
+                payload_srv
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+        // Caso 2: Transfer-Encoding: chunked sem \n final
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:X}\r\n{}\r\n0\r\n\r\n",
+                payload_srv.len(),
+                payload_srv
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+
+    let res_cl = client.verify_dag_refs_offline(cid).await;
+    assert_eq!(
+        res_cl,
+        Ok(false),
+        "BUG-1 (Content-Length sem \\n): early-stop em /refs deve retornar Ok(false)"
+    );
+
+    let res_chunked = client.verify_dag_refs_offline(cid).await;
+    assert_eq!(
+        res_chunked,
+        Ok(false),
+        "BUG-1 (chunked sem \\n): early-stop em /refs deve retornar Ok(false)"
+    );
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_post_audit_pin_verify_honors_dedicated_long_silence_timeout() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+    let ok_line = format!("{{\"Cid\":\"{cid}\",\"Ok\":true}}\n");
+
+    let ok_line_srv = ok_line.clone();
+    let srv = tokio::spawn(async move {
+        // Cenário A: atrasa headers 220ms (> stream_idle_timeout=100ms, < pin_verify_timeout=450ms)
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            tokio::time::sleep(Duration::from_millis(220)).await;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                ok_line_srv.len(),
+                ok_line_srv
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+        // Cenário B: segura headers por 700ms (> pin_verify_timeout=450ms)
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            tokio::time::sleep(Duration::from_millis(700)).await;
+            drop(sock);
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"))
+        .unwrap()
+        .with_idle_and_optional_max_timeout(
+            Duration::from_secs(2),
+            Duration::from_millis(100),
+            None,
+        )
+        .unwrap()
+        .with_pin_verify_timeout(Duration::from_millis(450));
+
+    let res_ok = client
+        .pin_verify(true)
+        .await
+        .expect("Ajuste 2: pin_verify deve tolerar silêncio de 220ms com pin_verify_timeout=450ms");
+    assert!(res_ok.is_clean && res_ok.total_pins_audited == 1);
+
+    let res_timeout = client.pin_verify(true).await;
+    assert!(
+        res_timeout.is_err(),
+        "Ajuste 2: pin_verify deve falhar por timeout após 450ms: {res_timeout:?}"
+    );
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_post_audit_r5_refs_and_pin_rm_ignore_short_connect_timeout() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+    let pin_rm_body = format!("{{\"Pins\":[\"{cid}\"]}}");
+
+    let srv = tokio::spawn(async move {
+        // 0: /pin/rm atrasado em 250ms (> connect_timeout + stream_idle_timeout = 200ms)
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                pin_rm_body.len(),
+                pin_rm_body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+        // 1: /refs atrasado em 250ms (> connect_timeout=100ms)
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"))
+        .unwrap()
+        .with_idle_and_optional_max_timeout(
+            Duration::from_millis(100),
+            Duration::from_millis(100),
+            None,
+        )
+        .unwrap();
+
+    let rm_pins = client
+        .pin_rm(cid, true)
+        .await
+        .expect("Ajuste 1: pin_rm deve usar RPC_OPERATION_TIMEOUT_SECS e não connect+idle");
+    assert_eq!(rm_pins, vec![cid.to_string()]);
+
+    let refs_ok = client
+        .verify_dag_refs_offline(cid)
+        .await
+        .expect("R5: /refs deve usar RPC_OPERATION_TIMEOUT_SECS para headers");
+    assert!(refs_ok);
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_post_audit_m13_raw_http_error_body_is_truncated_safely() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let err_body = "é".repeat(1000); // 2000 bytes UTF-8 multi-byte não-JSON
+
+    let body_srv = err_body.clone();
+    let srv = tokio::spawn(async move {
+        for _ in 0..2 {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = sock.read(&mut buf).await;
+                let resp = format!(
+                    "HTTP/1.1 500 Internal Server Error\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body_srv.len(),
+                    body_srv
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            }
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let mut out = Vec::new();
+    let mut h = sha2::Sha256::new();
+    let cat_err = client
+        .cat_to_writer(
+            "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco",
+            false,
+            &mut out,
+            &mut h,
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        cat_err.len() < 420 && cat_err.contains("..."),
+        "Ajuste 3 (/cat): erro HTTP bruto deve ser truncado com segurança UTF-8 (len={}): {cat_err}",
+        cat_err.len()
+    );
+
+    let pv_err = client.pin_verify(true).await.unwrap_err();
+    assert!(
+        pv_err.len() < 420 && pv_err.contains("..."),
+        "Ajuste 3 (/pin/verify): erro HTTP bruto deve ser truncado com segurança UTF-8 (len={}): {pv_err}",
+        pv_err.len()
+    );
+
+    srv.abort();
+}
