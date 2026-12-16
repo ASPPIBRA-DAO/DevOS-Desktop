@@ -131,6 +131,12 @@ impl KuboClient {
         self
     }
 
+    #[cfg(test)]
+    pub(crate) fn with_pin_verify_timeout(mut self, timeout: Duration) -> Self {
+        self.pin_verify_timeout = timeout;
+        self
+    }
+
     /// Constrói a URL completa de um endpoint RPC usando o destino loopback já validado na inicialização.
     fn endpoint_url(&self, subpath: &str) -> String {
         let host_authority = format_host_for_authority(&self.target_host);
@@ -536,7 +542,7 @@ impl KuboClient {
             return Err(format!(
                 "Kubo RPC (/cat) retornou erro ({}): {}",
                 status_line.trim(),
-                extracted
+                truncate_for_error(&extracted, MAX_ERROR_SNIPPET_BYTES)
             ));
         }
 
@@ -858,7 +864,7 @@ impl KuboClient {
             .rpc_json(
                 "pin/rm",
                 &[("arg", valid_cid), ("recursive", recursive_str)],
-                self.connect_timeout + self.stream_idle_timeout,
+                Duration::from_secs(RPC_OPERATION_TIMEOUT_SECS),
                 MAX_RPC_JSON_BODY_BYTES,
                 "resposta de pin/rm",
             )
@@ -1883,7 +1889,10 @@ impl RawStreamError {
             Self::HttpStatus {
                 status_line,
                 extracted,
-            } => format!("Kubo RPC retornou erro ({status_line}): {extracted}"),
+            } => format!(
+                "Kubo RPC retornou erro ({status_line}): {}",
+                truncate_for_error(&extracted, MAX_ERROR_SNIPPET_BYTES)
+            ),
             Self::TransportOrProtocol(msg) => msg,
         }
     }
@@ -1938,8 +1947,13 @@ where
             return Ok(());
         }
         let rest = std::mem::take(&mut self.pending);
-        self.process_line(rest)
-            .map_err(|e| self.error_msg.clone().unwrap_or_else(|| e.to_string()))
+        if let Err(e) = self.process_line(rest) {
+            if self.stopped {
+                return Ok(());
+            }
+            return Err(self.error_msg.clone().unwrap_or_else(|| e.to_string()));
+        }
+        Ok(())
     }
 }
 
@@ -1999,7 +2013,7 @@ struct HttpResponseHeaders {
 
 async fn read_http_response_headers<R>(
     buf_reader: &mut R,
-    idle_timeout: Duration,
+    header_timeout: Duration,
     endpoint: &str,
 ) -> Result<HttpResponseHeaders, String>
 where
@@ -2009,12 +2023,18 @@ where
     let mut content_length: Option<u64> = None;
     let mut stream_error: Option<String> = None;
     let mut header_count = 0usize;
+    let deadline = tokio::time::Instant::now() + header_timeout;
 
     loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return Err(format!("Timeout ao ler cabeçalho HTTP de {endpoint}."));
+        }
+
         let Some(header_line) = read_line_bounded(
             buf_reader,
             MAX_HTTP_LINE_BYTES,
-            idle_timeout,
+            remaining,
             &format!("cabeçalho HTTP de {endpoint}"),
         )
         .await?
