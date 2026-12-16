@@ -5217,3 +5217,128 @@ async fn test_h1_f1_dmn04b_live_child_with_offline_rpc_returns_explicit_error() 
     .await
     .expect("START_DAEMON_MUTEX deve ser liberado após erro");
 }
+
+// ---------------------------------------------------------------------------
+// Horizonte 1 — Fase 2: Pinning e Catálogo (PIN-01a, PIN-03, XF-03)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn test_h1_f2_pin01a_safe_unpin_rejects_malformed_cid_immediately() {
+    use crate::modules::ipfs::pinning::safe_unpin;
+
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_h1_pin01a").await;
+    let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
+
+    let err = safe_unpin(&client, "cid_invalido_123", true, true, true)
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_lowercase().contains("cid"),
+        "PIN-01a: CID malformado deve falhar imediatamente em safe_unpin: {err}"
+    );
+}
+
+#[tokio::test]
+async fn test_h1_f2_pin03_quarantine_creates_distinct_backups_within_same_second() {
+    use crate::modules::ipfs::pinning::{get_catalog_path, quarantine_corrupt_catalog_once};
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_h1_pin03").await;
+    let catalog_path = get_catalog_path().unwrap();
+
+    let payload_a = b"{corrupt_payload_alpha";
+    let payload_b = b"{corrupt_payload_beta";
+    quarantine_corrupt_catalog_once(&catalog_path, payload_a);
+    quarantine_corrupt_catalog_once(&catalog_path, payload_b);
+
+    let backups: Vec<_> = std::fs::read_dir(guard.catalog_dir())
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("managed-pins.json.corrupt-")
+        })
+        .collect();
+
+    assert_eq!(
+        backups.len(),
+        2,
+        "PIN-03: duas quarentenas distintas no mesmo segundo devem preservar ambos os backups"
+    );
+    let contents: Vec<Vec<u8>> = backups
+        .iter()
+        .map(|b| std::fs::read(b.path()).unwrap())
+        .collect();
+    assert!(contents.contains(&payload_a.to_vec()));
+    assert!(contents.contains(&payload_b.to_vec()));
+}
+
+#[tokio::test]
+async fn test_h1_f2_xf03_safe_unpin_uses_injected_client_for_repo_context() {
+    use crate::modules::ipfs::pinning::{register_managed_pin, safe_unpin};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_h1_xf03_pin").await;
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen_paths = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let seen_srv = seen_paths.clone();
+
+    let srv = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+            seen_srv.lock().unwrap().push(first.clone());
+            let body = if first.contains("/api/v0/pin/rm") {
+                format!("{{\"Pins\":[\"{cid}\"]}}")
+            } else {
+                "{}".to_string()
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    set_exclusive_repo_override_for_test(Some(false));
+    register_managed_pin(ManagedPinRecord {
+        cid: cid.to_string(),
+        name: "xf03.bin".to_string(),
+        original_sha256: "0x".to_string() + &"a".repeat(64),
+        size_bytes: 10,
+        pinned_at_utc: "2026-12-16T00:00:00Z".to_string(),
+        pin_type: "recursive".to_string(),
+        origin: "devos_upload".to_string(),
+        repo_context: "shared_or_external".to_string(),
+    })
+    .unwrap();
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let res = safe_unpin(&client, cid, true, false, true)
+        .await
+        .expect("XF-03: safe_unpin deve usar o cliente injetado");
+    assert!(res.unpinned && res.was_managed_by_devos);
+    assert!(
+        seen_paths
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|p| p.contains("/api/v0/pin/rm")),
+        "Mock injetado deve ter recebido /api/v0/pin/rm"
+    );
+
+    let _ = guard;
+    srv.abort();
+}

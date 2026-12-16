@@ -13,7 +13,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use super::client::KuboClient;
+use super::client::{KuboClient, validate_cid};
 use super::daemon::DaemonManager;
 use super::models::{IpfsUnpinResult, ManagedPinRecord};
 
@@ -47,7 +47,10 @@ pub(crate) fn get_catalog_path() -> Result<PathBuf, String> {
         base.push("ipfs");
         base
     } else {
-        PathBuf::from("ipfs_data")
+        return Err(
+            "Não foi possível resolver o diretório de dados do usuário ($APP_DATA_DIR) para o catálogo de pins (fail-closed)."
+                .to_string(),
+        );
     };
 
     fs::create_dir_all(&base_dir).map_err(|e| {
@@ -60,9 +63,9 @@ pub(crate) fn get_catalog_path() -> Result<PathBuf, String> {
     Ok(base_dir.join("managed-pins.json"))
 }
 
-/// Preserva uma cópia única `managed-pins.json.corrupt-<timestamp>` caso ainda não exista
-/// backup idêntico para o conteúdo corrompido atual.
-fn quarantine_corrupt_catalog_once(catalog_path: &Path, corrupt_bytes: &[u8]) {
+/// Preserva uma cópia única `managed-pins.json.corrupt-<timestamp>-<uuid>` gravando os
+/// `corrupt_bytes` já lidos em memória com `create_new(true)` (evita colisão no mesmo segundo e `fs::copy`).
+pub(crate) fn quarantine_corrupt_catalog_once(catalog_path: &Path, corrupt_bytes: &[u8]) {
     let Some(parent) = catalog_path.parent() else {
         return;
     };
@@ -82,8 +85,17 @@ fn quarantine_corrupt_catalog_once(catalog_path: &Path, corrupt_bytes: &[u8]) {
     }
 
     let ts = Utc::now().format("%Y%m%dT%H%M%SZ");
-    let backup_path = parent.join(format!("managed-pins.json.corrupt-{ts}"));
-    if let Err(e) = fs::copy(catalog_path, &backup_path) {
+    let suffix = &uuid::Uuid::new_v4().simple().to_string()[..8];
+    let backup_path = parent.join(format!("managed-pins.json.corrupt-{ts}-{suffix}"));
+    let write_res = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&backup_path)
+        .and_then(|mut file| {
+            file.write_all(corrupt_bytes)?;
+            file.sync_all()
+        });
+    if let Err(e) = write_res {
         log::error!(
             "[IPFS Pinning] Falha ao criar cópia de quarentena '{}': {e}",
             backup_path.display()
@@ -306,43 +318,49 @@ pub async fn safe_unpin(
     force_external: bool,
     confirm_shared_repo: bool,
 ) -> Result<IpfsUnpinResult, String> {
-    let is_exclusive = DaemonManager::is_exclusive_devos_repo().await;
-    let current_context = DaemonManager::get_repo_context().await;
-    let was_managed_in_context = is_managed_pin_in_context_async(cid, &current_context).await?;
+    let valid_cid = validate_cid(cid)?;
+    let is_exclusive = DaemonManager::is_exclusive_devos_repo_with_client(
+        client,
+        DaemonManager::get_dedicated_devos_repo_dir(),
+    )
+    .await;
+    let current_context = DaemonManager::get_repo_context_with_client(client).await;
+    let was_managed_in_context =
+        is_managed_pin_in_context_async(valid_cid, &current_context).await?;
     let confirmed = confirm_shared_repo || force_external;
 
     if !is_exclusive {
         if !confirmed {
             if was_managed_in_context {
                 return Err(format!(
-                    "O nó IPFS opera em repositório compartilhado. O CID '{cid}' é gerenciado pelo DevOS, mas a desfixação em nó compartilhado exige confirmação explícita (confirm_shared_repo_unpin = true) para proteger aplicações concorrentes."
+                    "O nó IPFS opera em repositório compartilhado. O CID '{valid_cid}' é gerenciado pelo DevOS, mas a desfixação em nó compartilhado exige confirmação explícita (confirm_shared_repo_unpin = true) para proteger aplicações concorrentes."
                 ));
             } else {
                 return Err(format!(
-                    "O CID '{cid}' não é gerenciado pelo DevOS e o nó opera em repositório compartilhado. Remoção bloqueada sem confirmação explícita (confirm_shared_repo_unpin = true)."
+                    "O CID '{valid_cid}' não é gerenciado pelo DevOS e o nó opera em repositório compartilhado. Remoção bloqueada sem confirmação explícita (confirm_shared_repo_unpin = true)."
                 ));
             }
         }
     } else if !was_managed_in_context && !confirmed {
         return Err(format!(
-            "O CID '{cid}' não pertence ao contexto do repositório ativo ('{current_context}'). Remoção em repositório exclusivo requer confirmação explícita."
+            "O CID '{valid_cid}' não pertence ao contexto do repositório ativo ('{current_context}'). Remoção em repositório exclusivo requer confirmação explícita."
         ));
     }
 
-    let _ = client.pin_rm(cid, recursive).await?;
+    let _ = client.pin_rm(valid_cid, recursive).await?;
 
     if was_managed_in_context {
-        unregister_managed_pin_in_context_async(cid, &current_context)
+        let _ = unregister_managed_pin_in_context_async(valid_cid, &current_context)
             .await
             .map_err(|e| {
                 format!(
-                    "O pin '{cid}' foi removido no Kubo, mas houve falha ao atualizar managed-pins.json: {e}"
+                    "O pin '{valid_cid}' foi removido no Kubo, mas houve falha ao atualizar managed-pins.json: {e}"
                 )
             })?;
     }
 
     Ok(IpfsUnpinResult {
-        cid: cid.to_string(),
+        cid: valid_cid.to_string(),
         unpinned: true,
         was_managed_by_devos: was_managed_in_context,
     })
