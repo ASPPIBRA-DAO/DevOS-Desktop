@@ -788,7 +788,7 @@ async fn test_remote_node_recovery_remains_unverified_without_second_node() {
 }
 
 #[tokio::test]
-async fn test_tcp_server_captures_reqwest_multipart_te_trailers_header() {
+async fn test_client_f3_v6_add_multipart_does_not_send_ineffective_te_trailers_headers() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
@@ -826,12 +826,12 @@ async fn test_tcp_server_captures_reqwest_multipart_te_trailers_header() {
     let lower = captured_request.to_lowercase();
 
     assert!(
-        lower.contains("te: trailers"),
-        "Requisição real multipart DEVE conter 'te: trailers' no socket: {captured_request}"
+        !lower.contains("te: trailers"),
+        "V6: /add via reqwest NÃO deve enviar 'te: trailers' sem efeito: {captured_request}"
     );
     assert!(
-        lower.contains("connection: te"),
-        "Requisição real multipart DEVE conter 'connection: te' no socket: {captured_request}"
+        !lower.contains("connection: te"),
+        "V6: /add via reqwest NÃO deve enviar 'connection: te' sem efeito: {captured_request}"
     );
 }
 
@@ -4609,5 +4609,155 @@ async fn test_client_f2_r9_cat_to_channel_times_out_when_disk_writer_stalls() {
         "R9: backpressure travado deve expirar com mensagem clara: {err}"
     );
 
+    srv.abort();
+}
+
+// ---------------------------------------------------------------------------
+// Fase 3 TDD — Higiene, limites de corpo JSON e hardening de parser (M9, M11, M12, M13)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn test_client_f3_m9_cidv1_multibase_vectors_and_invalid_structures() {
+    // Vetores reais de CIDv1 (version=1, codec=dag-pb/raw, sha2-256 32 bytes) em múltiplos alfabetos multibase
+    let valid_cids = [
+        "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco", // CIDv0 base58btc
+        "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi", // b (base32lower)
+        "BAFYBEIGDYRZT5SFP7UDM7HU76UH7Y26NF3EFUYLQABF3OCLGTQY55FBZDI", // B (base32upper)
+        "zdj7WWeQ43G6JJvLWQWZpyHuAMq6uYWRjkBXFad11vE2LHhQ7", // z (base58btc)
+        "f01701220c3c4733ec8affd06cf9e9ff50ffc6bcd2ec85a6170004bb709669c31de94391a", // f (base16lower)
+        "F01701220C3C4733EC8AFFD06CF9E9FF50FFC6BCD2EC85A6170004BB709669C31DE94391A", // F (base16upper)
+        "uAXASIMPEcz7Ir_0Gz56f9Q_8a80uyKZhccBLtwlmnDHekTka", // u (base64url)
+        "mAXASIMPEcz7Ir/0Gz56f9Q/8a80uyKZhccBLtwlmnDHekTka", // m (base64 com '/')
+        "k2jmtxw8rjh1z69c6not3wtdxb0u3urbzhyll1t9jg6ox26dhi5sfi1m", // k (base36lower)
+    ];
+    for cid in valid_cids {
+        assert!(validate_cid(cid).is_ok(), "CID válido rejeitado: {cid}");
+    }
+
+    // Casos inválidos: varint não mínimo (0x81 0x00), multihash truncado, comprimento > 256
+    let non_minimal_varint =
+        "f8100701220c3c4733ec8affd06cf9e9ff50ffc6bcd2ec85a6170004bb709669c31de94391a";
+    assert!(validate_cid(non_minimal_varint).is_err());
+    let truncated_mh = "f01701220abcd";
+    assert!(validate_cid(truncated_mh).is_err());
+    let oversized = format!("b{}", "a".repeat(260));
+    assert!(validate_cid(&oversized).is_err());
+}
+
+#[test]
+fn test_client_f3_parse_http_target_and_decode_chunked_hardening() {
+    // Extras parse_http_target
+    assert!(parse_http_target("http://[::ffff:127.0.0.1]:5001/api/v0").is_err());
+    assert!(parse_http_target("http://localhost.:5001/api/v0").is_err());
+    assert!(parse_http_target("http://user:pass@127.0.0.1:5001/api/v0").is_err());
+    assert!(parse_http_target("http://127.0.0.1:5001/api/v0?foo=bar").is_err());
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        // M12: linha em branco antes do tamanho do chunk deve ser rejeitada
+        let blank_before_chunk = b"\r\n5\r\nHello\r\n0\r\n\r\n";
+        let mut sink = Vec::new();
+        let mut h = sha2::Sha256::new();
+        assert!(
+            decode_chunked_response(&blank_before_chunk[..], &mut sink, &mut h)
+                .await
+                .is_err(),
+            "M12: linha em branco antes do tamanho do chunk deve falhar"
+        );
+
+        // Chunk > 1 GiB (0x40000001)
+        let huge_chunk = b"40000001\r\nHello\r\n0\r\n\r\n";
+        assert!(
+            decode_chunked_response(&huge_chunk[..], &mut sink, &mut h)
+                .await
+                .is_err()
+        );
+
+        // CRLF corrompido pós-chunk
+        let bad_crlf = b"5\r\nHelloXX0\r\n\r\n";
+        assert!(
+            decode_chunked_response(&bad_crlf[..], &mut sink, &mut h)
+                .await
+                .is_err()
+        );
+    });
+}
+
+#[tokio::test]
+async fn test_client_f3_m11_rpc_json_rejects_oversized_response_body() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let srv = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let body_len = 4 * 1024 * 1024 + 512;
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body_len}\r\nConnection: close\r\n\r\n"
+            );
+            let _ = sock.write_all(header.as_bytes()).await;
+            let _ = sock.write_all(b"{\"Version\":\"").await;
+            let chunk = vec![b'a'; 65_536];
+            let mut sent = 12usize;
+            while sent < body_len {
+                let to_send = std::cmp::min(chunk.len(), body_len - sent);
+                if sock.write_all(&chunk[..to_send]).await.is_err() {
+                    break;
+                }
+                sent += to_send;
+            }
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let err = client.get_version().await.unwrap_err();
+    assert!(
+        err.to_lowercase().contains("limite") || err.to_lowercase().contains("excedeu"),
+        "M11: resposta JSON > 4 MiB deve ser rejeitada pelo limite de corpo: {err}"
+    );
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_f3_m13_error_messages_truncate_oversized_utf8_snippets() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // Payload JSON válido mas inconclusivo > 1 KiB com caracteres UTF-8 multi-byte ('é') na fronteira de 256 bytes
+    let payload = format!(
+        "{{\"Cid\":\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\",\"Extra\":\"{}\"}}",
+        "é".repeat(600)
+    );
+
+    let srv = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                payload.len(),
+                payload
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let err = client.pin_verify(true).await.unwrap_err();
+    assert!(
+        err.len() < 420 && err.contains("..."),
+        "M13: trecho em erro deve ser truncado com segurança UTF-8 (len={}): {err}",
+        err.len()
+    );
     srv.abort();
 }
