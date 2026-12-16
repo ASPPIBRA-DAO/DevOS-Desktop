@@ -4287,3 +4287,327 @@ async fn test_client_f1_r11_swarm_peers_null_is_zero_and_rpc_error_is_none() {
 
     srv.abort();
 }
+
+// ---------------------------------------------------------------------------
+// Fase 2 TDD — Correção de client.rs (R2, R3, R5, R6, R7, R9)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn test_client_f2_r2_cat_partial_reads_keep_slow_stream_alive_under_idle_timeout() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    // Envia 4 KiB (4 x 1 KiB a cada 180 ms = 720 ms > idle=350 ms), primeiro chunked e depois Content-Length
+    let srv = tokio::spawn(async move {
+        let block = vec![b'A'; 1024];
+        // 0: chunked com 1 único frame de 4096 bytes entregue em 4 fatias lentas
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1000\r\n")
+                .await;
+            for _ in 0..4 {
+                tokio::time::sleep(Duration::from_millis(180)).await;
+                let _ = sock.write_all(&block).await;
+                let _ = sock.flush().await;
+            }
+            let _ = sock.write_all(b"\r\n0\r\n\r\n").await;
+            let _ = sock.shutdown().await;
+        }
+        // 1: Content-Length: 4096 entregue em 4 fatias lentas
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4096\r\nConnection: close\r\n\r\n")
+                .await;
+            for _ in 0..4 {
+                tokio::time::sleep(Duration::from_millis(180)).await;
+                let _ = sock.write_all(&block).await;
+                let _ = sock.flush().await;
+            }
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"))
+        .unwrap()
+        .with_idle_and_optional_max_timeout(
+            Duration::from_secs(2),
+            Duration::from_millis(350),
+            None,
+        )
+        .unwrap();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    let mut out1 = Vec::new();
+    let mut h1 = sha2::Sha256::new();
+    let n1 = client
+        .cat_to_writer(cid, false, &mut out1, &mut h1)
+        .await
+        .expect("R2: chunked lento mas ativo deve concluir");
+    assert_eq!(n1, 4096);
+
+    let mut out2 = Vec::new();
+    let mut h2 = sha2::Sha256::new();
+    let n2 = client
+        .cat_to_writer(cid, false, &mut out2, &mut h2)
+        .await
+        .expect("R2: Content-Length lento mas ativo deve concluir");
+    assert_eq!(n2, 4096);
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_f2_r3_repo_stat_full_allows_30s_while_size_only_keeps_2s() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let body = "{\"RepoSize\":4096,\"NumObjects\":2,\"RepoPath\":\"/tmp/repo\"}";
+
+    let srv = tokio::spawn(async move {
+        for _ in 0..2 {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = sock.read(&mut buf).await;
+                tokio::time::sleep(Duration::from_millis(2_300)).await;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            }
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let full = client
+        .get_repo_stat()
+        .await
+        .expect("R3: get_repo_stat completo deve tolerar > 2s (teto 30s)");
+    assert_eq!(full.effective_repo_size(), Some(4096));
+
+    let size_only = client.get_repo_stat_size_only().await;
+    assert!(
+        size_only.is_err(),
+        "R3: size-only deve manter timeout de 2s: {size_only:?}"
+    );
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_f2_r5_pin_ls_does_not_use_connect_timeout_as_op_timeout() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+    let body = format!("{{\"Keys\":{{\"{cid}\":{{\"Type\":\"recursive\"}}}}}}");
+
+    let srv = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"))
+        .unwrap()
+        .with_idle_and_optional_max_timeout(
+            Duration::from_millis(120),
+            Duration::from_secs(2),
+            None,
+        )
+        .unwrap();
+    let pin_type = client
+        .pin_ls(cid)
+        .await
+        .expect("R5: pin_ls não deve falhar pelo connect_timeout de 120ms");
+    assert_eq!(pin_type, Some(IpfsPinType::Recursive));
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_f2_r6_infinite_chunked_error_body_aborts_promptly_at_limit() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let srv = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(
+                    b"HTTP/1.1 500 Internal Server Error\r\nTransfer-Encoding: chunked\r\n\r\n",
+                )
+                .await;
+            let chunk = format!("{:X}\r\n{}\r\n", 4096, "E".repeat(4096));
+            // Envia chunks continuamente: se não parar no limite de 16 KiB, passa de 1.5s
+            for _ in 0..200 {
+                if sock.write_all(chunk.as_bytes()).await.is_err() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"))
+        .unwrap()
+        .with_idle_and_optional_max_timeout(
+            Duration::from_secs(2),
+            Duration::from_millis(500),
+            None,
+        )
+        .unwrap();
+
+    let started = std::time::Instant::now();
+    let mut out = Vec::new();
+    let mut h = sha2::Sha256::new();
+    let err = client
+        .cat_to_writer(
+            "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco",
+            false,
+            &mut out,
+            &mut h,
+        )
+        .await
+        .unwrap_err();
+    let elapsed = started.elapsed();
+
+    assert!(err.contains("500") && err.contains("EEEE"), "{err}");
+    assert!(
+        elapsed < Duration::from_millis(1200),
+        "R6: leitura de erro chunked deve interromper no teto de 16 KiB sem drenar stream infinito ({elapsed:?})"
+    );
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_f2_r7_findprovs_preserves_providers_on_query_error_and_terminal_error() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    let body1 = concat!(
+        "{\"ID\":\"\",\"Type\":3,\"Extra\":\"dial fail 1\"}\n",
+        "{\"ID\":\"\",\"Type\":4,\"Responses\":[{\"ID\":\"12D3KooWProv1\",\"Addrs\":[\"/ip4/127.0.0.1/tcp/4001\"]}]}\n",
+        "{\"ID\":\"\",\"Type\":3,\"Extra\":\"dial fail 2\"}\n"
+    );
+    let body2 = concat!(
+        "{\"ID\":\"\",\"Type\":4,\"Responses\":[{\"ID\":\"12D3KooWProv2\",\"Addrs\":[\"/ip4/127.0.0.1/tcp/4002\"]}]}\n",
+        "{\"Type\":\"error\",\"Message\":\"dht abort\"}\n"
+    );
+    let body3 = "{\"Type\":\"error\",\"Message\":\"dht abort\"}\n";
+
+    let srv = tokio::spawn(async move {
+        for body in [body1, body2, body3] {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = sock.read(&mut buf).await;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            }
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+
+    // 1. Type: 3 antes e depois de Provider -> Ok com query_errors_count >= 2
+    let out1 = client.routing_findprovs_detailed(cid, 5).await.unwrap();
+    assert_eq!(out1.providers.len(), 1);
+    assert!(out1.query_errors_count >= 2);
+
+    // 2. Provider seguido de erro terminal -> Ok preservando provedor e query_errors_count >= 1
+    let out2 = client.routing_findprovs_detailed(cid, 5).await.unwrap();
+    assert_eq!(out2.providers.len(), 1);
+    assert_eq!(out2.providers[0].peer_id, "12D3KooWProv2");
+    assert!(out2.query_errors_count >= 1);
+
+    // 3. Erro terminal sem provedores -> Err
+    let err3 = client.routing_findprovs_detailed(cid, 5).await.unwrap_err();
+    assert!(err3.contains("dht abort"), "{err3}");
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_f2_r9_cat_to_channel_times_out_when_disk_writer_stalls() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let srv = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHello\r\n5\r\nWorld\r\n0\r\n\r\n",
+                )
+                .await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"))
+        .unwrap()
+        .with_idle_and_optional_max_timeout(
+            Duration::from_secs(2),
+            Duration::from_millis(200),
+            None,
+        )
+        .unwrap();
+
+    // Canal de capacidade 1 sem consumidor lendo: 1º chunk preenche, 2º chunk deve expirar
+    let (tx, _rx) = tokio::sync::mpsc::channel::<Vec<u8>>(1);
+    let mut h = sha2::Sha256::new();
+    let err = client
+        .cat_to_channel(
+            "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco",
+            false,
+            tx,
+            &mut h,
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_lowercase().contains("escritor em disco travado"),
+        "R9: backpressure travado deve expirar com mensagem clara: {err}"
+    );
+
+    srv.abort();
+}
