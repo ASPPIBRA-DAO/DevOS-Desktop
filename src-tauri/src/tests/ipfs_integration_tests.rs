@@ -2232,9 +2232,10 @@ async fn test_a01_graceful_shutdown_and_startup_port_conflict_diagnostics() {
         "Não deve enviar /shutdown a daemon externo se o Child do DevOS já morreu"
     );
 
-    // 3. Quando Child está vivo, solicita /api/v0/shutdown + SIGTERM e encerra graciosamente
+    // 3. Quando Child está vivo e o repositório é exclusivo do DevOS, solicita /api/v0/shutdown + SIGTERM e encerra graciosamente
     let live_child = Command::new("sleep").arg("30").spawn().unwrap();
     set_spawned_child_for_test(Some(live_child));
+    set_exclusive_repo_override_for_test(Some(true));
 
     let stopped_live = DaemonManager::shutdown_if_spawned_by_devos_with_client(&client)
         .await
@@ -4994,4 +4995,225 @@ async fn test_client_post_audit_m13_raw_http_error_body_is_truncated_safely() {
     );
 
     srv.abort();
+}
+
+// ---------------------------------------------------------------------------
+// Horizonte 1 — Fase 1: Daemon e Ciclo de Vida (DMN-01..DMN-05, XF-03)
+// ---------------------------------------------------------------------------
+
+#[cfg(unix)]
+#[tokio::test]
+async fn test_h1_f1_dmn01_dmn02_shutdown_for_app_exit_fallback_kills_spawned_and_starting_children()
+{
+    use crate::modules::ipfs::daemon::{
+        hold_start_daemon_mutex_for_test, set_starting_child_for_test,
+    };
+
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_h1_exit_fallback").await;
+
+    let spawned_child = std::process::Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .expect("spawn sleep para SPAWNED_DAEMON_CHILD");
+    let starting_child = std::process::Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .expect("spawn sleep para STARTING_DAEMON_CHILD");
+
+    set_spawned_child_for_test(Some(spawned_child));
+    set_starting_child_for_test(Some(starting_child));
+
+    // Mantém START_DAEMON_MUTEX ocupado para forçar o fallback síncrono por timeout em shutdown_for_app_exit
+    let held_lock = hold_start_daemon_mutex_for_test().await;
+
+    let started = std::time::Instant::now();
+    DaemonManager::shutdown_for_app_exit(Duration::from_millis(120)).await;
+    let elapsed = started.elapsed();
+    drop(held_lock);
+
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "shutdown_for_app_exit deve respeitar o timeout e acionar fallback síncrono sem deadlock ({elapsed:?})"
+    );
+    assert_eq!(
+        DaemonManager::check_daemon_origin_with_client(
+            &KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap()
+        )
+        .await,
+        crate::modules::ipfs::DaemonOrigin::Offline
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn test_h1_f1_dmn01_dmn05a_concurrent_shutdown_preserves_ownership_and_skips_external_rpc() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_h1_dmn05a").await;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let shutdown_called = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let shutdown_flag = shutdown_called.clone();
+
+    // Mock RPC representando um nó EXTERNO (RepoPath não pertence ao diretório dedicado do DevOS)
+    let srv = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let first = req.lines().next().unwrap_or_default();
+            if first.contains("/api/v0/shutdown") {
+                shutdown_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            let body = if first.contains("/api/v0/repo/stat") {
+                "{\"RepoSize\":1,\"NumObjects\":1,\"RepoPath\":\"/tmp/external_kubo_repo\"}\n"
+            } else {
+                "{}\n"
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let child = std::process::Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .expect("spawn sleep");
+    set_spawned_child_for_test(Some(child));
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let c1 = client.clone();
+    let c2 = client.clone();
+    let (r1, r2) = tokio::join!(
+        DaemonManager::shutdown_if_spawned_by_devos_with_client(&c1),
+        DaemonManager::shutdown_if_spawned_by_devos_with_client(&c2),
+    );
+
+    assert!(
+        r1.is_ok() && r2.is_ok(),
+        "Shutdown concorrente deve serializar sem erro"
+    );
+    assert!(
+        !shutdown_called.load(std::sync::atomic::Ordering::SeqCst),
+        "DMN-05a: nunca deve enviar /api/v0/shutdown para endpoint RPC não exclusivo"
+    );
+
+    srv.abort();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn test_h1_f1_dmn03_repo_context_preserves_cached_peer_id_on_transient_id_failure() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_h1_dmn03").await;
+    let fake_repo = guard.catalog_dir().join("devos_repo_dmn03");
+    std::fs::create_dir_all(&fake_repo).unwrap();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let fail_id = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let fail_id_srv = fail_id.clone();
+
+    let srv = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let first = req.lines().next().unwrap_or_default();
+
+            let (status, body) = if first.contains("/api/v0/id") {
+                if fail_id_srv.load(std::sync::atomic::Ordering::SeqCst) {
+                    (
+                        "500 Internal Server Error",
+                        "{\"Message\":\"id transient error\"}\n",
+                    )
+                } else {
+                    ("200 OK", "{\"ID\":\"12D3KooWStablePeer\"}\n")
+                }
+            } else {
+                ("200 OK", "{}\n")
+            };
+            let resp = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let child = std::process::Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .unwrap();
+    set_spawned_child_for_test(Some(child));
+    set_spawned_repo_path_for_test(Some(fake_repo));
+    set_exclusive_repo_override_for_test(Some(true));
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let ctx1 = DaemonManager::get_repo_context_with_client(&client).await;
+    assert!(
+        ctx1.ends_with("_peer_12D3KooWStablePeer"),
+        "Contexto inicial deve conter PeerID: {ctx1}"
+    );
+
+    fail_id.store(true, std::sync::atomic::Ordering::SeqCst);
+    let ctx2 = DaemonManager::get_repo_context_with_client(&client).await;
+    assert_eq!(
+        ctx2, ctx1,
+        "DMN-03: falha transitória de /id deve preservar o mesmo repo_context com peer_id cacheado"
+    );
+
+    srv.abort();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn test_h1_f1_dmn04b_live_child_with_offline_rpc_returns_explicit_error() {
+    use crate::modules::ipfs::daemon::hold_start_daemon_mutex_for_test;
+
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_h1_dmn04b").await;
+
+    // Simula um Child vivo sem RPC respondendo na porta 5001 (exceto se já houver daemon real no host)
+    if let Ok(c) = KuboClient::new()
+        && c.is_alive().await
+    {
+        return;
+    }
+
+    let child = std::process::Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .unwrap();
+    set_spawned_child_for_test(Some(child));
+
+    // start_daemon_if_needed deve aguardar e retornar Err explícito quando o filho está vivo mas RPC offline
+    let res = tokio::time::timeout(
+        Duration::from_secs(5),
+        DaemonManager::start_daemon_if_needed(),
+    )
+    .await
+    .expect("não deve travar");
+    assert!(
+        res.is_err(),
+        "DMN-04b: filho vivo com RPC offline DEVE retornar Err explícito em vez de DevOsSpawned: {res:?}"
+    );
+
+    // Garante que START_DAEMON_MUTEX foi liberado após o erro
+    let _lock = tokio::time::timeout(
+        Duration::from_millis(200),
+        hold_start_daemon_mutex_for_test(),
+    )
+    .await
+    .expect("START_DAEMON_MUTEX deve ser liberado após erro");
 }

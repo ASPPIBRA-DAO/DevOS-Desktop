@@ -18,17 +18,22 @@ use super::client::KuboClient;
 use super::models::IpfsDaemonStatus;
 
 const LOOPBACK_API_MULTIADDR: &str = "/ip4/127.0.0.1/tcp/5001";
+const LOOPBACK_GATEWAY_MULTIADDR: &str = "/ip4/127.0.0.1/tcp/8080";
 const MAX_CAPTURED_STDERR_BYTES: usize = 8_192;
 const STARTUP_WATCH_STEPS: usize = 8;
 const STARTUP_WATCH_STEP_MS: u64 = 50;
+const RPC_READY_WAIT_STEPS: usize = 10;
+const RPC_READY_WAIT_STEP_MS: u64 = 150;
 const GRACEFUL_SHUTDOWN_STEPS: usize = 30;
 const GRACEFUL_SHUTDOWN_STEP_MS: u64 = 100;
 
 static START_DAEMON_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static SPAWNED_DAEMON_CHILD: Mutex<Option<Child>> = Mutex::new(None);
+static STARTING_DAEMON_CHILD: Mutex<Option<Child>> = Mutex::new(None);
 static SPAWNED_REPO_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 static SPAWNED_SESSION_ID: AtomicU64 = AtomicU64::new(0);
 static VERIFIED_REPO_CACHE: Mutex<Option<(u64, PathBuf)>> = Mutex::new(None);
+static VERIFIED_PEER_ID_CACHE: Mutex<Option<(u64, String, String)>> = Mutex::new(None);
 
 #[cfg(test)]
 static EXCLUSIVE_REPO_OVERRIDE: Mutex<Option<bool>> = Mutex::new(None);
@@ -59,15 +64,82 @@ pub(crate) fn set_spawned_child_for_test(val: Option<Child>) {
         let _ = prev.kill();
         let _ = prev.wait();
     }
-    SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
-    *VERIFIED_REPO_CACHE
-        .lock()
-        .unwrap_or_else(|p| p.into_inner()) = None;
+    clear_session_metadata_locked();
     *g = val;
 }
 
+#[cfg(test)]
+pub(crate) fn set_starting_child_for_test(val: Option<Child>) {
+    let mut g = STARTING_DAEMON_CHILD
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    if let Some(mut prev) = g.take() {
+        let _ = prev.kill();
+        let _ = prev.wait();
+    }
+    *g = val;
+}
+
+#[cfg(test)]
+pub(crate) async fn hold_start_daemon_mutex_for_test() -> tokio::sync::MutexGuard<'static, ()> {
+    START_DAEMON_MUTEX.lock().await
+}
+
+fn clear_session_metadata_locked() {
+    *SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    *VERIFIED_REPO_CACHE
+        .lock()
+        .unwrap_or_else(|p| p.into_inner()) = None;
+    *VERIFIED_PEER_ID_CACHE
+        .lock()
+        .unwrap_or_else(|p| p.into_inner()) = None;
+    SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
+}
+
+/// Guard RAII que mantém a posse do `Child` em `STARTING_DAEMON_CHILD` durante o startup
+/// e garante `kill()` + `wait()` se a future for cancelada/dropada ou falhar antes da promoção.
+struct StartingChildGuard {
+    armed: bool,
+}
+
+impl StartingChildGuard {
+    fn new(child: Child) -> Self {
+        let mut g = STARTING_DAEMON_CHILD
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        if let Some(mut prev) = g.take() {
+            let _ = prev.kill();
+            let _ = prev.wait();
+        }
+        *g = Some(child);
+        Self { armed: true }
+    }
+
+    fn take_for_promotion(&mut self) -> Option<Child> {
+        self.armed = false;
+        STARTING_DAEMON_CHILD
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take()
+    }
+}
+
+impl Drop for StartingChildGuard {
+    fn drop(&mut self) {
+        if self.armed
+            && let Some(mut child) = STARTING_DAEMON_CHILD
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .take()
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
 /// Colhe o `Child` guardado caso já tenha encerrado ou retornado erro em `try_wait()`,
-/// limpando `SPAWNED_DAEMON_CHILD`, `SPAWNED_REPO_PATH` e o cache de `RepoPath` da sessão.
+/// limpando `SPAWNED_DAEMON_CHILD`, `SPAWNED_REPO_PATH` e os caches da sessão.
 fn reap_dead_child_locked(child_guard: &mut Option<Child>) -> bool {
     if let Some(child) = child_guard.as_mut() {
         match child.try_wait() {
@@ -84,11 +156,7 @@ fn reap_dead_child_locked(child_guard: &mut Option<Child>) -> bool {
             }
         }
         *child_guard = None;
-        *SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner()) = None;
-        *VERIFIED_REPO_CACHE
-            .lock()
-            .unwrap_or_else(|p| p.into_inner()) = None;
-        SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
+        clear_session_metadata_locked();
     }
     false
 }
@@ -292,6 +360,31 @@ impl DaemonManager {
             }
         }
 
+        // 4. Caminhos padrão do Windows (%LOCALAPPDATA%\Programs\kubo, Program Files\kubo, %USERPROFILE%\.kubo)
+        #[cfg(target_os = "windows")]
+        {
+            let mut win_candidates = Vec::<PathBuf>::new();
+            if let Some(local_app) = std::env::var_os("LOCALAPPDATA") {
+                win_candidates.push(
+                    PathBuf::from(local_app)
+                        .join("Programs")
+                        .join("kubo")
+                        .join(&exe_name),
+                );
+            }
+            if let Some(prog_files) = std::env::var_os("ProgramFiles") {
+                win_candidates.push(PathBuf::from(prog_files).join("kubo").join(&exe_name));
+            }
+            if let Some(user_profile) = std::env::var_os("USERPROFILE") {
+                win_candidates.push(PathBuf::from(user_profile).join(".kubo").join(&exe_name));
+            }
+            for candidate in win_candidates {
+                if candidate.is_file() && probe_ipfs_binary(&candidate) {
+                    return Some(candidate);
+                }
+            }
+        }
+
         None
     }
 
@@ -345,9 +438,8 @@ impl DaemonManager {
     }
 
     pub(crate) async fn check_daemon_origin_with_client(client: &KuboClient) -> DaemonOrigin {
-        let has_live_child = Self::has_live_spawned_child();
         if client.is_alive().await {
-            if has_live_child && Self::has_live_spawned_child() {
+            if Self::has_live_spawned_child() {
                 DaemonOrigin::DevOsSpawned
             } else {
                 DaemonOrigin::External
@@ -379,29 +471,42 @@ impl DaemonManager {
         status
     }
 
-    /// Garante que o arquivo `config` do repositório dedicado restrinja `Addresses.API` exclusivamente a loopback.
+    /// Garante que o repositório dedicado esteja inicializado e restrinja `Addresses.API`
+    /// e `Addresses.Gateway` exclusivamente a loopback (sem abrir CORS).
     fn enforce_loopback_api_config(bin_path: &Path, repo_dir: &Path) -> Result<(), String> {
         let config_file = repo_dir.join("config");
         if !config_file.exists() {
-            return Ok(());
+            let init_status = Command::new(bin_path)
+                .env("IPFS_PATH", repo_dir)
+                .arg("init")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map_err(|e| format!("Falha ao executar 'ipfs init': {e}"))?;
+            if !init_status.success() {
+                return Err(format!(
+                    "Comando 'ipfs init' falhou com status {init_status}."
+                ));
+            }
         }
 
-        let status = Command::new(bin_path)
-            .env("IPFS_PATH", repo_dir)
-            .args(["config", "Addresses.API", LOOPBACK_API_MULTIADDR])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_err(|e| {
-                format!(
-                    "Falha ao executar 'ipfs config Addresses.API {LOOPBACK_API_MULTIADDR}': {e}"
-                )
-            })?;
+        for (key, value) in [
+            ("Addresses.API", LOOPBACK_API_MULTIADDR),
+            ("Addresses.Gateway", LOOPBACK_GATEWAY_MULTIADDR),
+        ] {
+            let status = Command::new(bin_path)
+                .env("IPFS_PATH", repo_dir)
+                .args(["config", key, value])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map_err(|e| format!("Falha ao executar 'ipfs config {key} {value}': {e}"))?;
 
-        if !status.success() {
-            return Err(format!(
-                "Comando 'ipfs config Addresses.API {LOOPBACK_API_MULTIADDR}' falhou com status {status}."
-            ));
+            if !status.success() {
+                return Err(format!(
+                    "Comando 'ipfs config {key} {value}' falhou com status {status}."
+                ));
+            }
         }
         Ok(())
     }
@@ -412,10 +517,13 @@ impl DaemonManager {
     /// `https://docs.ipfs.tech/reference/kubo/cli/#ipfs-daemon`:
     /// *"Initialize ipfs with default settings if not already initialized."*).
     pub async fn start_daemon_if_needed() -> Result<DaemonOrigin, String> {
-        let _start_lock = START_DAEMON_MUTEX.lock().await;
+        let start_lock = START_DAEMON_MUTEX.lock().await;
+        Self::start_daemon_if_needed_locked(&start_lock).await
+    }
 
-        let _ = Self::has_live_spawned_child();
-
+    async fn start_daemon_if_needed_locked(
+        _start_lock: &tokio::sync::MutexGuard<'_, ()>,
+    ) -> Result<DaemonOrigin, String> {
         let client = KuboClient::new()?;
         if client.is_alive().await {
             return if Self::has_live_spawned_child() {
@@ -426,7 +534,21 @@ impl DaemonManager {
         }
 
         if Self::has_live_spawned_child() {
-            return Ok(DaemonOrigin::DevOsSpawned);
+            for _ in 0..RPC_READY_WAIT_STEPS {
+                tokio::time::sleep(Duration::from_millis(RPC_READY_WAIT_STEP_MS)).await;
+                if !Self::has_live_spawned_child() {
+                    break;
+                }
+                if client.is_alive().await {
+                    return Ok(DaemonOrigin::DevOsSpawned);
+                }
+            }
+            if Self::has_live_spawned_child() {
+                return Err(
+                    "Processo filho Kubo gerenciado pelo DevOS está vivo, mas a API RPC não respondeu dentro do tempo esperado."
+                        .to_string(),
+                );
+            }
         }
 
         // Resolução do binário, criação do diretório dedicado e aplicação de config loopback
@@ -465,13 +587,23 @@ impl DaemonManager {
             .map_err(|e| format!("Falha ao iniciar processo 'ipfs daemon --init': {e}"))?;
 
         let stderr_buf = child.stderr.take().map(spawn_bounded_stderr_drain);
+        let mut starting_guard = StartingChildGuard::new(child);
 
         // Janela curta pós-spawn para detectar morte prematura (ex.: conflito nas portas 5001/8080/4001 ou repo.lock)
         for _ in 0..STARTUP_WATCH_STEPS {
             tokio::time::sleep(Duration::from_millis(STARTUP_WATCH_STEP_MS)).await;
-            match child.try_wait() {
+            let watch_res = {
+                let mut g = STARTING_DAEMON_CHILD
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner());
+                match g.as_mut() {
+                    Some(c) => c.try_wait().map(|opt| opt.map(|s| format!("status {s}"))),
+                    None => Ok(Some("processo encerrado externamente".to_string())),
+                }
+            };
+            match watch_res {
                 Ok(None) => {}
-                Ok(Some(exit_status)) => {
+                Ok(Some(exit_context)) => {
                     tokio::time::sleep(Duration::from_millis(20)).await;
                     let stderr_text = stderr_buf
                         .as_ref()
@@ -480,10 +612,7 @@ impl DaemonManager {
                             String::from_utf8_lossy(&guard).to_string()
                         })
                         .unwrap_or_default();
-                    return Err(format_daemon_startup_error(
-                        &format!("status {exit_status}"),
-                        &stderr_text,
-                    ));
+                    return Err(format_daemon_startup_error(&exit_context, &stderr_text));
                 }
                 Err(e) => {
                     return Err(format!(
@@ -493,6 +622,13 @@ impl DaemonManager {
             }
         }
 
+        let Some(promoted_child) = starting_guard.take_for_promotion() else {
+            return Err(
+                "Processo 'ipfs daemon --init' foi interrompido durante a inicialização."
+                    .to_string(),
+            );
+        };
+
         {
             let mut child_guard = SPAWNED_DAEMON_CHILD
                 .lock()
@@ -501,10 +637,14 @@ impl DaemonManager {
             let mut cache_guard = VERIFIED_REPO_CACHE
                 .lock()
                 .unwrap_or_else(|p| p.into_inner());
+            let mut peer_cache = VERIFIED_PEER_ID_CACHE
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
             SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
             *cache_guard = None;
+            *peer_cache = None;
             *repo_guard = Some(dedicated_dir);
-            *child_guard = Some(child);
+            *child_guard = Some(promoted_child);
         }
 
         Ok(DaemonOrigin::DevOsSpawned)
@@ -630,8 +770,18 @@ impl DaemonManager {
     /// Combina o identificador canônico dedicado da instalação e o PeerID do nó.
     /// Em nós externos ou repositórios compartilhados, retorna `'shared_or_external'`.
     pub async fn get_repo_context() -> String {
-        let is_exclusive = Self::is_exclusive_devos_repo().await;
+        let Ok(client) = KuboClient::new() else {
+            return "shared_or_external".to_string();
+        };
+        Self::get_repo_context_with_client(&client).await
+    }
+
+    pub(crate) async fn get_repo_context_with_client(client: &KuboClient) -> String {
+        let is_exclusive =
+            Self::is_exclusive_devos_repo_with_client(client, Self::get_dedicated_devos_repo_dir())
+                .await;
         if is_exclusive {
+            let session_id = SPAWNED_SESSION_ID.load(Ordering::SeqCst);
             let effective_opt = Self::get_effective_repo_path();
             let path_fingerprint = if let Some(p) = effective_opt {
                 tokio::task::spawn_blocking(move || {
@@ -646,22 +796,89 @@ impl DaemonManager {
                 "devos_dedicated".to_string()
             };
 
-            if let Ok(client) = KuboClient::new()
-                && let Ok(node_id) = client.get_node_id().await
-                && let Some(id) = node_id.id
+            if let Ok(node_id) = client.get_node_id().await
+                && let Some(id) = node_id.id.filter(|s| !s.trim().is_empty())
             {
+                if Self::has_live_spawned_child()
+                    && SPAWNED_SESSION_ID.load(Ordering::SeqCst) == session_id
+                {
+                    *VERIFIED_PEER_ID_CACHE
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner()) =
+                        Some((session_id, path_fingerprint.clone(), id.clone()));
+                }
                 return format!("devos_repo_{path_fingerprint}_peer_{id}");
             }
+
+            if let Some((_, _, cached_id)) = VERIFIED_PEER_ID_CACHE
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .as_ref()
+                .filter(|(sid, fp, _)| *sid == session_id && *fp == path_fingerprint)
+            {
+                return format!("devos_repo_{path_fingerprint}_peer_{cached_id}");
+            }
+
             format!("devos_repo_{path_fingerprint}")
         } else {
             "shared_or_external".to_string()
         }
     }
 
+    /// Reinicia o daemon gerenciado de forma atômica sob uma única aquisição de `START_DAEMON_MUTEX`,
+    /// eliminando janelas concorrentes entre shutdown e startup.
+    pub async fn restart_daemon() -> Result<DaemonOrigin, String> {
+        let start_lock = START_DAEMON_MUTEX.lock().await;
+        let client = KuboClient::new()?;
+        let _ = Self::shutdown_spawned_child_locked(&client, &start_lock).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        Self::start_daemon_if_needed_locked(&start_lock).await
+    }
+
+    /// Encerramento seguro do daemon ao fechar o aplicativo com limite de tempo e fallback síncrono
+    /// (drena `SPAWNED_DAEMON_CHILD` e `STARTING_DAEMON_CHILD` sem deadlock caso `START_DAEMON_MUTEX` esteja ocupado).
+    pub async fn shutdown_for_app_exit(timeout: Duration) {
+        let attempt = tokio::time::timeout(timeout, async {
+            let start_lock = START_DAEMON_MUTEX.lock().await;
+            if let Ok(client) = KuboClient::new() {
+                let _ = Self::shutdown_spawned_child_locked(&client, &start_lock).await;
+            }
+        })
+        .await;
+
+        if attempt.is_err() {
+            log::warn!(
+                "[IPFS Daemon] Timeout ({timeout:?}) no shutdown de encerramento do app; executando fallback síncrono imediato."
+            );
+            Self::force_kill_all_children_sync();
+        }
+    }
+
+    fn force_kill_all_children_sync() {
+        let spawned = {
+            let mut g = SPAWNED_DAEMON_CHILD
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            let taken = g.take();
+            clear_session_metadata_locked();
+            taken
+        };
+        let starting = STARTING_DAEMON_CHILD
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take();
+
+        for mut child in [spawned, starting].into_iter().flatten() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
     /// Encerra controladamente o daemon SOMENTE se ele tiver sido iniciado pelo DevOS e ainda estiver vivo.
     ///
-    /// Tenta encerramento gracioso via `/api/v0/shutdown` e `SIGTERM` (Unix), aguardando até ~3 s
-    /// com `try_wait()` antes de recorrer a `kill()` forçado.
+    /// Tenta encerramento gracioso via `/api/v0/shutdown` (somente se o endpoint pertencer comprovadamente
+    /// ao repositório exclusivo do DevOS) e `SIGTERM` (Unix), aguardando até ~3 s com `try_wait()`
+    /// antes de recorrer a `kill()` forçado.
     pub async fn shutdown_if_spawned_by_devos() -> Result<bool, String> {
         let client = KuboClient::new()?;
         Self::shutdown_if_spawned_by_devos_with_client(&client).await
@@ -670,54 +887,104 @@ impl DaemonManager {
     pub(crate) async fn shutdown_if_spawned_by_devos_with_client(
         client: &KuboClient,
     ) -> Result<bool, String> {
-        let child_opt = {
+        let start_lock = START_DAEMON_MUTEX.lock().await;
+        Self::shutdown_spawned_child_locked(client, &start_lock).await
+    }
+
+    async fn shutdown_spawned_child_locked(
+        client: &KuboClient,
+        _start_lock: &tokio::sync::MutexGuard<'_, ()>,
+    ) -> Result<bool, String> {
+        let pid = {
             let mut child_guard = SPAWNED_DAEMON_CHILD
                 .lock()
                 .unwrap_or_else(|p| p.into_inner());
             if !reap_dead_child_locked(&mut child_guard) {
                 return Ok(false);
             }
-            let taken = child_guard.take();
-            *SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner()) = None;
-            *VERIFIED_REPO_CACHE
-                .lock()
-                .unwrap_or_else(|p| p.into_inner()) = None;
-            SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
-            taken
+            let Some(child) = child_guard.as_ref() else {
+                return Ok(false);
+            };
+            child.id()
         };
 
-        let Some(mut child) = child_opt else {
-            return Ok(false);
-        };
-
-        let pid = child.id();
         log::info!(
             "[IPFS Daemon] Encerrando graciosamente daemon iniciado pelo DevOS (PID: {pid})"
         );
 
-        // 1. Solicitar encerramento gracioso via RPC (/api/v0/shutdown) e SIGTERM (Unix)
-        let _ = client.shutdown().await;
-        #[cfg(unix)]
-        if matches!(child.try_wait(), Ok(None)) {
-            send_sigterm_unix(pid);
+        // DMN-05a: nunca enviar /api/v0/shutdown a um nó externo que assumiu a porta RPC
+        if Self::is_exclusive_devos_repo_with_client(client, Self::get_dedicated_devos_repo_dir())
+            .await
+        {
+            let _ = client.shutdown().await;
         }
 
-        // 2. Aguardar até ~3 s com try_wait() sem bloquear o runtime assíncrono
+        #[cfg(unix)]
+        {
+            let still_running = {
+                let mut child_guard = SPAWNED_DAEMON_CHILD
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner());
+                reap_dead_child_locked(&mut child_guard)
+            };
+            if still_running {
+                send_sigterm_unix(pid);
+            }
+        }
+
+        // Aguardar até ~3 s com try_wait() preservando a posse em SPAWNED_DAEMON_CHILD
         for _ in 0..GRACEFUL_SHUTDOWN_STEPS {
-            match child.try_wait() {
-                Ok(Some(_)) => return Ok(true),
-                Ok(None) => {
-                    tokio::time::sleep(Duration::from_millis(GRACEFUL_SHUTDOWN_STEP_MS)).await;
+            let state = {
+                let mut child_guard = SPAWNED_DAEMON_CHILD
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner());
+                match child_guard.as_mut() {
+                    None => Some(Ok(true)),
+                    Some(child) => match child.try_wait() {
+                        Ok(Some(_)) => {
+                            *child_guard = None;
+                            clear_session_metadata_locked();
+                            Some(Ok(true))
+                        }
+                        Ok(None) => None,
+                        Err(e) => Some(Err(e)),
+                    },
                 }
-                Err(e) => {
+            };
+
+            match state {
+                Some(Ok(done)) => return Ok(done),
+                Some(Err(e)) => {
                     log::warn!("[IPFS Daemon] Erro em try_wait durante shutdown (PID {pid}): {e}");
                     break;
+                }
+                None => {
+                    tokio::time::sleep(Duration::from_millis(GRACEFUL_SHUTDOWN_STEP_MS)).await;
                 }
             }
         }
 
-        // 3. Fallback para kill() caso o processo não tenha encerrado após ~3 s
-        if matches!(child.try_wait(), Ok(None)) {
+        // Fallback para kill() forçado caso o processo não tenha encerrado após ~3 s
+        let child_to_kill = {
+            let mut child_guard = SPAWNED_DAEMON_CHILD
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            let taken = match child_guard.as_mut() {
+                Some(child) => {
+                    if matches!(child.try_wait(), Ok(Some(_))) {
+                        *child_guard = None;
+                        None
+                    } else {
+                        child_guard.take()
+                    }
+                }
+                None => None,
+            };
+            clear_session_metadata_locked();
+            taken
+        };
+
+        if let Some(mut child) = child_to_kill {
             log::warn!(
                 "[IPFS Daemon] Daemon (PID: {pid}) não encerrou em 3 s; enviando kill() forçado."
             );

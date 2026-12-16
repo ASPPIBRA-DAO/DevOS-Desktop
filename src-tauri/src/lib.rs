@@ -261,7 +261,15 @@ pub fn run() {
         builder.invoke_handler(app_invoke_handler!())
     };
 
-    builder
-        .run(context)
-        .expect("Falha ao executar o aplicativo Tauri do DevOS Desktop");
+    let app = builder
+        .build(context)
+        .expect("Falha ao construir o aplicativo Tauri do DevOS Desktop");
+
+    app.run(|_app_handle, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            tauri::async_runtime::block_on(modules::ipfs::DaemonManager::shutdown_for_app_exit(
+                std::time::Duration::from_secs(4),
+            ));
+        }
+    });
 }
