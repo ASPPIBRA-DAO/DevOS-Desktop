@@ -2912,14 +2912,14 @@ async fn test_a09_ndjson_incremental_rejects_oversized_lines_and_truncated_add_s
 
     let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
 
-    // 1. Linha NDJSON > 8 KiB em /routing/findprovs e /pin/verify DEVE ser rejeitada incrementalmente sem res.text()
-    let huge_extra = "x".repeat(12_000);
+    // 1. Linha NDJSON > 256 KiB em /routing/findprovs e /pin/verify DEVE ser rejeitada incrementalmente sem res.text()
+    let huge_extra = "x".repeat(270_000);
     let listener1 = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port1 = listener1.local_addr().unwrap().port();
     let huge_findprovs_line = format!("{{\"ID\":\"\",\"Type\":3,\"Extra\":\"{huge_extra}\"}}\n");
     let huge_pinverify_line = format!(
         "{{\"Cid\":\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\",\"Ok\":true,\"Err\":\"{}\"}}\n",
-        " ".repeat(12_000)
+        " ".repeat(270_000)
     );
     let srv1 = tokio::spawn(async move {
         for _ in 0..2 {
@@ -3875,4 +3875,415 @@ async fn test_content_rt03_upload_rejects_empty_path_and_control_chars_in_file_n
         );
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Fase 1 TDD — Correção de client.rs (E1, E2, R1, V1, R4, R11)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn test_client_f1_e1_e2_cat_rejects_eof_in_trailers_and_headers() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let srv = tokio::spawn(async move {
+        // 1. E1: chunk 0\r\n seguido de EOF sem CRLF final da seção de trailers
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHello\r\n0\r\n",
+                )
+                .await;
+            let _ = sock.shutdown().await;
+        }
+        // 2. E2: EOF no meio dos headers antes da linha em branco
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock
+                .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n")
+                .await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    let mut out1 = Vec::new();
+    let mut h1 = sha2::Sha256::new();
+    let err_e1 = client
+        .cat_to_writer(cid, false, &mut out1, &mut h1)
+        .await
+        .unwrap_err();
+    assert!(
+        err_e1.to_lowercase().contains("trailer"),
+        "E1: EOF na seção de trailers deve falhar fechado: {err_e1}"
+    );
+
+    let mut out2 = Vec::new();
+    let mut h2 = sha2::Sha256::new();
+    let err_e2 = client
+        .cat_to_writer(cid, false, &mut out2, &mut h2)
+        .await
+        .unwrap_err();
+    assert!(
+        err_e2.to_lowercase().contains("cabeçalho")
+            || err_e2.to_lowercase().contains("header")
+            || err_e2.to_lowercase().contains("trunc"),
+        "E2: EOF no meio dos headers deve falhar fechado: {err_e2}"
+    );
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_f1_r1_pin_verify_and_refs_raw_http_trailers_and_headers() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+    let ok_verify_line = format!("{{\"Cid\":\"{cid}\",\"Ok\":true}}\n");
+    let ok_refs_line = format!(
+        "{{\"Ref\":\"{cid} -> QmYwAPJzv5CZsnAzt8auVZRn3W1w32iF6s8d5dM1x4x1x1\",\"Err\":\"\"}}\n"
+    );
+
+    let srv = tokio::spawn(async move {
+        let make_chunk = |s: &str| format!("{:X}\r\n{}\r\n", s.len(), s);
+        let responses = vec![
+            // 0: pin_verify com trailer X-Stream-Error -> Err
+            format!(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTrailer: X-Stream-Error\r\n\r\n{}0\r\nX-Stream-Error: boom\r\n\r\n",
+                make_chunk(&ok_verify_line)
+            ),
+            // 1: refs com trailer X-Stream-Error -> Err
+            format!(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTrailer: X-Stream-Error\r\n\r\n{}0\r\nX-Stream-Error: boom\r\n\r\n",
+                make_chunk(&ok_refs_line)
+            ),
+            // 2: pin_verify com header X-Stream-Error -> Err
+            format!(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nX-Stream-Error: boom\r\n\r\n{}0\r\n\r\n",
+                make_chunk(&ok_verify_line)
+            ),
+            // 3: refs com header X-Stream-Error -> Err
+            format!(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nX-Stream-Error: boom\r\n\r\n{}0\r\n\r\n",
+                make_chunk(&ok_refs_line)
+            ),
+            // 4: pin_verify com Trailer: X-Stream-Error e trailers vazios -> Ok
+            format!(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTrailer: X-Stream-Error\r\n\r\n{}0\r\n\r\n",
+                make_chunk(&ok_verify_line)
+            ),
+            // 5: refs com Trailer: X-Stream-Error e trailers vazios -> Ok
+            format!(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTrailer: X-Stream-Error\r\n\r\n{}0\r\n\r\n",
+                make_chunk(&ok_refs_line)
+            ),
+            // 6: pin_verify 200 Content-Length: 0 -> Ok
+            "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
+            // 7: refs 200 Content-Length: 0 -> Ok
+            "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
+        ];
+
+        for resp in responses {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 2048];
+                let _ = sock.read(&mut buf).await;
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            }
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+
+    // 0 & 1: Trailer X-Stream-Error
+    let err_pv_trailer = client.pin_verify(true).await.unwrap_err();
+    assert!(err_pv_trailer.contains("boom"), "{err_pv_trailer}");
+    let err_refs_trailer = client.verify_dag_refs_offline(cid).await.unwrap_err();
+    assert!(err_refs_trailer.contains("boom"), "{err_refs_trailer}");
+
+    // 2 & 3: Header X-Stream-Error
+    let err_pv_hdr = client.pin_verify(true).await.unwrap_err();
+    assert!(err_pv_hdr.contains("boom"), "{err_pv_hdr}");
+    let err_refs_hdr = client.verify_dag_refs_offline(cid).await.unwrap_err();
+    assert!(err_refs_hdr.contains("boom"), "{err_refs_hdr}");
+
+    // 4 & 5: Trailer: X-Stream-Error declarado, sem trailer de erro -> Ok
+    let ok_pv = client.pin_verify(true).await.unwrap();
+    assert!(ok_pv.is_clean && ok_pv.total_pins_audited == 1);
+    let ok_refs = client.verify_dag_refs_offline(cid).await.unwrap();
+    assert!(ok_refs);
+
+    // 6 & 7: Content-Length: 0 -> Ok
+    let zero_pv = client.pin_verify(true).await.unwrap();
+    assert!(zero_pv.is_clean && zero_pv.total_pins_audited == 0);
+    let zero_refs = client.verify_dag_refs_offline(cid).await.unwrap();
+    assert!(zero_refs);
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_f1_v1_add_and_pin_add_no_global_read_timeout_and_progress_ndjson() {
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let add_request_line = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let add_req_clone = add_request_line.clone();
+
+    let srv = tokio::spawn(async move {
+        // 0: /add -> atrasa headers 900ms (> idle=500ms, < max=3s), envia Progress e depois Hash
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let req = read_mock_http_request(&mut sock).await;
+            *add_req_clone.lock().unwrap() = req.lines().next().unwrap_or_default().to_string();
+            tokio::time::sleep(Duration::from_millis(900)).await;
+            let _ = sock
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+                )
+                .await;
+            let p1 = "{\"Name\":\"a.txt\",\"Bytes\":5}\n";
+            let _ = sock
+                .write_all(format!("{:X}\r\n{p1}\r\n", p1.len()).as_bytes())
+                .await;
+            let _ = sock.flush().await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let final_obj = "{\"Name\":\"a.txt\",\"Hash\":\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\"}\n";
+            let _ = sock
+                .write_all(format!("{:X}\r\n{final_obj}\r\n0\r\n\r\n", final_obj.len()).as_bytes())
+                .await;
+            let _ = sock.shutdown().await;
+        }
+
+        // 1: /pin/add -> atrasa headers 900ms, envia Progress e depois Pins
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let _ = read_mock_http_request(&mut sock).await;
+            tokio::time::sleep(Duration::from_millis(900)).await;
+            let _ = sock
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+                )
+                .await;
+            let p1 = "{\"Progress\":12}\n";
+            let _ = sock
+                .write_all(format!("{:X}\r\n{p1}\r\n", p1.len()).as_bytes())
+                .await;
+            let _ = sock.flush().await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let pins = "{\"Pins\":[\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\"]}\n";
+            let _ = sock
+                .write_all(format!("{:X}\r\n{pins}\r\n0\r\n\r\n", pins.len()).as_bytes())
+                .await;
+            let _ = sock.shutdown().await;
+        }
+
+        // 2: /pin/add com Progress seguido de erro terminal
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let _ = read_mock_http_request(&mut sock).await;
+            let body =
+                "{\"Progress\":1}\n{\"Message\":\"pin failed\",\"Code\":0,\"Type\":\"error\"}\n";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+
+        // 3 & 4: /add e /pin/add sem resposta até estourar o timeout explícito
+        for _ in 0..2 {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let _ = read_mock_http_request(&mut sock).await;
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                drop(sock);
+            }
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"))
+        .unwrap()
+        .with_idle_and_optional_max_timeout(
+            Duration::from_secs(2),
+            Duration::from_millis(500),
+            Some(Duration::from_secs(3)),
+        )
+        .unwrap();
+
+    let add_res = client
+        .add_file_multipart("a.txt", reqwest::Body::from("hello"), true)
+        .await
+        .expect("V1: /add não deve sofrer read_timeout global durante espera de headers");
+    assert_eq!(
+        add_res.hash.as_deref(),
+        Some("QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco")
+    );
+    let req_line = add_request_line.lock().unwrap().clone();
+    assert!(
+        req_line.contains("progress=true") && !req_line.contains("quieter=true"),
+        "V1: /add deve usar progress=true sem quieter=true: {req_line}"
+    );
+
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+    let pins = client
+        .pin_add(cid, true)
+        .await
+        .expect("V1: /pin/add deve aceitar Progress NDJSON antes de Pins");
+    assert_eq!(pins, vec![cid.to_string()]);
+
+    let pin_err = client.pin_add(cid, true).await.unwrap_err();
+    assert!(pin_err.contains("pin failed"), "{pin_err}");
+
+    let fast_timeout_client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0"))
+        .unwrap()
+        .with_idle_and_optional_max_timeout(
+            Duration::from_secs(2),
+            Duration::from_millis(150),
+            Some(Duration::from_millis(350)),
+        )
+        .unwrap();
+
+    assert!(
+        fast_timeout_client
+            .add_file_multipart("b.txt", reqwest::Body::from("hi"), false)
+            .await
+            .is_err(),
+        "/add travado deve falhar pelo timeout explícito"
+    );
+    assert!(
+        fast_timeout_client.pin_add(cid, true).await.is_err(),
+        "/pin/add travado deve falhar pelo timeout explícito"
+    );
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_f1_r4_pin_verify_accepts_large_bad_nodes_line_up_to_256kib() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let bad_nodes_json: String = (0..110)
+        .map(|i| {
+            format!(
+                "{{\"Cid\":\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6u{:02}\",\"Err\":\"block corrupted index {i} on local datastore\"}}",
+                i % 99
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let line = format!(
+        "{{\"Cid\":\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\",\"Ok\":false,\"BadNodes\":[{bad_nodes_json}]}}\n"
+    );
+    assert!(
+        line.len() > 8192 && line.len() < 256 * 1024,
+        "Pré-condição R4: linha deve passar de 8 KiB ({})",
+        line.len()
+    );
+
+    let line_srv = line.clone();
+    let srv = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                line_srv.len(),
+                line_srv
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let res = client
+        .pin_verify(true)
+        .await
+        .expect("R4: linha de pin/verify > 8 KiB e < 256 KiB deve ser reportada como Compromised");
+    assert!(!res.is_clean);
+    assert!(res.bad_nodes_count > 50);
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_client_f1_r11_swarm_peers_null_is_zero_and_rpc_error_is_none() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let srv = tokio::spawn(async move {
+        let ver = "{\"Version\":\"0.43.1\"}\n";
+        let id = "{\"ID\":\"12D3KooWTest\"}\n";
+        let stat = "{\"RepoSize\":1024,\"NumObjects\":1}\n";
+
+        // Rodada 1: /swarm/peers retorna {"Peers":null} -> peers_count == Some(0)
+        // Rodada 2: /swarm/peers retorna 500 -> peers_count == None
+        for peers_fail in [false, true] {
+            for _ in 0..4 {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut buf = [0u8; 2048];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let first = String::from_utf8_lossy(&buf[..n])
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .to_string();
+
+                let (status, body) = if first.contains("/api/v0/version") {
+                    ("200 OK", ver)
+                } else if first.contains("/api/v0/id") {
+                    ("200 OK", id)
+                } else if first.contains("/api/v0/repo/stat") {
+                    ("200 OK", stat)
+                } else if peers_fail {
+                    (
+                        "500 Internal Server Error",
+                        "{\"Message\":\"swarm down\"}\n",
+                    )
+                } else {
+                    ("200 OK", "{\"Peers\":null}\n")
+                };
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            }
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let st_zero = client.query_daemon_status().await;
+    assert_eq!(
+        st_zero.peers_count,
+        Some(0),
+        "Peers: null deve virar Some(0)"
+    );
+
+    let st_err = client.query_daemon_status().await;
+    assert_eq!(st_err.peers_count, None, "Falha de RPC deve virar None");
+
+    srv.abort();
 }
