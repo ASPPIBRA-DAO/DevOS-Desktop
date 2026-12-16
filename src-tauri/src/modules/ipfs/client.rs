@@ -23,6 +23,7 @@ use super::models::{
 pub const DEFAULT_KUBO_RPC_BASE_URL: &str = "http://127.0.0.1:5001/api/v0";
 
 const STATUS_TIMEOUT_SECS: u64 = 2;
+const REPO_STAT_FULL_TIMEOUT_SECS: u64 = 30;
 const CONNECT_TIMEOUT_SECS: u64 = 10;
 const STREAM_IDLE_TIMEOUT_SECS: u64 = 30;
 const RPC_OPERATION_TIMEOUT_SECS: u64 = 30;
@@ -223,10 +224,12 @@ impl KuboClient {
 
     async fn fetch_repo_stat(&self, size_only: bool) -> Result<KuboRepoStatResponse, String> {
         let url = self.endpoint_url("repo/stat");
-        let mut req = self
-            .client
-            .post(&url)
-            .timeout(Duration::from_secs(STATUS_TIMEOUT_SECS));
+        let timeout = if size_only {
+            Duration::from_secs(STATUS_TIMEOUT_SECS)
+        } else {
+            Duration::from_secs(REPO_STAT_FULL_TIMEOUT_SECS)
+        };
+        let mut req = self.client.post(&url).timeout(timeout);
         if size_only {
             req = req.query(&[("size-only", "true")]);
         }
@@ -437,8 +440,10 @@ impl KuboClient {
     }
 
     /// Executa a leitura de arquivo via `/api/v0/cat?arg=<cid>` gravando em `W: std::io::Write`
-    /// (ex.: buffers em memória), sem teto fixo de 300 s (apenas timeout de inatividade e teto opcional).
-    pub async fn cat_to_writer<W: std::io::Write>(
+    /// apenas para buffers em memória não-bloqueantes (uso exclusivo em testes internos do crate;
+    /// nunca utilizar com I/O síncrono de disco em runtime assíncrono).
+    #[cfg(test)]
+    pub(crate) async fn cat_to_writer<W: std::io::Write>(
         &self,
         cid: &str,
         offline: bool,
@@ -510,8 +515,6 @@ impl KuboClient {
         mut output: CatOutput<W>,
         hasher: &mut sha2::Sha256,
     ) -> Result<u64, String> {
-        use tokio::io::AsyncReadExt;
-
         let encoded_query = build_cat_query(valid_cid, offline);
         let request_target = format!("{}/cat?{encoded_query}", self.target_base_path);
         let header_timeout = Duration::from_secs(RPC_OPERATION_TIMEOUT_SECS);
@@ -554,15 +557,17 @@ impl KuboClient {
             let mut buf = vec![0u8; CHUNK_STREAM_BUFFER_BYTES];
             while remaining > 0 {
                 let to_read = std::cmp::min(remaining, buf.len() as u64) as usize;
-                tokio::time::timeout(idle_timeout, buf_reader.read_exact(&mut buf[..to_read]))
-                    .await
-                    .map_err(|_| {
-                        "Timeout de inatividade ao ler corpo Content-Length de /cat.".to_string()
-                    })?
-                    .map_err(|e| format!("Falha de transporte ao ler stream de dados: {e}"))?;
+                read_exact_with_idle_timeout(
+                    &mut buf_reader,
+                    &mut buf[..to_read],
+                    idle_timeout,
+                    "Timeout de inatividade ao ler corpo Content-Length de /cat.",
+                    "Falha de transporte ao ler stream de dados",
+                )
+                .await?;
 
                 hasher.update(&buf[..to_read]);
-                output.write_chunk(&buf[..to_read]).await?;
+                output.write_chunk(&buf[..to_read], idle_timeout).await?;
 
                 remaining -= to_read as u64;
             }
@@ -652,8 +657,6 @@ impl KuboClient {
     where
         F: FnMut(&str, usize) -> Result<ControlFlow<()>, String>,
     {
-        use tokio::io::AsyncReadExt;
-
         let (mut buf_reader, status_code, status_line, headers) = self
             .open_raw_http_post(request_target, header_timeout, idle_timeout, endpoint)
             .await
@@ -725,20 +728,17 @@ impl KuboClient {
             let mut buf = vec![0u8; CHUNK_STREAM_BUFFER_BYTES];
             while remaining > 0 {
                 let to_read = std::cmp::min(remaining, buf.len() as u64) as usize;
-                tokio::time::timeout(idle_timeout, buf_reader.read_exact(&mut buf[..to_read]))
-                    .await
-                    .map_err(|_| {
-                        RawStreamError::TransportOrProtocol(format!(
-                            "Timeout de inatividade ao ler corpo Content-Length de {endpoint}."
-                        ))
-                    })?
-                    .map_err(|e| {
-                        RawStreamError::TransportOrProtocol(format!(
-                            "Falha de transporte ao ler stream de {endpoint}: {e}"
-                        ))
-                    })?;
+                read_exact_with_idle_timeout(
+                    &mut buf_reader,
+                    &mut buf[..to_read],
+                    idle_timeout,
+                    &format!("Timeout de inatividade ao ler corpo Content-Length de {endpoint}."),
+                    &format!("Falha de transporte ao ler stream de {endpoint}"),
+                )
+                .await
+                .map_err(RawStreamError::TransportOrProtocol)?;
 
-                if let Err(err) = output.write_chunk(&buf[..to_read]).await {
+                if let Err(err) = output.write_chunk(&buf[..to_read], idle_timeout).await {
                     let CatOutput::SyncWriter(w) = output else {
                         return Err(RawStreamError::TransportOrProtocol(err));
                     };
@@ -896,7 +896,7 @@ impl KuboClient {
             .client
             .post(&url)
             .query(&[("arg", valid_cid), ("type", "all")])
-            .timeout(self.connect_timeout)
+            .timeout(Duration::from_secs(RPC_OPERATION_TIMEOUT_SECS))
             .send()
             .await
             .map_err(|e| format!("Falha de conexão com Kubo RPC (/pin/ls): {e}"))?;
@@ -1112,10 +1112,7 @@ impl KuboClient {
             self.stream_idle_timeout,
             MAX_NDJSON_AUDIT_LINE_BYTES,
             "/routing/findprovs",
-            |trimmed, line_no| {
-                acc.ingest_line(trimmed, line_no)?;
-                Ok(ControlFlow::Continue(()))
-            },
+            |trimmed, line_no| acc.ingest_line(trimmed, line_no),
         )
         .await?;
 
@@ -1130,14 +1127,17 @@ enum CatOutput<W> {
 }
 
 impl<W: std::io::Write> CatOutput<W> {
-    async fn write_chunk(&mut self, bytes: &[u8]) -> Result<(), String> {
+    async fn write_chunk(&mut self, bytes: &[u8], idle_timeout: Duration) -> Result<(), String> {
         match self {
             Self::SyncWriter(w) => w
                 .write_all(bytes)
                 .map_err(|e| format!("Falha ao gravar bytes recebidos: {e}")),
-            Self::BoundedChannel(tx) => tx
-                .send(bytes.to_vec())
+            Self::BoundedChannel(tx) => tokio::time::timeout(idle_timeout, tx.send(bytes.to_vec()))
                 .await
+                .map_err(|_| {
+                    "Timeout de inatividade no canal de saída: escritor em disco travado."
+                        .to_string()
+                })?
                 .map_err(|_| "Canal de escrita em disco encerrado por falha de I/O.".to_string()),
             Self::AsyncSink => Ok(()),
         }
@@ -1620,7 +1620,7 @@ fn parse_refs_line(line: &str, idx: usize) -> Result<bool, String> {
         && !err_msg.trim().is_empty()
     {
         if !is_missing_local_block_error(err_msg) {
-            log::debug!(
+            log::warn!(
                 "[IPFS Client] /refs reportou falha no bloco/link ('{}'); tratando DAG local como incompleta.",
                 err_msg.trim()
             );
@@ -1667,7 +1667,7 @@ impl RoutingFindProvsAccumulator {
         }
     }
 
-    fn ingest_line(&mut self, trimmed: &str, line_no: usize) -> Result<(), String> {
+    fn ingest_line(&mut self, trimmed: &str, line_no: usize) -> Result<ControlFlow<()>, String> {
         let item: KuboRoutingFindprovsItem = serde_json::from_str(trimmed).map_err(|e| {
             format!(
                 "Falha ao decodificar evento JSON de /routing/findprovs na linha {line_no}: {e}"
@@ -1681,6 +1681,10 @@ impl RoutingFindProvsAccumulator {
             && !matches!(item.r#type, Some(KuboRoutingEventType::Code(_))));
 
         if is_rpc_err {
+            if !self.providers.is_empty() {
+                self.query_errors_count = self.query_errors_count.saturating_add(1);
+                return Ok(ControlFlow::Break(()));
+            }
             let msg = item
                 .message
                 .as_deref()
@@ -1729,7 +1733,7 @@ impl RoutingFindProvsAccumulator {
             _ => {}
         }
 
-        Ok(())
+        Ok(ControlFlow::Continue(()))
     }
 
     fn finish(self) -> RoutingFindProvsOutcome {
@@ -1769,7 +1773,9 @@ pub(crate) fn parse_routing_findprovs_outcome(
                 idx + 1
             ));
         }
-        acc.ingest_line(trimmed, idx + 1)?;
+        if matches!(acc.ingest_line(trimmed, idx + 1)?, ControlFlow::Break(())) {
+            break;
+        }
     }
     Ok(acc.finish())
 }
@@ -2105,6 +2111,12 @@ impl std::io::Write for LimitedBufferWriter {
         if to_copy > 0 {
             self.buf.extend_from_slice(&data[..to_copy]);
         }
+        if data.len() > remaining {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::WriteZero,
+                "error body limit reached",
+            ));
+        }
         Ok(data.len())
     }
 
@@ -2290,8 +2302,6 @@ where
     R: tokio::io::AsyncBufRead + Unpin,
     W: std::io::Write,
 {
-    use tokio::io::AsyncReadExt;
-
     let mut total_bytes = 0u64;
     let mut io_buf = vec![0u8; CHUNK_STREAM_BUFFER_BYTES];
 
@@ -2377,19 +2387,21 @@ where
             break;
         }
 
-        // Lê o corpo do chunk em fatias fixas de no máximo 64 KiB (zero alocação dinâmica proporcional ao chunk)
+        // Lê o corpo do chunk em fatias fixas de no máximo 64 KiB com timeout de inatividade por leitura parcial
         let mut remaining = chunk_size;
         while remaining > 0 {
             let to_read = std::cmp::min(remaining, io_buf.len() as u64) as usize;
-            tokio::time::timeout(idle_timeout, reader.read_exact(&mut io_buf[..to_read]))
-                .await
-                .map_err(|_| {
-                    "Timeout de inatividade ao ler corpo de chunk HTTP do Kubo.".to_string()
-                })?
-                .map_err(|e| format!("Falha de transporte ao ler corpo do chunk HTTP: {e}"))?;
+            read_exact_with_idle_timeout(
+                &mut reader,
+                &mut io_buf[..to_read],
+                idle_timeout,
+                "Timeout de inatividade ao ler corpo de chunk HTTP do Kubo.",
+                "Falha de transporte ao ler corpo do chunk HTTP",
+            )
+            .await?;
 
             hasher.update(&io_buf[..to_read]);
-            output.write_chunk(&io_buf[..to_read]).await?;
+            output.write_chunk(&io_buf[..to_read], idle_timeout).await?;
 
             remaining -= to_read as u64;
             total_bytes = total_bytes
@@ -2399,10 +2411,14 @@ where
 
         // Consome e valida estritamente o delimitador \r\n após o corpo do chunk
         let mut crlf = [0u8; 2];
-        tokio::time::timeout(idle_timeout, reader.read_exact(&mut crlf))
-            .await
-            .map_err(|_| "Timeout ao ler delimitador CRLF de chunk HTTP.".to_string())?
-            .map_err(|e| format!("Falha ao ler delimitador de chunk HTTP: {e}"))?;
+        read_exact_with_idle_timeout(
+            &mut reader,
+            &mut crlf,
+            idle_timeout,
+            "Timeout ao ler delimitador CRLF de chunk HTTP.",
+            "Falha ao ler delimitador de chunk HTTP",
+        )
+        .await?;
 
         if crlf != *b"\r\n" {
             return Err(
@@ -2413,4 +2429,32 @@ where
     }
 
     Ok(total_bytes)
+}
+
+async fn read_exact_with_idle_timeout<R>(
+    reader: &mut R,
+    buf: &mut [u8],
+    idle_timeout: Duration,
+    timeout_msg: &str,
+    io_err_prefix: &str,
+) -> Result<(), String>
+where
+    R: tokio::io::AsyncRead + Unpin,
+{
+    use tokio::io::AsyncReadExt;
+
+    let mut offset = 0usize;
+    while offset < buf.len() {
+        let n = tokio::time::timeout(idle_timeout, reader.read(&mut buf[offset..]))
+            .await
+            .map_err(|_| timeout_msg.to_string())?
+            .map_err(|e| format!("{io_err_prefix}: {e}"))?;
+        if n == 0 {
+            return Err(format!(
+                "{io_err_prefix}: conexão encerrada prematuramente (EOF)."
+            ));
+        }
+        offset += n;
+    }
+    Ok(())
 }
