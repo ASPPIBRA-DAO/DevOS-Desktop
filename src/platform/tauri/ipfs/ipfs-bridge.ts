@@ -19,6 +19,7 @@ import type {
   StorageProofResponse,
   StorageProofChallenge,
   IpfsAllPinsVerifyResult,
+  IpfsBandwidthStats,
 } from '../contracts/ipfs-contracts';
 
 import { invokeNative } from '../core/invoke';
@@ -45,6 +46,7 @@ export type {
   StorageProofResponse,
   StorageProofChallenge,
   IpfsAllPinsVerifyResult,
+  IpfsBandwidthStats,
 };
 
 export const IpfsBridge = {
@@ -148,6 +150,13 @@ export const IpfsBridge = {
    */
   async restartDaemon(): Promise<IpfsDaemonStatus> {
     return invokeNative<IpfsDaemonStatus>('ipfs_restart_daemon');
+  },
+
+  /**
+   * Consulta estatísticas reais de largura de banda P2P do daemon Kubo (/api/v0/stats/bw)
+   */
+  async getBandwidthStats(): Promise<IpfsBandwidthStats> {
+    return invokeNative<IpfsBandwidthStats>('ipfs_get_bandwidth_stats');
   },
 };
 
