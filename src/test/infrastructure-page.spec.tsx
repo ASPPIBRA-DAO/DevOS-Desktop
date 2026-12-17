@@ -5,18 +5,13 @@ import { renderToString } from 'react-dom/server';
 import { InfrastructurePage } from '../pages/devos/infrastructure-page';
 
 describe('DevOS Control Plane — InfrastructurePage (Rede de Nós & Recompensas)', () => {
-  it('deve renderizar o hero 3D do BlockchainCube e badge DePIN Proof-of-Stake', () => {
+  it('deve renderizar o bloco superior de telemetria P2P e controle do nó local', () => {
     const html = renderToString(<InfrastructurePage />);
 
-    expect(html).toContain('bchain-cube-viewport');
-    expect(html).toContain('bchain-cube-stage');
-    expect(html).toContain('DEPIN • PROOF-OF-STAKE • HOLDERS ATIVOS');
-    expect(html).toContain('BLOCO #1');
-    expect(html).toContain('(Genesis)');
-    expect(html).toContain('Nonce (Proof of Work):');
-    expect(html).toContain('MINERAR BLOCO');
+    expect(html).toContain('MONITORAMENTO DE TRÁFEGO P2P');
+    expect(html).toContain('Largura de Banda da Rede');
     expect(html).toContain('REDE DE PINNING');
-    expect(html).toContain('Todos os Nós Aptos a Recompensa');
+    expect(html).toContain('switch');
   });
 
   it('deve renderizar os 4 nós operacionais com APY, stake e recompensas', () => {
