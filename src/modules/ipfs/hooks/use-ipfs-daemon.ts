@@ -1,6 +1,6 @@
 import type { IpfsDaemonStatus } from '../../../platform/tauri';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useEffect, useCallback } from 'react';
 
 import { IpfsBridge, isTauriDesktop } from '../../../platform/tauri';
 
@@ -32,81 +32,130 @@ export function useIpfsDaemon(pollIntervalMs = 5000): UseIpfsDaemonReturn {
   const [error, setError] = useState<string | null>(null);
 
   const isDesktop = isTauriDesktop();
+  const inFlightRef = useRef<boolean>(false);
+  const mountedRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchStatus = useCallback(async () => {
+    if (inFlightRef.current) {
+      return;
+    }
+    inFlightRef.current = true;
     try {
       if (isDesktop) {
         const res = await IpfsBridge.getDaemonStatus();
-        setStatus(res);
-        setError(null);
+        if (mountedRef.current) {
+          setStatus(res);
+          setError(null);
+        }
       } else {
         // Modo preview para desenvolvimento fora do Tauri
-        setStatus({
-          running: true,
-          peer_id: '12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK',
-          peers_count: 12,
-          repo_size_bytes: 1048576,
-          version: '0.43.1',
-          origin: 'DevOsSpawned',
-        });
-        setError(null);
+        if (mountedRef.current) {
+          setStatus({
+            running: true,
+            peer_id: '12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK',
+            peers_count: 12,
+            repo_size_bytes: 1048576,
+            version: '0.43.1',
+            origin: 'DevOsSpawned',
+          });
+          setError(null);
+        }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setStatus({ running: false });
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : String(err));
+        setStatus({ running: false });
+      }
     } finally {
-      setLoading(false);
+      inFlightRef.current = false;
+      if (mountedRef.current) {
+        setLoading(false);
+      }
     }
   }, [isDesktop]);
 
   const startDaemon = useCallback(async () => {
+    if (!mountedRef.current) {
+      return;
+    }
     setActionLoading(true);
     setError(null);
     try {
       if (isDesktop) {
         const res = await IpfsBridge.startDaemon();
-        setStatus(res);
-      } else {
+        if (mountedRef.current) {
+          setStatus(res);
+        }
+      } else if (mountedRef.current) {
         setStatus((prev) => ({ ...prev, running: true, origin: 'DevOsSpawned' }));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setActionLoading(false);
+      if (mountedRef.current) {
+        setActionLoading(false);
+      }
     }
   }, [isDesktop]);
 
   const stopDaemon = useCallback(async () => {
+    if (!mountedRef.current) {
+      return;
+    }
     setActionLoading(true);
     setError(null);
     try {
       if (isDesktop) {
         const res = await IpfsBridge.stopDaemon();
-        setStatus(res);
-      } else {
+        if (mountedRef.current) {
+          setStatus(res);
+        }
+      } else if (mountedRef.current) {
         setStatus((prev) => ({ ...prev, running: false, origin: 'Offline' }));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setActionLoading(false);
+      if (mountedRef.current) {
+        setActionLoading(false);
+      }
     }
   }, [isDesktop]);
 
   const restartDaemon = useCallback(async () => {
+    if (!mountedRef.current) {
+      return;
+    }
     setActionLoading(true);
     setError(null);
     try {
       if (isDesktop) {
         const res = await IpfsBridge.restartDaemon();
-        setStatus(res);
-      } else {
+        if (mountedRef.current) {
+          setStatus(res);
+        }
+      } else if (mountedRef.current) {
         setStatus((prev) => ({ ...prev, running: true, origin: 'DevOsSpawned' }));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setActionLoading(false);
+      if (mountedRef.current) {
+        setActionLoading(false);
+      }
     }
   }, [isDesktop]);
 
