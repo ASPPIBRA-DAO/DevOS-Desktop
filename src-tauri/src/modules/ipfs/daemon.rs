@@ -10,7 +10,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -34,6 +34,7 @@ static SPAWNED_REPO_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 static SPAWNED_SESSION_ID: AtomicU64 = AtomicU64::new(0);
 static VERIFIED_REPO_CACHE: Mutex<Option<(u64, PathBuf)>> = Mutex::new(None);
 static VERIFIED_PEER_ID_CACHE: Mutex<Option<(u64, String, String)>> = Mutex::new(None);
+static APP_SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
 
 #[cfg(test)]
 static EXCLUSIVE_REPO_OVERRIDE: Mutex<Option<bool>> = Mutex::new(None);
@@ -44,6 +45,15 @@ pub(crate) fn set_exclusive_repo_override_for_test(val: Option<bool>) {
         .lock()
         .unwrap_or_else(|p| p.into_inner());
     *g = val;
+    *VERIFIED_PEER_ID_CACHE
+        .lock()
+        .unwrap_or_else(|p| p.into_inner()) = None;
+}
+
+#[cfg(test)]
+#[allow(dead_code)]
+pub(crate) fn reset_app_shutting_down_for_test() {
+    APP_SHUTTING_DOWN.store(false, Ordering::SeqCst);
 }
 
 #[cfg(test)]
@@ -113,6 +123,10 @@ impl StartingChildGuard {
         }
         *g = Some(child);
         Self { armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
     }
 
     fn take_for_promotion(&mut self) -> Option<Child> {
@@ -476,16 +490,17 @@ impl DaemonManager {
     fn enforce_loopback_api_config(bin_path: &Path, repo_dir: &Path) -> Result<(), String> {
         let config_file = repo_dir.join("config");
         if !config_file.exists() {
-            let init_status = Command::new(bin_path)
+            let output = Command::new(bin_path)
                 .env("IPFS_PATH", repo_dir)
                 .arg("init")
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
+                .output()
                 .map_err(|e| format!("Falha ao executar 'ipfs init': {e}"))?;
-            if !init_status.success() {
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr);
                 return Err(format!(
-                    "Comando 'ipfs init' falhou com status {init_status}."
+                    "Comando 'ipfs init' falhou com status {}: {}",
+                    output.status,
+                    stderr.trim()
                 ));
             }
         }
@@ -494,17 +509,18 @@ impl DaemonManager {
             ("Addresses.API", LOOPBACK_API_MULTIADDR),
             ("Addresses.Gateway", LOOPBACK_GATEWAY_MULTIADDR),
         ] {
-            let status = Command::new(bin_path)
+            let output = Command::new(bin_path)
                 .env("IPFS_PATH", repo_dir)
                 .args(["config", key, value])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
+                .output()
                 .map_err(|e| format!("Falha ao executar 'ipfs config {key} {value}': {e}"))?;
 
-            if !status.success() {
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr);
                 return Err(format!(
-                    "Comando 'ipfs config {key} {value}' falhou com status {status}."
+                    "Comando 'ipfs config {key} {value}' falhou com status {}: {}",
+                    output.status,
+                    stderr.trim()
                 ));
             }
         }
@@ -524,6 +540,13 @@ impl DaemonManager {
     async fn start_daemon_if_needed_locked(
         _start_lock: &tokio::sync::MutexGuard<'_, ()>,
     ) -> Result<DaemonOrigin, String> {
+        if APP_SHUTTING_DOWN.load(Ordering::SeqCst) {
+            return Err(
+                "Encerramento do aplicativo em andamento; inicialização do daemon cancelada."
+                    .to_string(),
+            );
+        }
+
         let client = KuboClient::new()?;
         if client.is_alive().await {
             return if Self::has_live_spawned_child() {
@@ -536,6 +559,12 @@ impl DaemonManager {
         if Self::has_live_spawned_child() {
             for _ in 0..RPC_READY_WAIT_STEPS {
                 tokio::time::sleep(Duration::from_millis(RPC_READY_WAIT_STEP_MS)).await;
+                if APP_SHUTTING_DOWN.load(Ordering::SeqCst) {
+                    return Err(
+                        "Encerramento do aplicativo em andamento; inicialização do daemon cancelada."
+                            .to_string(),
+                    );
+                }
                 if !Self::has_live_spawned_child() {
                     break;
                 }
@@ -597,8 +626,19 @@ impl DaemonManager {
                     .lock()
                     .unwrap_or_else(|p| p.into_inner());
                 match g.as_mut() {
-                    Some(c) => c.try_wait().map(|opt| opt.map(|s| format!("status {s}"))),
-                    None => Ok(Some("processo encerrado externamente".to_string())),
+                    Some(c) => match c.try_wait() {
+                        Ok(None) => Ok(None),
+                        Ok(Some(s)) => {
+                            *g = None;
+                            starting_guard.disarm();
+                            Ok(Some(format!("status {s}")))
+                        }
+                        Err(e) => Err(e),
+                    },
+                    None => {
+                        starting_guard.disarm();
+                        Ok(Some("processo encerrado externamente".to_string()))
+                    }
                 }
             };
             match watch_res {
@@ -622,29 +662,47 @@ impl DaemonManager {
             }
         }
 
-        let Some(promoted_child) = starting_guard.take_for_promotion() else {
-            return Err(
-                "Processo 'ipfs daemon --init' foi interrompido durante a inicialização."
-                    .to_string(),
-            );
-        };
-
-        {
+        // Promoção atômica na ordem fixa SPAWNED_DAEMON_CHILD -> STARTING_DAEMON_CHILD
+        // sem deixar o `Child` fora de ambos os mutexes globais.
+        let aborted_child = {
             let mut child_guard = SPAWNED_DAEMON_CHILD
                 .lock()
                 .unwrap_or_else(|p| p.into_inner());
-            let mut repo_guard = SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner());
-            let mut cache_guard = VERIFIED_REPO_CACHE
-                .lock()
-                .unwrap_or_else(|p| p.into_inner());
-            let mut peer_cache = VERIFIED_PEER_ID_CACHE
-                .lock()
-                .unwrap_or_else(|p| p.into_inner());
-            SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
-            *cache_guard = None;
-            *peer_cache = None;
-            *repo_guard = Some(dedicated_dir);
-            *child_guard = Some(promoted_child);
+            let promoted_child = starting_guard.take_for_promotion();
+            match promoted_child {
+                None => {
+                    return Err(
+                        "Processo 'ipfs daemon --init' foi interrompido durante a inicialização."
+                            .to_string(),
+                    );
+                }
+                Some(child) if APP_SHUTTING_DOWN.load(Ordering::SeqCst) => Some(child),
+                Some(child) => {
+                    let mut repo_guard =
+                        SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner());
+                    let mut cache_guard = VERIFIED_REPO_CACHE
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner());
+                    let mut peer_cache = VERIFIED_PEER_ID_CACHE
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner());
+                    SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
+                    *cache_guard = None;
+                    *peer_cache = None;
+                    *repo_guard = Some(dedicated_dir);
+                    *child_guard = Some(child);
+                    None
+                }
+            }
+        };
+
+        if let Some(mut child) = aborted_child {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(
+                "Encerramento do aplicativo em andamento; inicialização do daemon cancelada."
+                    .to_string(),
+            );
         }
 
         Ok(DaemonOrigin::DevOsSpawned)
@@ -799,9 +857,20 @@ impl DaemonManager {
             if let Ok(node_id) = client.get_node_id().await
                 && let Some(id) = node_id.id.filter(|s| !s.trim().is_empty())
             {
-                if Self::has_live_spawned_child()
-                    && SPAWNED_SESSION_ID.load(Ordering::SeqCst) == session_id
-                {
+                let can_cache_peer = {
+                    #[cfg(test)]
+                    let override_active = matches!(
+                        *EXCLUSIVE_REPO_OVERRIDE
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner()),
+                        Some(true)
+                    );
+                    #[cfg(not(test))]
+                    let override_active = false;
+                    (Self::has_live_spawned_child() || override_active)
+                        && SPAWNED_SESSION_ID.load(Ordering::SeqCst) == session_id
+                };
+                if can_cache_peer {
                     *VERIFIED_PEER_ID_CACHE
                         .lock()
                         .unwrap_or_else(|p| p.into_inner()) =
@@ -831,6 +900,12 @@ impl DaemonManager {
         let start_lock = START_DAEMON_MUTEX.lock().await;
         let client = KuboClient::new()?;
         let _ = Self::shutdown_spawned_child_locked(&client, &start_lock).await;
+        if APP_SHUTTING_DOWN.load(Ordering::SeqCst) {
+            return Err(
+                "Encerramento do aplicativo em andamento; reinicialização do daemon cancelada."
+                    .to_string(),
+            );
+        }
         tokio::time::sleep(Duration::from_millis(500)).await;
         Self::start_daemon_if_needed_locked(&start_lock).await
     }
@@ -838,10 +913,16 @@ impl DaemonManager {
     /// Encerramento seguro do daemon ao fechar o aplicativo com limite de tempo e fallback síncrono
     /// (drena `SPAWNED_DAEMON_CHILD` e `STARTING_DAEMON_CHILD` sem deadlock caso `START_DAEMON_MUTEX` esteja ocupado).
     pub async fn shutdown_for_app_exit(timeout: Duration) {
+        APP_SHUTTING_DOWN.store(true, Ordering::SeqCst);
         let attempt = tokio::time::timeout(timeout, async {
             let start_lock = START_DAEMON_MUTEX.lock().await;
-            if let Ok(client) = KuboClient::new() {
-                let _ = Self::shutdown_spawned_child_locked(&client, &start_lock).await;
+            match KuboClient::new() {
+                Ok(client) => {
+                    let _ = Self::shutdown_spawned_child_locked(&client, &start_lock).await;
+                }
+                Err(_) => {
+                    Self::force_kill_all_children_sync();
+                }
             }
         })
         .await;
