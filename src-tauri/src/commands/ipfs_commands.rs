@@ -2,14 +2,16 @@
 //!
 //! Fornece comandos nativos expostos à camada de apresentação:
 //! - `get_ipfs_daemon_status`: Diagnóstico em tempo real do daemon Kubo local.
-//! - `execute_storage_proof`: Computação determinística de prova de desafio DePIN (ADR-012).
+//! - `execute_storage_proof`: Stub determinístico demonstrativo (v1) do desafio DePIN (ADR-012).
+//! - Comandos `ipfs_*`: Upload/download em streaming com fronteira de caminho fail-closed,
+//!   pinning/unpinning seguro, auditoria de integridade/custódia/disponibilidade e ciclo de vida do daemon.
 
 use crate::modules::ipfs::{
     DaemonManager, IpfsAllPinsVerifyResult, IpfsCidCustodyStatus, IpfsDaemonStatus,
     IpfsDownloadOptions, IpfsDownloadResult, IpfsPinRequest, IpfsPinResult, IpfsPinType,
     IpfsProvidersResult, IpfsUnpinRequest, IpfsUnpinResult, IpfsUploadOptions, IpfsUploadResult,
-    KuboClient, StorageProofChallenge, StorageProofResponse, download_file, safe_unpin,
-    upload_file, verify_all_pins, verify_cid_custody,
+    KuboClient, ManagedPinRecord, StorageProofChallenge, StorageProofResponse, download_file,
+    list_managed_pins_async, safe_unpin, upload_file, verify_all_pins, verify_cid_custody,
 };
 use sha2::{Digest, Sha256};
 
@@ -22,15 +24,18 @@ pub async fn get_ipfs_daemon_status() -> Result<IpfsDaemonStatus, String> {
     Ok(DaemonManager::get_status().await)
 }
 
-/// Executa a resolução do desafio de armazenamento DePIN (ADR-012).
+/// Executa o stub determinístico demonstrativo (v1) do desafio de armazenamento DePIN (ADR-012).
 ///
-/// NOTA ARQUITETURAL IMPORTANTE:
-/// Esta operação computa a prova criptográfica baseada no nonce do servidor e no CID
-/// do conteúdo requisitado (`SHA256(ServerNonce || ":" || CID)`).
-///
-/// O resultado comprova a integridade e a resolução computacional do desafio no nó local.
-/// NÃO constitui garantia de persistência eterna ou replicação global na rede IPFS,
-/// cuja comprovação plena depende de evidências de múltiplos nós ou acordos de custódia.
+/// AVISO DE SEGURANÇA (XF-05 — STUB v1):
+/// - Esta implementação computa apenas `proof_hash = SHA256(ServerNonce || ":" || CID)`.
+/// - `signature` é um valor demonstrativo derivado dos 16 primeiros bytes do próprio `proof_hash`
+///   (NÃO é assinatura criptográfica Ed25519/ECDSA).
+/// - `node_operational_pubkey` é uma constante fixa de placeholder (NÃO representa chave privada
+///   gerenciada por Vault/HSM nem identidade autenticada do nó).
+/// - Este endpoint NÃO comprova posse real dos blocos no repositório IPFS local, NÃO autentica o
+///   nó e NÃO deve ser usado para decisões de segurança, auditoria criptográfica ou incentivos
+///   econômicos em produção. A implementação criptográfica real com assinatura via Vault e
+///   verificação de blocos locais está planejada para a Fase 2.
 #[tauri::command]
 pub async fn execute_storage_proof(
     challenge: StorageProofChallenge,
@@ -45,7 +50,7 @@ pub async fn execute_storage_proof(
         return Err("Nonce do servidor ausente ou vazio.".to_string());
     }
 
-    // Computação determinística do hash de prova do desafio
+    // Computação determinística do hash de prova do desafio (stub v1 — não verifica blocos locais)
     let mut hasher = Sha256::new();
     hasher.update(challenge.server_nonce.as_bytes());
     hasher.update(b":");
@@ -54,7 +59,9 @@ pub async fn execute_storage_proof(
 
     let proof_hash = format!("0x{}", hex::encode(digest));
 
-    // Assinatura de comprovação operacional (demonstrativa do nó DePIN)
+    // STUB DEMONSTRATIVO v1 (XF-05):
+    // `signature` trunca `digest[0..16]` e `node_operational_pubkey` é placeholder fixo.
+    // Mantidos inalterados na v1 apenas para compatibilidade de contrato IPC; não oferecem garantia criptográfica.
     let signature = format!("0x{}", hex::encode(&digest[0..16]));
     let node_operational_pubkey =
         "0x02a1633cafcc01ebfb6d78e39c652588f239453bc26f61247b13d16c401aa0d10b".to_string();
@@ -68,6 +75,9 @@ pub async fn execute_storage_proof(
 }
 
 /// Envia um arquivo para o nó IPFS local em streaming.
+///
+/// A validação de fronteira de caminho fail-closed (`XF-02` Fase 1) é executada em `upload_file`
+/// antes de qualquer abertura de arquivo ou envio ao Kubo.
 #[tauri::command]
 pub async fn ipfs_upload_file(options: IpfsUploadOptions) -> Result<IpfsUploadResult, String> {
     let client = KuboClient::new()?;
@@ -81,6 +91,9 @@ pub async fn ipfs_upload_file(options: IpfsUploadOptions) -> Result<IpfsUploadRe
 }
 
 /// Recupera um arquivo do nó IPFS por CID em streaming, gravando atomicamente no destino.
+///
+/// A validação de fronteira de caminho fail-closed (`XF-02` Fase 1) é executada em `download_file`
+/// antes de qualquer operação de rede ou escrita em disco.
 #[tauri::command]
 pub async fn ipfs_download_file(
     options: IpfsDownloadOptions,
@@ -179,11 +192,11 @@ pub async fn ipfs_query_providers(cid: String) -> Result<IpfsProvidersResult, St
     Ok(IpfsProvidersResult { cid, providers })
 }
 
-/// Retorna a lista de conteúdos gerenciados pelo DevOS registrados no catálogo local `managed-pins.json`.
+/// Retorna a lista de conteúdos gerenciados pelo DevOS registrados no catálogo local `managed-pins.json`
+/// sem bloquear worker threads do runtime Tokio (`spawn_blocking`).
 #[tauri::command]
-pub async fn ipfs_list_managed_pins() -> Result<Vec<crate::modules::ipfs::ManagedPinRecord>, String>
-{
-    crate::modules::ipfs::list_managed_pins()
+pub async fn ipfs_list_managed_pins() -> Result<Vec<ManagedPinRecord>, String> {
+    list_managed_pins_async().await
 }
 
 /// Inicia o daemon Kubo pelo DevOS caso não esteja em execução.
@@ -216,12 +229,10 @@ pub async fn ipfs_stop_daemon() -> Result<IpfsDaemonStatus, String> {
     Ok(DaemonManager::get_status().await)
 }
 
-/// Reinicia o daemon DevOS gerenciado.
+/// Reinicia o daemon DevOS gerenciado de forma atômica sob `START_DAEMON_MUTEX`.
 #[tauri::command]
 pub async fn ipfs_restart_daemon() -> Result<IpfsDaemonStatus, String> {
-    let _ = DaemonManager::shutdown_if_spawned_by_devos().await;
-    tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-    DaemonManager::start_daemon_if_needed().await?;
+    DaemonManager::restart_daemon().await?;
 
     let client = KuboClient::new()?;
     for _ in 0..15 {
