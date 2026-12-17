@@ -46,6 +46,7 @@ const TAURI_APP_COMMANDS: &[&str] = &[
     "ipfs_start_daemon",
     "ipfs_stop_daemon",
     "ipfs_restart_daemon",
+    "ipfs_get_bandwidth_stats",
     // Módulo imobiliário e importação de dados (Cockpit)
     "get_real_estate_stats",
     "preview_real_estate_import",
