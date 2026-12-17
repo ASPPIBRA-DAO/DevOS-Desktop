@@ -1,4 +1,5 @@
 export * from './hooks/use-ipfs-daemon';
+export * from './hooks/use-ipfs-bandwidth';
 export * from './hooks/use-ipfs-storage';
 export * from './presentation/views/ipfs-view';
 export * from './presentation/components/ipfs-file-list';
