@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
+import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
@@ -15,7 +16,7 @@ import { CONFIG } from 'src/global-config';
 import { Iconify } from 'src/components/iconify';
 import { themeConfig } from 'src/theme/theme-config';
 
-import { useIpfsDaemon, IPFSBandwidthChart } from 'src/modules/ipfs';
+import { useIpfsDaemon, useIpfsBandwidth, IPFSBandwidthChart } from 'src/modules/ipfs';
 
 // ----------------------------------------------------------------------
 
@@ -115,10 +116,41 @@ const CLUSTER_BUCKETS: ClusterBucket[] = [
 
 export function InfrastructurePage() {
   const theme = useTheme();
-  const { isOnline, peersCount, repoSizeBytes } = useIpfsDaemon();
-  const [isNodeActive, setIsNodeActive] = useState<boolean>(true);
+  const {
+    isOnline,
+    actionLoading,
+    error: daemonError,
+    startDaemon,
+    stopDaemon,
+    peersCount,
+    repoSizeBytes,
+    isDevOsSpawned,
+  } = useIpfsDaemon();
+  const {
+    points: bandwidthSamples,
+    latest: latestBandwidthStats,
+    error: bandwidthError,
+    metricsDisabled: bandwidthMetricsDisabled,
+    isPreviewMode,
+  } = useIpfsBandwidth(isOnline, { paused: actionLoading });
 
-  const effectiveOnline = isNodeActive && isOnline;
+  const canTogglePower = !actionLoading && (!isOnline || isDevOsSpawned);
+  const powerLabel = actionLoading
+    ? isOnline
+      ? 'Encerrando nó...'
+      : 'Iniciando nó...'
+    : isOnline
+      ? isDevOsSpawned
+        ? 'Nó Ativo (DevOS)'
+        : 'Nó Externo Ativo'
+      : 'Nó Desligado';
+  const powerTooltip =
+    isOnline && !isDevOsSpawned
+      ? 'Daemon externo em execução fora do ciclo do DevOS (protegido contra desligamento).'
+      : isOnline
+        ? 'Desligar nó local gerenciado pelo DevOS'
+        : 'Ligar nó local gerenciado pelo DevOS';
+
   const primaryTint = (opacity: number) =>
     theme.vars
       ? varAlpha(theme.vars.palette.primary.mainChannel, opacity)
@@ -169,30 +201,44 @@ export function InfrastructurePage() {
                 sx={{
                   fontWeight: 700,
                   fontSize: '0.75rem',
-                  color: isNodeActive ? 'success.dark' : 'text.disabled',
+                  color: isOnline ? 'success.dark' : 'text.disabled',
                   ...theme.applyStyles('dark', {
-                    color: isNodeActive ? 'success.light' : 'text.disabled',
+                    color: isOnline ? 'success.light' : 'text.disabled',
                   }),
                 }}
               >
-                {isNodeActive ? 'Nó Ativo' : 'Nó Desligado'}
+                {powerLabel}
               </Typography>
               <PowerButton
-                checked={isNodeActive}
-                onChange={setIsNodeActive}
+                checked={isOnline}
+                disabled={!canTogglePower}
+                onChange={(next) => {
+                  void (next ? startDaemon() : stopDaemon());
+                }}
                 size="sm"
                 variant="emerald"
-                ariaLabel={isNodeActive ? 'Desligar nó local' : 'Ligar nó local'}
-                tooltip={isNodeActive ? 'Desligar nó local' : 'Ligar nó local'}
+                ariaLabel={powerTooltip}
+                tooltip={powerTooltip}
               />
             </Stack>
           </Box>
 
+          {daemonError && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              {daemonError}
+            </Alert>
+          )}
+
           <IPFSBandwidthChart
+            samples={bandwidthSamples}
+            latestStats={latestBandwidthStats}
+            metricsError={bandwidthError}
+            metricsDisabled={bandwidthMetricsDisabled}
+            isPreviewMode={isPreviewMode}
             peerCount={peersCount}
             repoSizeBytes={repoSizeBytes}
-            isNodeOnline={effectiveOnline}
-            isLive={isNodeActive}
+            isNodeOnline={isOnline}
+            isLive={isOnline && !actionLoading}
             initialTimeframe="15m"
             initialMode="simple"
           />
@@ -230,9 +276,9 @@ export function InfrastructurePage() {
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                bgcolor: isNodeActive ? 'success.main' : 'warning.main',
+                bgcolor: isOnline ? 'success.main' : 'warning.main',
                 boxShadow: `0 0 8px ${
-                  isNodeActive
+                  isOnline
                     ? (theme.vars?.palette.success.main ?? theme.palette.success.main)
                     : (theme.vars?.palette.warning.main ?? theme.palette.warning.main)
                 }`,
@@ -242,14 +288,14 @@ export function InfrastructurePage() {
               variant="caption"
               sx={{
                 fontWeight: 700,
-                color: isNodeActive ? 'success.dark' : 'warning.dark',
+                color: isOnline ? 'success.dark' : 'warning.dark',
                 fontSize: '0.78rem',
                 ...theme.applyStyles('dark', {
-                  color: isNodeActive ? 'success.light' : 'warning.light',
+                  color: isOnline ? 'success.light' : 'warning.light',
                 }),
               }}
             >
-              {isNodeActive ? 'Todos os Nós Aptos a Recompensa' : 'Nó em Espera (Desligado)'}
+              {isOnline ? 'Todos os Nós Aptos a Recompensa' : 'Nó em Espera (Desligado)'}
             </Typography>
           </Stack>
         </Box>
