@@ -12,12 +12,12 @@ use std::ops::ControlFlow;
 use std::time::Duration;
 
 use super::models::{
-    IpfsAllPinsVerifyResult, IpfsDaemonStatus, IpfsPinType, IpfsProviderPeer,
+    IpfsAllPinsVerifyResult, IpfsBandwidthStats, IpfsDaemonStatus, IpfsPinType, IpfsProviderPeer,
     KUBO_ROUTING_EVENT_FINAL_PEER, KUBO_ROUTING_EVENT_PEER_RESPONSE, KUBO_ROUTING_EVENT_PROVIDER,
     KUBO_ROUTING_EVENT_QUERY_ERROR, KuboAddResponse, KuboIdResponse, KuboPinAddResponse,
     KuboPinLsResponse, KuboPinRmResponse, KuboPinVerifyItem, KuboRefsItem, KuboRepoStatResponse,
-    KuboRoutingEventType, KuboRoutingFindprovsItem, KuboRpcError, KuboSwarmPeersResponse,
-    KuboVersionResponse, PinVerifyEvaluation, RoutingFindProvsOutcome,
+    KuboRoutingEventType, KuboRoutingFindprovsItem, KuboRpcError, KuboStatsBwResponse,
+    KuboSwarmPeersResponse, KuboVersionResponse, PinVerifyEvaluation, RoutingFindProvsOutcome,
 };
 
 pub const DEFAULT_KUBO_RPC_BASE_URL: &str = "http://127.0.0.1:5001/api/v0";
@@ -277,6 +277,68 @@ impl KuboClient {
             "lista de peers",
         )
         .await
+    }
+
+    /// Consulta métricas de largura de banda no Kubo (`/api/v0/stats/bw`, opcionalmente filtrado por `?proto=`).
+    pub(crate) async fn get_bandwidth_stats(
+        &self,
+        proto: Option<&str>,
+    ) -> Result<KuboStatsBwResponse, String> {
+        let query: Vec<(&str, &str)> = match proto {
+            Some(p) => vec![("proto", p)],
+            None => Vec::new(),
+        };
+        self.rpc_json(
+            "stats/bw",
+            &query,
+            Duration::from_secs(STATUS_TIMEOUT_SECS),
+            MAX_RPC_JSON_BODY_BYTES,
+            "estatísticas de largura de banda",
+        )
+        .await
+    }
+
+    /// Consolida telemetria real de largura de banda P2P separando Bitswap (blocos) de sinalização/rotas.
+    pub async fn query_bandwidth_stats(&self) -> Result<IpfsBandwidthStats, String> {
+        let total = self.get_bandwidth_stats(None).await?;
+        let total_in_bytes = sanitize_non_negative_u64(total.total_in);
+        let total_out_bytes = sanitize_non_negative_u64(total.total_out);
+        let rate_in = sanitize_non_negative_rate(total.rate_in);
+        let rate_out = sanitize_non_negative_rate(total.rate_out);
+
+        let (raw_bitswap_in, raw_bitswap_out) = if rate_in > 0.0 || rate_out > 0.0 {
+            let (bs12, bs11, bs10) = tokio::join!(
+                self.get_bandwidth_stats(Some("/ipfs/bitswap/1.2.0")),
+                self.get_bandwidth_stats(Some("/ipfs/bitswap/1.1.0")),
+                self.get_bandwidth_stats(Some("/ipfs/bitswap/1.0.0")),
+            );
+            let mut sum_in = 0.0;
+            let mut sum_out = 0.0;
+            for item in [bs12, bs11, bs10].into_iter().flatten() {
+                sum_in += sanitize_non_negative_rate(item.rate_in);
+                sum_out += sanitize_non_negative_rate(item.rate_out);
+            }
+            (sum_in, sum_out)
+        } else {
+            (0.0, 0.0)
+        };
+
+        let bitswap_in = raw_bitswap_in.min(rate_in);
+        let bitswap_out = raw_bitswap_out.min(rate_out);
+        let signaling_in = (rate_in - bitswap_in).max(0.0);
+        let signaling_out = (rate_out - bitswap_out).max(0.0);
+
+        Ok(IpfsBandwidthStats {
+            total_in_bytes,
+            total_out_bytes,
+            rate_in_bytes_per_sec: rate_in,
+            rate_out_bytes_per_sec: rate_out,
+            bitswap_rate_in_bytes_per_sec: bitswap_in,
+            bitswap_rate_out_bytes_per_sec: bitswap_out,
+            signaling_rate_in_bytes_per_sec: signaling_in,
+            signaling_rate_out_bytes_per_sec: signaling_out,
+            sampled_at_utc: chrono::Utc::now().to_rfc3339(),
+        })
     }
 
     /// Conecta o nó local a um peer específico via multiaddr (`/api/v0/swarm/connect?arg=<multiaddr>`).
@@ -2215,6 +2277,17 @@ async fn read_bounded_error_text(
         text.push_str("... [truncado]");
     }
     Ok(text)
+}
+
+fn sanitize_non_negative_rate(v: Option<f64>) -> f64 {
+    match v {
+        Some(val) if val.is_finite() && val >= 0.0 => val,
+        _ => 0.0,
+    }
+}
+
+fn sanitize_non_negative_u64(v: Option<i64>) -> u64 {
+    v.unwrap_or(0).max(0) as u64
 }
 
 fn truncate_for_error(input: &str, max_bytes: usize) -> String {
