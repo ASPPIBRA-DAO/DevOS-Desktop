@@ -135,3 +135,15 @@ export interface IpfsProvidersResult {
   providers: IpfsProviderPeer[];
 }
 
+export interface IpfsBandwidthStats {
+  total_in_bytes: number;
+  total_out_bytes: number;
+  rate_in_bytes_per_sec: number;
+  rate_out_bytes_per_sec: number;
+  bitswap_rate_in_bytes_per_sec: number;
+  bitswap_rate_out_bytes_per_sec: number;
+  signaling_rate_in_bytes_per_sec: number;
+  signaling_rate_out_bytes_per_sec: number;
+  sampled_at_utc: string;
+}
+
