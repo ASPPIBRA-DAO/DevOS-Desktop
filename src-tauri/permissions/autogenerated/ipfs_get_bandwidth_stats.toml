@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ipfs-get-bandwidth-stats"
+description = "Enables the ipfs_get_bandwidth_stats command without any pre-configured scope."
+commands.allow = ["ipfs_get_bandwidth_stats"]
+
+[[permission]]
+identifier = "deny-ipfs-get-bandwidth-stats"
+description = "Denies the ipfs_get_bandwidth_stats command without any pre-configured scope."
+commands.deny = ["ipfs_get_bandwidth_stats"]
