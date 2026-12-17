@@ -7,11 +7,12 @@
 //!   pinning/unpinning seguro, auditoria de integridade/custódia/disponibilidade e ciclo de vida do daemon.
 
 use crate::modules::ipfs::{
-    DaemonManager, IpfsAllPinsVerifyResult, IpfsCidCustodyStatus, IpfsDaemonStatus,
-    IpfsDownloadOptions, IpfsDownloadResult, IpfsPinRequest, IpfsPinResult, IpfsPinType,
-    IpfsProvidersResult, IpfsUnpinRequest, IpfsUnpinResult, IpfsUploadOptions, IpfsUploadResult,
-    KuboClient, ManagedPinRecord, StorageProofChallenge, StorageProofResponse, download_file,
-    list_managed_pins_async, safe_unpin, upload_file, verify_all_pins, verify_cid_custody,
+    DaemonManager, IpfsAllPinsVerifyResult, IpfsBandwidthStats, IpfsCidCustodyStatus,
+    IpfsDaemonStatus, IpfsDownloadOptions, IpfsDownloadResult, IpfsPinRequest, IpfsPinResult,
+    IpfsPinType, IpfsProvidersResult, IpfsUnpinRequest, IpfsUnpinResult, IpfsUploadOptions,
+    IpfsUploadResult, KuboClient, ManagedPinRecord, StorageProofChallenge, StorageProofResponse,
+    download_file, list_managed_pins_async, safe_unpin, upload_file, verify_all_pins,
+    verify_cid_custody,
 };
 use sha2::{Digest, Sha256};
 
@@ -243,4 +244,10 @@ pub async fn ipfs_restart_daemon() -> Result<IpfsDaemonStatus, String> {
     }
 
     Ok(DaemonManager::get_status().await)
+}
+
+/// Consulta estatísticas reais de largura de banda P2P do daemon Kubo (`/api/v0/stats/bw`).
+#[tauri::command]
+pub async fn ipfs_get_bandwidth_stats() -> Result<IpfsBandwidthStats, String> {
+    KuboClient::new()?.query_bandwidth_stats().await
 }
