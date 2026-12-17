@@ -468,6 +468,30 @@ pub(crate) struct KuboPinLsResponse {
     pub keys: Option<std::collections::HashMap<String, KuboPinLsItem>>,
 }
 
+/// Resposta bruta da rota `/api/v0/stats/bw` do Kubo v0.43.1.
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub(crate) struct KuboStatsBwResponse {
+    pub total_in: Option<i64>,
+    pub total_out: Option<i64>,
+    pub rate_in: Option<f64>,
+    pub rate_out: Option<f64>,
+}
+
+/// Amostra consolidada de largura de banda P2P do nó Kubo (`/api/v0/stats/bw`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct IpfsBandwidthStats {
+    pub total_in_bytes: u64,
+    pub total_out_bytes: u64,
+    pub rate_in_bytes_per_sec: f64,
+    pub rate_out_bytes_per_sec: f64,
+    pub bitswap_rate_in_bytes_per_sec: f64,
+    pub bitswap_rate_out_bytes_per_sec: f64,
+    pub signaling_rate_in_bytes_per_sec: f64,
+    pub signaling_rate_out_bytes_per_sec: f64,
+    pub sampled_at_utc: String,
+}
+
 /// Nó problemático individual retornado em `BadNodes` na rota `/api/v0/pin/verify` (`BadNode` no Kubo).
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
