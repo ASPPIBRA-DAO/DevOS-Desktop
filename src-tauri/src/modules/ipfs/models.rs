@@ -43,12 +43,13 @@ pub struct StorageProofChallenge {
     pub deadline_utc: String,
 }
 
-/// Resposta comprovatória de desafio de disponibilidade e integridade local.
+/// Resposta comprovatória de desafio de disponibilidade e integridade local (stub v1).
 ///
-/// NOTA DE INTEGRIDADE ARQUITETURAL:
-/// Esta resposta atesta a integridade do bloco computado localmente e a resolução
-/// do desafio sobre o CID informado. NÃO constitui prova de persistência permanente
-/// ou replicação global no enxame sem evidências independentes de múltiplos nós.
+/// AVISO DE INTEGRIDADE ARQUITETURAL (`XF-05` — STUB v1):
+/// Na v1, `execute_storage_proof` apenas computa `SHA256(ServerNonce || ":" || CID)`,
+/// preenche `signature` com os primeiros 16 bytes do próprio digest e usa uma chave pública
+/// placeholder fixa. Esta resposta NÃO comprova posse de blocos locais nem possui assinatura
+/// criptográfica via Vault/HSM. Assinatura real pelo cofre e prova local estão planejadas para a Fase 2.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct StorageProofResponse {
     pub challenge_id: String,
