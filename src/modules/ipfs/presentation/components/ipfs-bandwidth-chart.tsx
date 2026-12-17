@@ -801,47 +801,31 @@ export function IPFSBandwidthChart({
             />
           )}
 
-          {/* Área e curva secundária */}
-          <path d={areaB} fill={`url(#${secondaryAreaGradId})`} />
-          <path
-            d={pathB}
-            fill="none"
-            stroke={`url(#${secondaryStrokeGradId})`}
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+          {/* Área e curvas (renderizadas somente com >= 2 amostras reais para evitar triângulo artificial) */}
+          {visibleData.length >= 2 && (
+            <>
+              <path d={areaB} fill={`url(#${secondaryAreaGradId})`} />
+              <path
+                d={pathB}
+                fill="none"
+                stroke={`url(#${secondaryStrokeGradId})`}
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
 
-          {/* Área e curva principal com gradiente e sombra suave */}
-          <path d={areaA} fill={`url(#${primaryAreaGradId})`} />
-          <path
-            d={pathA}
-            fill="none"
-            stroke={`url(#${primaryStrokeGradId})`}
-            strokeWidth="2.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            filter={`url(#${lineShadowId})`}
-          />
-
-          {/* Marcadores sutis de pico */}
-          {visibleData.map((pt, idx) => {
-            if (!pt.isPeak || !coordsA[idx]) return null;
-            const { x, y } = coordsA[idx];
-            return (
-              <g key={`peak-${pt.id}`}>
-                <circle cx={x} cy={y} r="7" fill="var(--palette-primary-main)" fillOpacity="0.16" />
-                <circle
-                  cx={x}
-                  cy={y}
-                  r="3.5"
-                  fill={dotFill}
-                  stroke="var(--palette-primary-main)"
-                  strokeWidth="2"
-                />
-              </g>
-            );
-          })}
+              <path d={areaA} fill={`url(#${primaryAreaGradId})`} />
+              <path
+                d={pathA}
+                fill="none"
+                stroke={`url(#${primaryStrokeGradId})`}
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                filter={`url(#${lineShadowId})`}
+              />
+            </>
+          )}
 
           {/* Rótulos do eixo X */}
           {visibleData.map((pt, idx) => {
