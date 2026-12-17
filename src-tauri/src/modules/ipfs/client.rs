@@ -1619,16 +1619,22 @@ fn parse_refs_line(line: &str, idx: usize) -> Result<bool, String> {
     if let Some(ref err_msg) = item.err
         && !err_msg.trim().is_empty()
     {
-        if !is_missing_local_block_error(err_msg) {
-            log::warn!(
-                "[IPFS Client] /refs reportou falha no bloco/link ('{}'); tratando DAG local como incompleta.",
-                err_msg.trim()
-            );
+        if is_missing_local_block_error(err_msg) {
+            return Ok(false);
         }
-        return Ok(false);
+        return Err(format!(
+            "Kubo RPC (/refs) reportou erro inesperado no bloco/link: {}",
+            truncate_for_error(err_msg.trim(), MAX_ERROR_SNIPPET_BYTES)
+        ));
     }
 
-    Ok(true)
+    if item.r#ref.as_deref().is_some_and(|r| !r.trim().is_empty()) {
+        Ok(true)
+    } else {
+        Err(format!(
+            "Linha NDJSON {idx} de /refs ambígua ou sem campo 'Ref' válido."
+        ))
+    }
 }
 
 #[derive(Default)]
@@ -1928,10 +1934,7 @@ where
                 Ok(ControlFlow::Continue(())) => {}
                 Ok(ControlFlow::Break(())) => {
                     self.stopped = true;
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::Interrupted,
-                        "NDJSON early stop",
-                    ));
+                    return Err(std::io::Error::other("NDJSON early stop"));
                 }
                 Err(msg) => {
                     self.error_msg = Some(msg.clone());
@@ -1963,10 +1966,7 @@ where
 {
     fn write(&mut self, mut slice: &[u8]) -> std::io::Result<usize> {
         if self.stopped {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::Interrupted,
-                "NDJSON early stop",
-            ));
+            return Err(std::io::Error::other("NDJSON early stop"));
         }
         let total = slice.len();
         while !slice.is_empty() {
