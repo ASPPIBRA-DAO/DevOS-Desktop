@@ -1,10 +1,12 @@
 import type {
   IpfsDaemonStatus,
   ManagedPinRecord,
+  IpfsBandwidthStats,
   IpfsCidCustodyStatus,
 } from '../platform/tauri';
 
 import React from 'react';
+import { renderToString } from 'react-dom/server';
 import { it, vi, expect, describe, afterEach } from 'vitest';
 
 import { IpfsBridge } from '../platform/tauri';
@@ -17,6 +19,7 @@ import {
   StorageProofCard,
   IpfsDaemonMetric,
   IpfsPinningStatus,
+  IPFSBandwidthChart,
 } from '../modules/ipfs';
 
 describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo Frontend)', () => {
@@ -35,6 +38,7 @@ describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo
     clearIpcMock('ipfs_start_daemon');
     clearIpcMock('ipfs_stop_daemon');
     clearIpcMock('ipfs_restart_daemon');
+    clearIpcMock('ipfs_get_bandwidth_stats');
   });
 
   describe('1. Contratos IPC & IpfsBridge', () => {
@@ -315,6 +319,91 @@ describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo
 
     it('deve instanciar a visão centralizada IpfsView', () => {
       expect(React.isValidElement(<IpfsView />)).toBe(true);
+    });
+
+    it('deve consultar largura de banda real via IpfsBridge.getBandwidthStats()', async () => {
+      const mockBw: IpfsBandwidthStats = {
+        total_in_bytes: 102400,
+        total_out_bytes: 51200,
+        rate_in_bytes_per_sec: 2048,
+        rate_out_bytes_per_sec: 1024,
+        bitswap_rate_in_bytes_per_sec: 1536,
+        bitswap_rate_out_bytes_per_sec: 512,
+        signaling_rate_in_bytes_per_sec: 512,
+        signaling_rate_out_bytes_per_sec: 512,
+        sampled_at_utc: '2026-12-17T16:00:00Z',
+      };
+
+      mockIpcResponse('ipfs_get_bandwidth_stats', mockBw);
+      const res = await IpfsBridge.getBandwidthStats();
+      expect(res.total_in_bytes).toBe(102400);
+      expect(res.bitswap_rate_in_bytes_per_sec).toBe(1536);
+      expect(res.signaling_rate_in_bytes_per_sec).toBe(512);
+    });
+
+    it('deve renderizar IPFSBandwidthChart nos estados offline, aguardando amostras e com série real', () => {
+      const offlineHtml = renderToString(
+        <IPFSBandwidthChart isNodeOnline={false} samples={[]} />
+      );
+      expect(offlineHtml).toContain('Nó IPFS offline');
+
+      const waitingHtml = renderToString(
+        <IPFSBandwidthChart isNodeOnline isPreviewMode={false} samples={[]} />
+      );
+      expect(waitingHtml).toContain('Aguardando primeiras amostras reais');
+
+      const samples = [
+        {
+          id: 'bw-1',
+          timestampMs: 1_700_000_000_000,
+          timestamp: '10:00:00',
+          inBytesPerSec: 4096,
+          outBytesPerSec: 2048,
+          signalingInBytesPerSec: 1024,
+          filesInBytesPerSec: 3072,
+          totalInBytes: 1048576,
+          totalOutBytes: 524288,
+        },
+        {
+          id: 'bw-2',
+          timestampMs: 1_700_000_003_000,
+          timestamp: '10:00:03',
+          inBytesPerSec: 8192,
+          outBytesPerSec: 4096,
+          signalingInBytesPerSec: 2048,
+          filesInBytesPerSec: 6144,
+          totalInBytes: 1073152,
+          totalOutBytes: 536576,
+        },
+      ];
+
+      const simpleHtml = renderToString(
+        <IPFSBandwidthChart
+          isNodeOnline
+          isPreviewMode={false}
+          samples={samples}
+          peerCount={7}
+          repoSizeBytes={2097152}
+          initialMode="simple"
+        />
+      );
+      expect(simpleHtml).toContain('Sinalização &amp; Rotas');
+      expect(simpleHtml).toContain('Conteúdo / Blocos');
+      expect(simpleHtml).toContain('Pares:');
+
+      const techHtml = renderToString(
+        <IPFSBandwidthChart
+          isNodeOnline
+          isPreviewMode={false}
+          samples={samples}
+          peerCount={7}
+          repoSizeBytes={2097152}
+          initialMode="technical"
+        />
+      );
+      expect(techHtml).toContain('Entrada (In)');
+      expect(techHtml).toContain('Saída (Out)');
+      expect(techHtml).toContain('Total In/Out:');
     });
   });
 });
