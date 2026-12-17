@@ -41,6 +41,7 @@
     "allow-ipfs-start-daemon",
     "allow-ipfs-stop-daemon",
     "allow-ipfs-restart-daemon",
+    "allow-ipfs-get-bandwidth-stats",
     "core:window:allow-set-fullscreen",
     "core:window:allow-is-fullscreen",
     "core:window:allow-center",
