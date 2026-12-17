@@ -30,11 +30,23 @@ pub async fn verify_cid_custody(
     };
 
     // 1. Identificar se o CID é gerenciado pelo DevOS no contexto ativo e buscar checksum original registrado
-    let current_context = DaemonManager::get_repo_context().await;
+    let current_context = DaemonManager::get_repo_context_with_client(client).await;
     let managed_record = find_managed_pin_in_context_async(valid_cid, &current_context).await?;
     let is_managed = managed_record.is_some();
     let registered_sha256 = match managed_record {
-        Some(r) => Some(validate_and_normalize_sha256(&r.original_sha256)?),
+        Some(r) => match validate_and_normalize_sha256(&r.original_sha256) {
+            Ok(norm) => Some(norm),
+            Err(e) => {
+                if normalized_explicit_sha.is_some() {
+                    log::warn!(
+                        "[IPFS Integrity] Registro legado/corrompido de original_sha256 para '{valid_cid}' ignorado por haver expected_sha256 explícito: {e}"
+                    );
+                    None
+                } else {
+                    return Err(e);
+                }
+            }
+        },
         None => None,
     };
 
@@ -65,6 +77,7 @@ pub async fn verify_cid_custody(
     // 4. Leitura offline opcional (/api/v0/cat?arg=<cid>&offline=true, sem teto total, apenas timeout de inatividade)
     // dedicada exclusivamente ao cálculo do SHA-256 de integridade quando os blocos locais estão presentes.
     let mut recovered_sha256 = None;
+    let mut cat_non_dir_failed = false;
     if dag_present_locally {
         let mut hasher = Sha256::new();
         match client.cat_to_sink(valid_cid, true, &mut hasher).await {
@@ -76,6 +89,7 @@ pub async fn verify_cid_custody(
             Err(cat_err) => {
                 let lower = cat_err.to_ascii_lowercase();
                 if !lower.contains("is a directory") {
+                    cat_non_dir_failed = true;
                     log::warn!(
                         "[IPFS Integrity] Leitura offline /cat falhou para {valid_cid} após /refs positivo: {cat_err}"
                     );
@@ -93,6 +107,7 @@ pub async fn verify_cid_custody(
                 IntegrityState::Failed
             }
         }
+        (None, Some(_)) if cat_non_dir_failed => IntegrityState::Failed,
         _ => IntegrityState::Pending,
     };
 
@@ -107,7 +122,10 @@ pub async fn verify_cid_custody(
             let count = outcome.providers.len() as u32;
             if count > 0 {
                 (AvailabilityState::ProvidersFound, count)
-            } else if !outcome.timed_out && outcome.peer_responses_count > 0 {
+            } else if !outcome.timed_out
+                && outcome.peer_responses_count > 0
+                && outcome.query_errors_count == 0
+            {
                 (AvailabilityState::Unavailable, 0)
             } else {
                 (AvailabilityState::Unverified, 0)
