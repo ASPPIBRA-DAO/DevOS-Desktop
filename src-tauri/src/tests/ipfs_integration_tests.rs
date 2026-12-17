@@ -5687,3 +5687,246 @@ async fn test_h1_f5_ipc_async_list_pins_storage_proof_and_app_shutting_down_bloc
     );
     reset_app_shutting_down_for_test();
 }
+
+// ---------------------------------------------------------------------------
+// Telemetria Real de Largura de Banda (/api/v0/stats/bw + Tauri ACL)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn test_bw_01_query_bandwidth_stats_isolates_bitswap_and_signaling() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let srv = tokio::spawn(async move {
+        for _ in 0..4 {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+
+            let (status, body) = if first.contains("bitswap%2F1.2.0")
+                || first.contains("bitswap/1.2.0")
+            {
+                (
+                    "200 OK",
+                    "{\"TotalIn\":5000,\"TotalOut\":2000,\"RateIn\":750.0,\"RateOut\":300.0}\n",
+                )
+            } else if first.contains("bitswap%2F1.1.0") || first.contains("bitswap/1.1.0") {
+                (
+                    "200 OK",
+                    "{\"TotalIn\":0,\"TotalOut\":0,\"RateIn\":50.0,\"RateOut\":0.0}\n",
+                )
+            } else if first.contains("bitswap%2F1.0.0") || first.contains("bitswap/1.0.0") {
+                (
+                    "500 Internal Server Error",
+                    "{\"Message\":\"protocol not active\"}\n",
+                )
+            } else {
+                (
+                    "200 OK",
+                    "{\"TotalIn\":123456,\"TotalOut\":654321,\"RateIn\":1000.0,\"RateOut\":500.0}\n",
+                )
+            };
+
+            let resp = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let stats = client
+        .query_bandwidth_stats()
+        .await
+        .expect("query_bandwidth_stats deve consolidar total e Bitswap");
+
+    assert_eq!(stats.total_in_bytes, 123_456);
+    assert_eq!(stats.total_out_bytes, 654_321);
+    assert!((stats.rate_in_bytes_per_sec - 1000.0).abs() < 1e-6);
+    assert!((stats.rate_out_bytes_per_sec - 500.0).abs() < 1e-6);
+    assert!((stats.bitswap_rate_in_bytes_per_sec - 800.0).abs() < 1e-6);
+    assert!((stats.bitswap_rate_out_bytes_per_sec - 300.0).abs() < 1e-6);
+    assert!((stats.signaling_rate_in_bytes_per_sec - 200.0).abs() < 1e-6);
+    assert!((stats.signaling_rate_out_bytes_per_sec - 200.0).abs() < 1e-6);
+    assert!(!stats.sampled_at_utc.is_empty());
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_bw_02_idle_zero_rates_skip_extra_bitswap_proto_queries() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let requests_srv = requests.clone();
+
+    let srv = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+            requests_srv.lock().unwrap().push(first);
+            let body = "{\"TotalIn\":10,\"TotalOut\":20,\"RateIn\":0.0,\"RateOut\":0.0}\n";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let stats = client.query_bandwidth_stats().await.unwrap();
+    assert_eq!(stats.rate_in_bytes_per_sec, 0.0);
+    assert_eq!(stats.bitswap_rate_in_bytes_per_sec, 0.0);
+    assert_eq!(stats.signaling_rate_in_bytes_per_sec, 0.0);
+    assert_eq!(
+        requests.lock().unwrap().len(),
+        1,
+        "Quando rate_in==0 e rate_out==0 não deve disparar chamadas ?proto= extras"
+    );
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_bw_03_omitted_fields_negatives_and_bitswap_clamp_to_zero() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let srv = tokio::spawn(async move {
+        // Chamada 1: campos omitidos ({}) -> tudo 0
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let body = "{}\n";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+        // Chamada 2: total negativo/positivo + bitswap > total -> clamp seguro
+        for _ in 0..4 {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+            let body = if first.contains("proto=") {
+                "{\"RateIn\":500.0,\"RateOut\":-12.0}\n"
+            } else {
+                "{\"TotalIn\":-5,\"TotalOut\":42,\"RateIn\":100.0,\"RateOut\":25.0}\n"
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+
+    let empty = client.query_bandwidth_stats().await.unwrap();
+    assert_eq!(empty.total_in_bytes, 0);
+    assert_eq!(empty.total_out_bytes, 0);
+    assert_eq!(empty.rate_in_bytes_per_sec, 0.0);
+
+    let clamped = client.query_bandwidth_stats().await.unwrap();
+    assert_eq!(clamped.total_in_bytes, 0);
+    assert_eq!(clamped.total_out_bytes, 42);
+    assert!((clamped.bitswap_rate_in_bytes_per_sec - 100.0).abs() < 1e-6);
+    assert_eq!(clamped.signaling_rate_in_bytes_per_sec, 0.0);
+    assert_eq!(clamped.bitswap_rate_out_bytes_per_sec, 0.0);
+    assert!((clamped.signaling_rate_out_bytes_per_sec - 25.0).abs() < 1e-6);
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_bw_04_disable_bandwidth_metrics_rpc_error_propagates_cleanly() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let srv = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let body =
+                "{\"Message\":\"bandwidth metrics are disabled\",\"Code\":0,\"Type\":\"error\"}\n";
+            let resp = format!(
+                "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let err = client.query_bandwidth_stats().await.unwrap_err();
+    assert!(
+        err.contains("bandwidth metrics are disabled"),
+        "Erro RPC deve propagar mensagem clara: {err}"
+    );
+
+    srv.abort();
+}
+
+#[test]
+fn test_bw_05_desktop_vault_capability_allows_ipfs_get_bandwidth_stats() {
+    let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let cap_path = manifest_dir.join("capabilities").join("desktop-vault.json");
+    let raw =
+        std::fs::read_to_string(&cap_path).expect("capabilities/desktop-vault.json deve existir");
+    let json: serde_json::Value =
+        serde_json::from_str(&raw).expect("desktop-vault.json deve ser JSON válido");
+    let perms = json["permissions"]
+        .as_array()
+        .expect("permissions deve ser array");
+    assert!(
+        perms
+            .iter()
+            .any(|p| p.as_str() == Some("allow-ipfs-get-bandwidth-stats")),
+        "capabilities/desktop-vault.json deve conter allow-ipfs-get-bandwidth-stats"
+    );
+}
