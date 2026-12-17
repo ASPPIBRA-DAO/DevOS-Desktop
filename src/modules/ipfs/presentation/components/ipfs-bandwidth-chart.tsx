@@ -1,5 +1,8 @@
+import type { IpfsBandwidthStats } from 'src/platform/tauri';
+import type { BandwidthDataPoint } from '../../hooks/use-ipfs-bandwidth';
+
 import { varAlpha } from 'minimal-shared/utils';
-import React, { useId, useRef, useMemo, useState, useEffect } from 'react';
+import React, { useId, useRef, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
@@ -16,29 +19,20 @@ import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 export type TimeframeOption = '5m' | '15m' | '1h' | '6h';
 export type ViewModeOption = 'simple' | 'technical';
 
-export interface BandwidthDataPoint {
-  id: string;
-  timestamp: string;
-  /** Velocidade de entrada total em Kb/s */
-  inKbps: number;
-  /** Velocidade de saída total em Kb/s */
-  outKbps: number;
-  /** Parcela de entrada referente apenas à sinalização/rotas (DHT/Peers) em Kb/s */
-  signalingInKbps: number;
-  /** Parcela de entrada referente a blocos de arquivos reais em Kb/s */
-  filesInKbps: number;
-  /** Rótulo curto em linguagem humana */
-  eventLabel: string;
-  /** Explicação clara para o usuário final */
-  eventDescription: string;
-  /** Indica pico normal de descoberta ou sincronização */
-  isPeak?: boolean;
-}
-
 export interface IPFSBandwidthChartProps {
-  /** Mantido para compatibilidade de interface */
+  /** Amostras reais coletadas de /api/v0/stats/bw */
+  samples?: BandwidthDataPoint[];
+  /** Última amostra bruta consolidada */
+  latestStats?: IpfsBandwidthStats | null;
+  /** Mensagem de erro de telemetria, quando houver */
+  metricsError?: string | null;
+  /** Indica se Swarm.DisableBandwidthMetrics está ativo no Kubo */
+  metricsDisabled?: boolean;
+  /** Indica execução em preview web fora do Tauri */
+  isPreviewMode?: boolean;
+  /** Quantidade de pares P2P conectados */
   peerCount?: number;
-  /** Mantido para compatibilidade de interface */
+  /** Tamanho atual do repositório local em bytes */
   repoSizeBytes?: number;
   /** Mantido para compatibilidade de interface */
   hostedStorageGb?: number;
@@ -54,13 +48,14 @@ export interface IPFSBandwidthChartProps {
 // Constantes e utilitários matemáticos
 // ----------------------------------------------------------------------
 
-const TIMEFRAME_POINT_COUNTS: Record<TimeframeOption, number> = {
-  '5m': 14,
-  '15m': 24,
-  '1h': 36,
-  '6h': 48,
+const TIMEFRAME_WINDOW_MS: Record<TimeframeOption, number> = {
+  '5m': 5 * 60 * 1000,
+  '15m': 15 * 60 * 1000,
+  '1h': 60 * 60 * 1000,
+  '6h': 6 * 60 * 60 * 1000,
 };
 
+const MAX_RENDERED_SVG_POINTS = 72;
 const TIMEFRAMES: TimeframeOption[] = ['5m', '15m', '1h', '6h'];
 
 const pingKeyframes = keyframes`
@@ -74,74 +69,44 @@ const pingKeyframes = keyframes`
   }
 `;
 
-function formatTimestamp(date: Date): string {
-  return `${String(date.getHours()).padStart(2, '0')}:${String(
-    date.getMinutes()
-  ).padStart(2, '0')}:${String(date.getSeconds()).padStart(2, '0')}`;
-}
-
-function formatSpeed(kbps: number): string {
-  if (kbps >= 1000) {
-    return `${(kbps / 1000).toFixed(2)} Mb/s`;
+function formatBytesPerSec(bytesPerSec: number): string {
+  const safe = Number.isFinite(bytesPerSec) && bytesPerSec >= 0 ? bytesPerSec : 0;
+  if (safe >= 1024 * 1024) {
+    return `${(safe / (1024 * 1024)).toFixed(2)} MB/s`;
   }
-  return `${Math.round(kbps)} Kb/s`;
+  if (safe >= 1024) {
+    return `${(safe / 1024).toFixed(1)} KB/s`;
+  }
+  return `${Math.round(safe)} B/s`;
 }
 
-/**
- * Gera uma série histórica inicial realista de telemetria IPFS
- */
-function generateTelemetrySeries(count = 48): BandwidthDataPoint[] {
-  const now = Date.now();
-  return Array.from({ length: count }, (_, idx) => {
-    const offsetSec = (count - 1 - idx) * 60;
-    const timestamp = formatTimestamp(new Date(now - offsetSec * 1000));
+function formatTotalBytes(bytes: number): string {
+  const safe = Number.isFinite(bytes) && bytes >= 0 ? bytes : 0;
+  if (safe >= 1024 * 1024 * 1024) {
+    return `${(safe / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  }
+  if (safe >= 1024 * 1024) {
+    return `${(safe / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  if (safe >= 1024) {
+    return `${(safe / 1024).toFixed(1)} KB`;
+  }
+  return `${Math.round(safe)} B`;
+}
 
-    if (idx === Math.max(2, Math.floor(count * 0.18))) {
-      return {
-        id: `pt-init-${idx}`,
-        timestamp,
-        inKbps: 640,
-        outKbps: 290,
-        signalingInKbps: 605,
-        filesInKbps: 35,
-        eventLabel: 'Descoberta Inicial de Pares',
-        eventDescription: 'Sincronização inicial de rotas DHT com nós vizinhos.',
-        isPeak: true,
-      };
-    }
-
-    if (idx === Math.floor(count * 0.72)) {
-      return {
-        id: `pt-dht-${idx}`,
-        timestamp,
-        inKbps: 560,
-        outKbps: 420,
-        signalingInKbps: 515,
-        filesInKbps: 45,
-        eventLabel: 'Atualização de Rotas (DHT)',
-        eventDescription: 'Troca periódica de endereços entre pares.',
-        isPeak: true,
-      };
-    }
-
-    const wave = Math.sin(idx * 0.65) * 42 + Math.cos(idx * 0.35) * 24;
-    const jitter = ((idx * 17) % 39) - 18;
-    const inKbps = Math.max(38, Math.round(115 + wave + jitter));
-    const outKbps = Math.max(16, Math.round(48 + Math.cos(idx * 0.55) * 22 + ((idx * 11) % 19)));
-    const filesInKbps = idx % 9 === 0 ? Math.round(inKbps * 0.14) : 0;
-    const signalingInKbps = Math.max(0, inKbps - filesInKbps);
-
-    return {
-      id: `pt-${idx}-${offsetSec}`,
-      timestamp,
-      inKbps,
-      outKbps,
-      signalingInKbps,
-      filesInKbps,
-      eventLabel: 'Manutenção de Rotas',
-      eventDescription: 'Sinalização leve mantendo conexão ativa com a rede.',
-    };
-  });
+function downsampleUniform(
+  data: BandwidthDataPoint[],
+  maxPoints: number
+): BandwidthDataPoint[] {
+  if (data.length <= maxPoints || maxPoints < 2) {
+    return data;
+  }
+  const result: BandwidthDataPoint[] = [];
+  const step = (data.length - 1) / (maxPoints - 1);
+  for (let i = 0; i < maxPoints; i++) {
+    result.push(data[Math.round(i * step)]);
+  }
+  return result;
 }
 
 type Point2D = { x: number; y: number };
@@ -202,6 +167,13 @@ function buildMonotoneSplinePath(pts: Point2D[]): string {
 // ----------------------------------------------------------------------
 
 export function IPFSBandwidthChart({
+  samples = [],
+  latestStats = null,
+  metricsError = null,
+  metricsDisabled = false,
+  isPreviewMode = false,
+  peerCount = 0,
+  repoSizeBytes = 0,
   isNodeOnline = true,
   isLive = true,
   initialTimeframe = '15m',
@@ -213,7 +185,6 @@ export function IPFSBandwidthChart({
   const isDark = resolvedMode === 'dark';
   const uid = useId().replace(/:/g, '');
 
-  const [series, setSeries] = useState<BandwidthDataPoint[]>(() => generateTelemetrySeries(48));
   const [timeframe, setTimeframe] = useState<TimeframeOption>(initialTimeframe);
   const [viewMode, setViewMode] = useState<ViewModeOption>(initialMode);
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
@@ -222,48 +193,25 @@ export function IPFSBandwidthChart({
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   const visibleData = useMemo(() => {
-    const count = TIMEFRAME_POINT_COUNTS[timeframe];
-    return series.slice(-count);
-  }, [series, timeframe]);
-
-  useEffect(() => {
-    if (!isLive) return undefined;
-
-    const timer = setInterval(() => {
-      setSeries((prev) => {
-        const timestamp = formatTimestamp(new Date());
-        const inKbps = isNodeOnline ? Math.round(70 + Math.random() * 95) : 0;
-        const outKbps = isNodeOnline ? Math.round(22 + Math.random() * 52) : 0;
-
-        const nextPoint: BandwidthDataPoint = {
-          id: `live-${Date.now()}`,
-          timestamp,
-          inKbps,
-          outKbps,
-          signalingInKbps: inKbps,
-          filesInKbps: 0,
-          eventLabel: isNodeOnline ? 'Sinalização Ativa' : 'Nó Offline',
-          eventDescription: isNodeOnline
-            ? 'Conexão ativa mantendo rotas atualizadas.'
-            : 'Daemon IPFS inativo no momento.',
-        };
-
-        return [...prev.slice(1), nextPoint];
-      });
-    }, 2400);
-
-    return () => clearInterval(timer);
-  }, [isLive, isNodeOnline]);
+    if (samples.length === 0) {
+      return [];
+    }
+    const windowMs = TIMEFRAME_WINDOW_MS[timeframe];
+    const referenceNow = samples[samples.length - 1].timestampMs;
+    const filtered = samples.filter((pt) => pt.timestampMs >= referenceNow - windowMs);
+    return downsampleUniform(filtered, MAX_RENDERED_SVG_POINTS);
+  }, [samples, timeframe]);
 
   const isInspecting = scrubIndex !== null || pinnedIndex !== null;
 
   const activeIdx = useMemo(() => {
+    if (visibleData.length === 0) return -1;
     if (scrubIndex !== null && scrubIndex < visibleData.length) return scrubIndex;
     if (pinnedIndex !== null && pinnedIndex < visibleData.length) return pinnedIndex;
     return visibleData.length - 1;
   }, [scrubIndex, pinnedIndex, visibleData.length]);
 
-  const activePoint = visibleData[activeIdx] || visibleData[visibleData.length - 1];
+  const activePoint = activeIdx >= 0 ? visibleData[activeIdx] : undefined;
 
   // Geometria SVG
   const width = 940;
@@ -278,23 +226,23 @@ export function IPFSBandwidthChart({
   const seriesA = useMemo(
     () =>
       viewMode === 'simple'
-        ? visibleData.map((d) => d.signalingInKbps)
-        : visibleData.map((d) => d.inKbps),
+        ? visibleData.map((d) => d.signalingInBytesPerSec)
+        : visibleData.map((d) => d.inBytesPerSec),
     [visibleData, viewMode]
   );
 
   const seriesB = useMemo(
     () =>
       viewMode === 'simple'
-        ? visibleData.map((d) => d.filesInKbps)
-        : visibleData.map((d) => d.outKbps),
+        ? visibleData.map((d) => d.filesInBytesPerSec)
+        : visibleData.map((d) => d.outBytesPerSec),
     [visibleData, viewMode]
   );
 
   // Escala Y limpa em múltiplos exatos (3 intervalos exatos: 0, 1/3, 2/3, max)
   const { maxSpeed, yTicks } = useMemo(() => {
-    const peakVal = Math.max(...seriesA, ...seriesB, 180);
-    const step = peakVal <= 300 ? 100 : peakVal <= 750 ? 250 : 500;
+    const peakVal = Math.max(...seriesA, ...seriesB, 1024);
+    const step = peakVal <= 3072 ? 1024 : peakVal <= 30720 ? 10240 : 65536;
     const top = Math.max(step * 3, Math.ceil(peakVal / step) * step);
     const tickCount = 3;
     const ticks = Array.from({ length: tickCount + 1 }, (_, i) => Math.round((top / tickCount) * i));
@@ -304,7 +252,7 @@ export function IPFSBandwidthChart({
   // Média da série principal na janela visível
   const avgPrimary = useMemo(() => {
     if (seriesA.length === 0) return 0;
-    return Math.round(seriesA.reduce((acc, v) => acc + v, 0) / seriesA.length);
+    return seriesA.reduce((acc, v) => acc + v, 0) / seriesA.length;
   }, [seriesA]);
 
   const coordsA = useMemo<Point2D[]>(
@@ -398,9 +346,17 @@ export function IPFSBandwidthChart({
   const primaryLabel = viewMode === 'simple' ? 'Sinalização & Rotas' : 'Entrada (In)';
   const secondaryLabel = viewMode === 'simple' ? 'Conteúdo / Blocos' : 'Saída (Out)';
   const activePrimaryValue =
-    viewMode === 'simple' ? (activePoint?.signalingInKbps ?? 0) : (activePoint?.inKbps ?? 0);
+    viewMode === 'simple'
+      ? (activePoint?.signalingInBytesPerSec ??
+        latestStats?.signaling_rate_in_bytes_per_sec ??
+        0)
+      : (activePoint?.inBytesPerSec ?? latestStats?.rate_in_bytes_per_sec ?? 0);
   const activeSecondaryValue =
-    viewMode === 'simple' ? (activePoint?.filesInKbps ?? 0) : (activePoint?.outKbps ?? 0);
+    viewMode === 'simple'
+      ? (activePoint?.filesInBytesPerSec ??
+        latestStats?.bitswap_rate_in_bytes_per_sec ??
+        0)
+      : (activePoint?.outBytesPerSec ?? latestStats?.rate_out_bytes_per_sec ?? 0);
 
   // Posição percentual do tooltip flutuante (evita corte nas laterais)
   const tooltipLeftPct = activeCoordA ? (activeCoordA.x / width) * 100 : 80;
@@ -659,7 +615,7 @@ export function IPFSBandwidthChart({
               variant="caption"
               sx={{ fontWeight: 800, color: primaryAccent, fontVariantNumeric: 'tabular-nums' }}
             >
-              {formatSpeed(activePrimaryValue)}
+              {formatBytesPerSec(activePrimaryValue)}
             </Typography>
           </Stack>
 
@@ -679,18 +635,39 @@ export function IPFSBandwidthChart({
               variant="caption"
               sx={{ fontWeight: 800, color: secondaryAccent, fontVariantNumeric: 'tabular-nums' }}
             >
-              {formatSpeed(activeSecondaryValue)}
+              {formatBytesPerSec(activeSecondaryValue)}
             </Typography>
           </Stack>
         </Stack>
 
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography
             variant="caption"
             sx={{ color: 'text.disabled', fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
           >
-            Média: <strong>{formatSpeed(avgPrimary)}</strong>
+            Média: <strong>{formatBytesPerSec(avgPrimary)}</strong>
           </Typography>
+          <Typography
+            variant="caption"
+            sx={{ color: 'text.disabled', fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
+          >
+            Pares: <strong>{peerCount}</strong> · Repo: <strong>{formatTotalBytes(repoSizeBytes)}</strong>
+          </Typography>
+          {viewMode === 'technical' && (activePoint || latestStats) && (
+            <Typography
+              variant="caption"
+              sx={{ color: 'text.disabled', fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
+            >
+              Total In/Out:{' '}
+              <strong>
+                {formatTotalBytes(activePoint?.totalInBytes ?? latestStats?.total_in_bytes ?? 0)}
+              </strong>{' '}
+              /{' '}
+              <strong>
+                {formatTotalBytes(activePoint?.totalOutBytes ?? latestStats?.total_out_bytes ?? 0)}
+              </strong>
+            </Typography>
+          )}
           {pinnedIndex !== null && (
             <Button
               size="small"
@@ -805,7 +782,7 @@ export function IPFSBandwidthChart({
                   fontWeight="600"
                   style={{ fontVariantNumeric: 'tabular-nums' }}
                 >
-                  {formatSpeed(val)}
+                  {formatBytesPerSec(val)}
                 </text>
               </g>
             );
@@ -957,6 +934,46 @@ export function IPFSBandwidthChart({
           )}
         </Box>
 
+        {/* Estado honesto quando offline, preview web, erro de métricas ou aquecendo coleta real */}
+        {(isPreviewMode || !isNodeOnline || metricsDisabled || Boolean(metricsError) || visibleData.length < 2) && (
+          <Box
+            sx={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              px: 3,
+              textAlign: 'center',
+              pointerEvents: 'none',
+            }}
+          >
+            <Box
+              sx={{
+                px: 2,
+                py: 1.25,
+                borderRadius: 1.5,
+                border: `1px solid ${subtleBorder}`,
+                bgcolor: pillBg,
+              }}
+            >
+              <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block' }}>
+                {isPreviewMode
+                  ? 'Telemetria P2P em tempo real disponível exclusivamente no aplicativo DevOS Desktop.'
+                  : !isNodeOnline
+                    ? 'Nó IPFS offline — ligue o daemon local para iniciar a coleta de largura de banda.'
+                    : metricsDisabled
+                      ? 'Métricas de largura de banda desabilitadas no Kubo (Swarm.DisableBandwidthMetrics).'
+                      : metricsError
+                        ? `Falha ao consultar /api/v0/stats/bw: ${metricsError}`
+                        : visibleData.length === 1
+                          ? '1 amostra real coletada — aguardando próxima leitura para traçar a curva ao vivo.'
+                          : 'Aguardando primeiras amostras reais de /api/v0/stats/bw...'}
+              </Typography>
+            </Box>
+          </Box>
+        )}
+
         {/* Tooltip flutuante em vidro ao passar o mouse ou fixar ponto */}
         {isInspecting && activePoint && activeCoordA && (
           <Box
@@ -993,19 +1010,6 @@ export function IPFSBandwidthChart({
               >
                 {activePoint.timestamp}
               </Typography>
-              {activePoint.isPeak && (
-                <Typography
-                  variant="caption"
-                  sx={{
-                    fontSize: '0.64rem',
-                    fontWeight: 800,
-                    color: 'warning.main',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  Pico
-                </Typography>
-              )}
             </Stack>
 
             <Typography
@@ -1018,7 +1022,9 @@ export function IPFSBandwidthChart({
                 mb: 0.75,
               }}
             >
-              {activePoint.eventLabel}
+              {viewMode === 'simple'
+                ? 'Tráfego P2P (Sinalização vs Blocos)'
+                : `Acumulado: ${formatTotalBytes(activePoint.totalInBytes)} In · ${formatTotalBytes(activePoint.totalOutBytes)} Out`}
             </Typography>
 
             <Stack spacing={0.4}>
@@ -1033,7 +1039,7 @@ export function IPFSBandwidthChart({
                   variant="caption"
                   sx={{ fontWeight: 800, color: 'text.primary', fontVariantNumeric: 'tabular-nums', fontSize: '0.72rem' }}
                 >
-                  {formatSpeed(activePrimaryValue)}
+                  {formatBytesPerSec(activePrimaryValue)}
                 </Typography>
               </Stack>
 
@@ -1048,7 +1054,7 @@ export function IPFSBandwidthChart({
                   variant="caption"
                   sx={{ fontWeight: 800, color: 'text.primary', fontVariantNumeric: 'tabular-nums', fontSize: '0.72rem' }}
                 >
-                  {formatSpeed(activeSecondaryValue)}
+                  {formatBytesPerSec(activeSecondaryValue)}
                 </Typography>
               </Stack>
             </Stack>
