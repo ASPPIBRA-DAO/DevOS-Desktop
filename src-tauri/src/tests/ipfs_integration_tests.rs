@@ -20,8 +20,8 @@ use crate::modules::ipfs::client::{
     parse_pin_verify_ndjson, parse_routing_findprovs_ndjson, validate_cid, validate_multiaddr,
 };
 use crate::modules::ipfs::daemon::{
-    DaemonManager, set_exclusive_repo_override_for_test, set_spawned_child_for_test,
-    set_spawned_repo_path_for_test,
+    DaemonManager, reset_app_shutting_down_for_test, set_exclusive_repo_override_for_test,
+    set_spawned_child_for_test, set_spawned_repo_path_for_test,
 };
 use crate::modules::ipfs::models::*;
 use crate::modules::ipfs::pinning::set_custom_catalog_dir;
@@ -44,6 +44,7 @@ impl GlobalIpfsTestGuard {
         set_exclusive_repo_override_for_test(None);
         set_spawned_child_for_test(None);
         set_spawned_repo_path_for_test(None);
+        reset_app_shutting_down_for_test();
         Self {
             _lock: lock,
             temp_dir: None,
@@ -58,6 +59,7 @@ impl GlobalIpfsTestGuard {
         set_exclusive_repo_override_for_test(None);
         set_spawned_child_for_test(None);
         set_spawned_repo_path_for_test(None);
+        reset_app_shutting_down_for_test();
         set_custom_catalog_dir(Some(dir.clone()));
 
         Self {
@@ -80,6 +82,7 @@ impl Drop for GlobalIpfsTestGuard {
         set_exclusive_repo_override_for_test(None);
         set_spawned_child_for_test(None);
         set_spawned_repo_path_for_test(None);
+        reset_app_shutting_down_for_test();
         if let Some(ref dir) = self.temp_dir {
             let _ = std::fs::remove_dir_all(dir);
         }
@@ -5030,6 +5033,7 @@ async fn test_h1_f1_dmn01_dmn02_shutdown_for_app_exit_fallback_kills_spawned_and
     DaemonManager::shutdown_for_app_exit(Duration::from_millis(120)).await;
     let elapsed = started.elapsed();
     drop(held_lock);
+    reset_app_shutting_down_for_test();
 
     assert!(
         elapsed < Duration::from_secs(1),
@@ -5460,4 +5464,226 @@ async fn test_h1_f3_con02_download_cleans_temp_on_stream_failure_and_sha_mismatc
     assert_eq!(count_devos_download_temps(&dir), 0);
 
     srv.abort();
+}
+
+// ---------------------------------------------------------------------------
+// Horizonte 1 — Fase 4: Integridade, Custódia e Parser /refs (CLI-05, INT-01, INT-02, INT-04)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn test_h1_f4_cli05_refs_parser_rejects_ambiguous_or_unknown_errors_and_accepts_empty_or_ref()
+{
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+
+    let bodies = [
+        "{}\n",
+        "{\"Ref\":\"\",\"Err\":\"\"}\n",
+        "{\"Ref\":\"\",\"Err\":\"permission denied on datastore\"}\n",
+        "{\"Ref\":\"\",\"Err\":\"merkledag: not found\"}\n",
+        "{\"Ref\":\"QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco\",\"Err\":\"\"}\n",
+        "",
+    ];
+
+    let srv = tokio::spawn(async move {
+        for body in bodies {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = sock.read(&mut buf).await;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            }
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    for (idx, expected) in [None, None, None, Some(false), Some(true), Some(true)]
+        .into_iter()
+        .enumerate()
+    {
+        let res = tokio::time::timeout(Duration::from_secs(2), client.verify_dag_refs_offline(cid))
+            .await
+            .unwrap_or_else(|_| panic!("CLI-05 caso {idx} não deveria travar"));
+        match expected {
+            None => assert!(res.is_err(), "CLI-05 caso {idx} deveria falhar: {res:?}"),
+            Some(flag) => assert_eq!(res, Ok(flag), "CLI-05 caso {idx} inesperado"),
+        }
+    }
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_h1_f4_int01_int02_int04_integrity_and_availability_classification() {
+    use crate::modules::ipfs::integrity::verify_cid_custody;
+    use crate::modules::ipfs::pinning::register_managed_pin;
+    use sha2::Sha256;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_h1_f4_int").await;
+    let cid = "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco";
+    let payload = b"dados_integros_h1_f4";
+    let expected_sha = format!("0x{}", hex::encode(Sha256::digest(payload)));
+
+    // Catálogo com original_sha256 corrompido: INT-02 deve tolerar se expected_sha256 explícito for válido
+    set_exclusive_repo_override_for_test(Some(false));
+    register_managed_pin(ManagedPinRecord {
+        cid: cid.to_string(),
+        name: "corrupt_sha_record.bin".to_string(),
+        original_sha256: "nao_eh_sha256".to_string(),
+        size_bytes: payload.len() as u64,
+        pinned_at_utc: "2026-12-16T00:00:00Z".to_string(),
+        pin_type: "recursive".to_string(),
+        origin: "devos_upload".to_string(),
+        repo_context: "shared_or_external".to_string(),
+    })
+    .unwrap();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let mode = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
+    let mode_srv = mode.clone();
+
+    let srv = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let first = String::from_utf8_lossy(&buf[..n])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string();
+            let cur_mode = mode_srv.load(std::sync::atomic::Ordering::SeqCst);
+
+            let (status, body): (&str, Vec<u8>) = if first.contains("/api/v0/pin/ls") {
+                (
+                    "200 OK",
+                    format!("{{\"Keys\":{{\"{cid}\":{{\"Type\":\"recursive\"}}}}}}").into_bytes(),
+                )
+            } else if first.contains("/api/v0/refs") {
+                ("200 OK", b"".to_vec())
+            } else if first.contains("/api/v0/cat") {
+                match cur_mode {
+                    0 => ("200 OK", payload.to_vec()),
+                    1 => (
+                        "500 Internal Server Error",
+                        b"{\"Message\":\"this dag node is a directory\"}".to_vec(),
+                    ),
+                    _ => (
+                        "500 Internal Server Error",
+                        b"{\"Message\":\"datastore: key not found\"}".to_vec(),
+                    ),
+                }
+            } else if first.contains("/api/v0/routing/findprovs") {
+                // peer_responses_count > 0 e query_errors_count > 0 com 0 provedores -> Unverified (INT-04)
+                (
+                    "200 OK",
+                    concat!(
+                        "{\"ID\":\"12D3KooWPeer\",\"Type\":1}\n",
+                        "{\"ID\":\"\",\"Type\":3,\"Extra\":\"dial backoff\"}\n"
+                    )
+                    .as_bytes()
+                    .to_vec(),
+                )
+            } else {
+                ("200 OK", b"{}".to_vec())
+            };
+
+            let hdr = format!(
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = sock.write_all(hdr.as_bytes()).await;
+            let _ = sock.write_all(&body).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+
+    // Modo 0: INT-02 (expected explícito vence registro corrompido) + INT-04 (Unverified em vez de Unavailable)
+    let r0 = verify_cid_custody(&client, cid, Some(expected_sha.clone()))
+        .await
+        .unwrap();
+    assert_eq!(r0.integrity, IntegrityState::Confirmed);
+    assert_eq!(r0.availability, AvailabilityState::Unverified);
+
+    // Modo 1: INT-01 ("is a directory" -> Pending)
+    mode.store(1, std::sync::atomic::Ordering::SeqCst);
+    let r1 = verify_cid_custody(&client, cid, Some(expected_sha.clone()))
+        .await
+        .unwrap();
+    assert_eq!(r1.integrity, IntegrityState::Pending);
+
+    // Modo 2: INT-01 (erro real em /cat com hash esperado -> Failed)
+    mode.store(2, std::sync::atomic::Ordering::SeqCst);
+    let r2 = verify_cid_custody(&client, cid, Some(expected_sha))
+        .await
+        .unwrap();
+    assert_eq!(r2.integrity, IntegrityState::Failed);
+
+    srv.abort();
+}
+
+// ---------------------------------------------------------------------------
+// Horizonte 1 — Fase 5: IPC Async, Storage Proof Stub e Bloqueio em Shutdown
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn test_h1_f5_ipc_async_list_pins_storage_proof_and_app_shutting_down_blocks_restart() {
+    use crate::modules::ipfs::daemon::reset_app_shutting_down_for_test;
+    use crate::modules::ipfs::pinning::register_managed_pin;
+
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_h1_f5_ipc").await;
+
+    // 1. XF-04a: ipfs_list_managed_pins usa variante assíncrona sem bloquear runtime
+    register_managed_pin(ManagedPinRecord {
+        cid: "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco".to_string(),
+        name: "f5_ipc.bin".to_string(),
+        original_sha256: "0x".to_string() + &"c".repeat(64),
+        size_bytes: 128,
+        pinned_at_utc: "2026-12-17T00:00:00Z".to_string(),
+        pin_type: "recursive".to_string(),
+        origin: "devos_upload".to_string(),
+        repo_context: "shared_or_external".to_string(),
+    })
+    .unwrap();
+
+    let listed = ipfs_list_managed_pins()
+        .await
+        .expect("XF-04a: ipfs_list_managed_pins deve retornar catálogo assíncrono");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].name, "f5_ipc.bin");
+
+    // 2. XF-05 F1: execute_storage_proof preserva contrato determinístico v1
+    let proof = execute_storage_proof(StorageProofChallenge {
+        challenge_id: "chg-f5-01".to_string(),
+        cid: "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco".to_string(),
+        server_nonce: "nonce-123".to_string(),
+        deadline_utc: "2026-12-17T01:00:00Z".to_string(),
+    })
+    .await
+    .expect("execute_storage_proof stub v1 deve manter contrato");
+    assert_eq!(proof.challenge_id, "chg-f5-01");
+    assert!(proof.proof_hash.starts_with("0x"));
+    assert_eq!(proof.signature, proof.proof_hash[..34]);
+
+    // 3. DMN-01 / DMN-02: após shutdown_for_app_exit, restart_daemon é bloqueado por APP_SHUTTING_DOWN
+    DaemonManager::shutdown_for_app_exit(Duration::from_millis(100)).await;
+    let restart_err = DaemonManager::restart_daemon().await.unwrap_err();
+    assert!(
+        restart_err.to_lowercase().contains("encerramento"),
+        "restart_daemon deve ser bloqueado durante APP_SHUTTING_DOWN: {restart_err}"
+    );
+    reset_app_shutting_down_for_test();
 }
