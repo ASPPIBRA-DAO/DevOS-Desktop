@@ -6,9 +6,11 @@ export interface IpfsDaemonStatus {
   running: boolean;
   peer_id?: string;
   repo_size_bytes?: number;
+  storage_max_bytes?: number;
   peers_count?: number;
   version?: string;
   origin?: 'DevOsSpawned' | 'External' | 'Offline' | string;
+  addresses?: string[];
 }
 
 export interface StorageProofChallenge {
