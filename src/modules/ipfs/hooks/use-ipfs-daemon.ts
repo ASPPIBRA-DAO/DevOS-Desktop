@@ -17,6 +17,8 @@ export interface UseIpfsDaemonReturn {
   peerId: string | null;
   peersCount: number;
   repoSizeBytes: number;
+  storageMaxBytes: number;
+  addresses: string[];
   version: string | null;
   origin: string | null;
   isDevOsSpawned: boolean;
@@ -185,6 +187,8 @@ export function useIpfsDaemon(pollIntervalMs = 5000): UseIpfsDaemonReturn {
     peerId: status?.peer_id ?? null,
     peersCount: status?.peers_count ?? 0,
     repoSizeBytes: status?.repo_size_bytes ?? 0,
+    storageMaxBytes: status?.storage_max_bytes ?? 0,
+    addresses: status?.addresses ?? [],
     version: status?.version ?? null,
     origin,
     isDevOsSpawned,
