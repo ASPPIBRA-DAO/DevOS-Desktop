@@ -44,10 +44,9 @@ pub async fn batch_fetch_wallet_balances(
     let mut tasks = Vec::with_capacity(wallets.len());
 
     for q in wallets {
-        let permit = Arc::clone(&semaphore)
-            .acquire_owned()
-            .await
-            .map_err(|_| "MONITORING_ERR_SEMAPHORE: falha ao adquirir permissão de consulta RPC.".to_string())?;
+        let permit = Arc::clone(&semaphore).acquire_owned().await.map_err(|_| {
+            "MONITORING_ERR_SEMAPHORE: falha ao adquirir permissão de consulta RPC.".to_string()
+        })?;
 
         tasks.push(tokio::spawn(async move {
             let _permit = permit;
@@ -57,9 +56,9 @@ pub async fn batch_fetch_wallet_balances(
 
     let mut reports = Vec::with_capacity(tasks.len());
     for task in tasks {
-        let report = task
-            .await
-            .map_err(|_| "MONITORING_ERR_TASK: falha interna durante consulta RPC em lote.".to_string())?;
+        let report = task.await.map_err(|_| {
+            "MONITORING_ERR_TASK: falha interna durante consulta RPC em lote.".to_string()
+        })?;
         reports.push(report);
     }
 
