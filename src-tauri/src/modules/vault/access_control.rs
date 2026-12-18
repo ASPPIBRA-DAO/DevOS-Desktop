@@ -1166,8 +1166,7 @@ mod tests {
         assert!(VaultHeaderV2::init("ValidMasterPassword#2026", "").is_err());
         assert!(VaultHeaderV2::init("ValidMasterPassword#2026", "   ").is_err());
 
-        let (header, _) =
-            VaultHeaderV2::init("ValidMasterPassword#2026", "br.aspp.devos").unwrap();
+        let (header, _) = VaultHeaderV2::init("ValidMasterPassword#2026", "br.aspp.devos").unwrap();
         assert!(header.unlock("", "br.aspp.devos").is_err());
         assert!(header.unlock("ValidMasterPassword#2026", "").is_err());
         assert!(
@@ -1271,7 +1270,11 @@ mod tests {
         let (mut header, _) = VaultHeaderV2::init(password, app_id).unwrap();
         header.created_at = "2026-01-01T00:00:00+00:00".to_string();
 
-        assert!(header.rotate_password(password, "   \t\n ", app_id).is_err());
+        assert!(
+            header
+                .rotate_password(password, "   \t\n ", app_id)
+                .is_err()
+        );
 
         let rotated = header
             .rotate_password(password, new_password, app_id)
