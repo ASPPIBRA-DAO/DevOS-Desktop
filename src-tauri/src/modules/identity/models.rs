@@ -569,7 +569,16 @@ pub fn validate_cpf(raw: &str) -> Result<String, &'static str> {
 
     Ok(format!(
         "{}{}{}.{}{}{}.{}{}{}-{}{}",
-        nums[0], nums[1], nums[2], nums[3], nums[4], nums[5], nums[6], nums[7], nums[8], nums[9],
+        nums[0],
+        nums[1],
+        nums[2],
+        nums[3],
+        nums[4],
+        nums[5],
+        nums[6],
+        nums[7],
+        nums[8],
+        nums[9],
         nums[10]
     ))
 }
@@ -611,7 +620,9 @@ pub fn validate_cnpj(raw: &str) -> Result<String, &'static str> {
     }
 
     if !bytes[12].is_ascii_digit() || !bytes[13].is_ascii_digit() {
-        return Err("Os dois últimos caracteres do CNPJ devem ser dígitos verificadores numéricos.");
+        return Err(
+            "Os dois últimos caracteres do CNPJ devem ser dígitos verificadores numéricos.",
+        );
     }
 
     if bytes.iter().all(|&b| b == bytes[0]) {
@@ -634,7 +645,11 @@ pub fn validate_cnpj(raw: &str) -> Result<String, &'static str> {
 
     // 2º Dígito Verificador (pesos: 6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3)
     const WEIGHTS2: [u32; 12] = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3];
-    let sum2: u32 = values.iter().zip(WEIGHTS2).map(|(&v, w)| v * w).sum::<u32>()
+    let sum2: u32 = values
+        .iter()
+        .zip(WEIGHTS2)
+        .map(|(&v, w)| v * w)
+        .sum::<u32>()
         + (expected_d1 * 2);
     let rem2 = sum2 % 11;
     let expected_d2 = if rem2 < 2 { 0 } else { 11 - rem2 };
@@ -642,8 +657,8 @@ pub fn validate_cnpj(raw: &str) -> Result<String, &'static str> {
         return Err("Dígito verificador do CNPJ inválido.");
     }
 
-    let normalized = std::str::from_utf8(&bytes)
-        .map_err(|_| "O CNPJ contém caracteres inválidos.")?;
+    let normalized =
+        std::str::from_utf8(&bytes).map_err(|_| "O CNPJ contém caracteres inválidos.")?;
     Ok(format!(
         "{}.{}.{}/{}-{}",
         &normalized[0..2],
@@ -748,29 +763,73 @@ pub fn calculate_completeness_score(profile: &UserProfileDto) -> u32 {
     let mut score = 0u32;
 
     if profile.person_type == PERSON_TYPE_PJ {
-        if filled(&profile.company_name) { score += 20; }
-        if filled(&profile.cnpj) { score += 20; }
-        if filled(&profile.legal_representative) { score += 15; }
-        if filled(&profile.legal_representative_cpf) { score += 10; }
-        if filled(&profile.email) { score += 10; }
-        if filled(&profile.phone_number) { score += 5; }
-        if filled(&profile.zip_code) { score += 5; }
-        if filled(&profile.city) && filled(&profile.state) { score += 5; }
-        if filled(&profile.address) { score += 5; }
-        if filled(&profile.occupation) { score += 5; }
+        if filled(&profile.company_name) {
+            score += 20;
+        }
+        if filled(&profile.cnpj) {
+            score += 20;
+        }
+        if filled(&profile.legal_representative) {
+            score += 15;
+        }
+        if filled(&profile.legal_representative_cpf) {
+            score += 10;
+        }
+        if filled(&profile.email) {
+            score += 10;
+        }
+        if filled(&profile.phone_number) {
+            score += 5;
+        }
+        if filled(&profile.zip_code) {
+            score += 5;
+        }
+        if filled(&profile.city) && filled(&profile.state) {
+            score += 5;
+        }
+        if filled(&profile.address) {
+            score += 5;
+        }
+        if filled(&profile.occupation) {
+            score += 5;
+        }
     } else {
-        if filled(&profile.first_name) { score += 10; }
-        if filled(&profile.last_name) { score += 10; }
-        if filled(&profile.cpf) { score += 20; }
-        if filled(&profile.birth_date) { score += 10; }
-        if filled(&profile.rg) || filled(&profile.cnh) { score += 10; }
-        if filled(&profile.mother_name) { score += 5; }
-        if filled(&profile.email) { score += 10; }
-        if filled(&profile.phone_number) { score += 5; }
-        if filled(&profile.zip_code) { score += 5; }
-        if filled(&profile.city) && filled(&profile.state) { score += 5; }
-        if filled(&profile.address) { score += 5; }
-        if filled(&profile.occupation) || filled(&profile.about) { score += 5; }
+        if filled(&profile.first_name) {
+            score += 10;
+        }
+        if filled(&profile.last_name) {
+            score += 10;
+        }
+        if filled(&profile.cpf) {
+            score += 20;
+        }
+        if filled(&profile.birth_date) {
+            score += 10;
+        }
+        if filled(&profile.rg) || filled(&profile.cnh) {
+            score += 10;
+        }
+        if filled(&profile.mother_name) {
+            score += 5;
+        }
+        if filled(&profile.email) {
+            score += 10;
+        }
+        if filled(&profile.phone_number) {
+            score += 5;
+        }
+        if filled(&profile.zip_code) {
+            score += 5;
+        }
+        if filled(&profile.city) && filled(&profile.state) {
+            score += 5;
+        }
+        if filled(&profile.address) {
+            score += 5;
+        }
+        if filled(&profile.occupation) || filled(&profile.about) {
+            score += 5;
+        }
     }
 
     score.min(100)
@@ -896,9 +955,15 @@ mod tests {
             "a\u{FEFF}b",
             "a\u{E0041}b",
         ] {
-            assert!(contains_dangerous_control_or_bidi(s), "deveria rejeitar {:?}", s);
+            assert!(
+                contains_dangerous_control_or_bidi(s),
+                "deveria rejeitar {:?}",
+                s
+            );
         }
-        assert!(!contains_dangerous_control_or_bidi("José & Cia.\nLinha 2\tTab"));
+        assert!(!contains_dangerous_control_or_bidi(
+            "José & Cia.\nLinha 2\tTab"
+        ));
     }
 
     #[test]
@@ -930,9 +995,8 @@ mod tests {
 
     #[test]
     fn test_profile_dto_tolerates_payload_missing_fields() {
-        let dto: UserProfileDto =
-            serde_json::from_str(r#"{"personType":"PF","username":"abc"}"#)
-                .expect("payload antigo deve ser aceito");
+        let dto: UserProfileDto = serde_json::from_str(r#"{"personType":"PF","username":"abc"}"#)
+            .expect("payload antigo deve ser aceito");
         assert_eq!(dto.username, "abc");
         assert_eq!(dto.nationality, "Brasileira");
         assert!(dto.linked_providers.is_empty());
