@@ -179,6 +179,15 @@ export function IpfsSwarmPeersPanel({
   const warningColor = theme.vars?.palette.warning.main ?? theme.palette.warning.main;
   const errorColor = theme.vars?.palette.error.main ?? theme.palette.error.main;
 
+  const greyTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.grey['500Channel'], opacity)
+      : alpha(theme.palette.grey[500], opacity);
+  const paperTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.background.paperChannel, opacity)
+      : alpha(theme.palette.background.paper, opacity);
+
   const totalCount = snapshot?.total_count ?? 0;
   const inboundCount = snapshot?.inbound_count ?? 0;
   const outboundCount = snapshot?.outbound_count ?? 0;
@@ -232,14 +241,16 @@ export function IpfsSwarmPeersPanel({
       {/* Cabeçalho e KPIs inline */}
       <Stack
         direction={{ xs: 'column', lg: 'row' }}
-        justifyContent="space-between"
-        alignItems={{ xs: 'flex-start', lg: 'center' }}
         spacing={2}
-        sx={{ mb: 2.5 }}
+        sx={{
+          mb: 2.5,
+          justifyContent: 'space-between',
+          alignItems: { xs: 'flex-start', lg: 'center' },
+        }}
       >
         <Box>
-          <Stack direction="row" spacing={1} alignItems="center">
-            <Typography variant="h6" fontWeight={700} color="text.primary">
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Typography variant="h6" sx={{ fontWeight: 700, color: 'text.primary' }}>
               Peers Conectados no Enxame
             </Typography>
             {isRefreshing && <CircularProgress size={14} thickness={5} />}
@@ -249,7 +260,12 @@ export function IpfsSwarmPeersPanel({
           </Typography>
         </Box>
 
-        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+        >
           <Chip
             size="small"
             label={`Total: ${totalCount}`}
@@ -312,7 +328,7 @@ export function IpfsSwarmPeersPanel({
                   disabled={!isNodeOnline || isLoading || isRefreshing}
                   aria-label="Atualizar peers do enxame"
                 >
-                  <Iconify icon="eva:refresh-fill" width={18} />
+                  <Iconify icon="solar:restart-bold" width={18} />
                 </IconButton>
               </span>
             </Tooltip>
@@ -337,12 +353,14 @@ export function IpfsSwarmPeersPanel({
       {isNodeOnline && (
         <Stack
           direction={{ xs: 'column', md: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'stretch', md: 'center' }}
           spacing={1.5}
-          sx={{ mb: 2 }}
+          sx={{
+            mb: 2,
+            justifyContent: 'space-between',
+            alignItems: { xs: 'stretch', md: 'center' },
+          }}
         >
-          <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+          <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
             {FILTER_OPTIONS.map((opt) => {
               const selected = filter === opt.value;
               return (
@@ -387,12 +405,12 @@ export function IpfsSwarmPeersPanel({
             px: 3,
             textAlign: 'center',
             borderRadius: 2.5,
-            border: `1px dashed ${varAlpha(theme.vars.palette.grey['500Channel'], 0.24)}`,
-            bgcolor: varAlpha(theme.vars.palette.grey['500Channel'], 0.04),
+            border: `1px dashed ${greyTint(0.24)}`,
+            bgcolor: greyTint(0.04),
           }}
         >
-          <Iconify icon="solar:server-square-cloud-bold-duotone" width={36} sx={{ mb: 1, opacity: 0.7 }} />
-          <Typography variant="subtitle1" fontWeight={700} color="text.primary">
+          <Iconify icon="solar:server-square-bold-duotone" width={36} sx={{ mb: 1, opacity: 0.7 }} />
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
             Nó IPFS offline
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: onStartNode ? 2 : 0 }}>
@@ -408,7 +426,7 @@ export function IpfsSwarmPeersPanel({
                 isStartingNode ? (
                   <CircularProgress size={14} color="inherit" />
                 ) : (
-                  <Iconify icon="eva:power-outline" width={16} />
+                  <Iconify icon="solar:play-circle-bold" width={16} />
                 )
               }
             >
@@ -417,7 +435,11 @@ export function IpfsSwarmPeersPanel({
           )}
         </Box>
       ) : isLoading && !snapshot ? (
-        <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="center" sx={{ py: 5 }}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          sx={{ py: 5, alignItems: 'center', justifyContent: 'center' }}
+        >
           <CircularProgress size={20} />
           <Typography variant="body2" color="text.secondary">
             Consultando peers conectados no enxame Kubo...
@@ -430,10 +452,10 @@ export function IpfsSwarmPeersPanel({
             px: 3,
             textAlign: 'center',
             borderRadius: 2.5,
-            border: `1px dashed ${varAlpha(theme.vars.palette.grey['500Channel'], 0.24)}`,
+            border: `1px dashed ${greyTint(0.24)}`,
           }}
         >
-          <Typography variant="subtitle2" fontWeight={700} color="text.primary">
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
             Nenhum peer conectado no enxame
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -447,10 +469,10 @@ export function IpfsSwarmPeersPanel({
             px: 3,
             textAlign: 'center',
             borderRadius: 2.5,
-            border: `1px dashed ${varAlpha(theme.vars.palette.grey['500Channel'], 0.24)}`,
+            border: `1px dashed ${greyTint(0.24)}`,
           }}
         >
-          <Typography variant="subtitle2" fontWeight={700} color="text.primary" sx={{ mb: 0.5 }}>
+          <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 700, color: 'text.primary' }}>
             Nenhum peer encontrado para os filtros atuais
           </Typography>
           <Button
@@ -469,7 +491,7 @@ export function IpfsSwarmPeersPanel({
           sx={{
             maxHeight: 380,
             borderRadius: 2,
-            border: `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.16)}`,
+            border: `1px solid ${greyTint(0.16)}`,
           }}
         >
           <Table size="small" stickyHeader aria-label="Tabela de peers conectados no enxame">
@@ -477,7 +499,7 @@ export function IpfsSwarmPeersPanel({
               <TableRow>
                 <TableCell
                   sx={{
-                    bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.92),
+                    bgcolor: paperTint(0.92),
                     backdropFilter: 'blur(10px)',
                     fontWeight: 700,
                   }}
@@ -486,7 +508,7 @@ export function IpfsSwarmPeersPanel({
                 </TableCell>
                 <TableCell
                   sx={{
-                    bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.92),
+                    bgcolor: paperTint(0.92),
                     backdropFilter: 'blur(10px)',
                     fontWeight: 700,
                   }}
@@ -496,7 +518,7 @@ export function IpfsSwarmPeersPanel({
                 <TableCell
                   align="right"
                   sx={{
-                    bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.92),
+                    bgcolor: paperTint(0.92),
                     backdropFilter: 'blur(10px)',
                     fontWeight: 700,
                   }}
@@ -505,7 +527,7 @@ export function IpfsSwarmPeersPanel({
                 </TableCell>
                 <TableCell
                   sx={{
-                    bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.92),
+                    bgcolor: paperTint(0.92),
                     backdropFilter: 'blur(10px)',
                     fontWeight: 700,
                   }}
@@ -515,7 +537,7 @@ export function IpfsSwarmPeersPanel({
                 <TableCell
                   align="right"
                   sx={{
-                    bgcolor: varAlpha(theme.vars.palette.background.paperChannel, 0.92),
+                    bgcolor: paperTint(0.92),
                     backdropFilter: 'blur(10px)',
                     fontWeight: 700,
                   }}
@@ -540,7 +562,7 @@ export function IpfsSwarmPeersPanel({
                       sx={{ cursor: 'pointer' }}
                     >
                       <TableCell>
-                        <Stack direction="row" spacing={1.25} alignItems="center">
+                        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
                           <PeerIdenticon peerId={peer.peer_id} color={primaryColor} />
                           <Typography
                             variant="body2"
@@ -552,7 +574,11 @@ export function IpfsSwarmPeersPanel({
                       </TableCell>
 
                       <TableCell>
-                        <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap">
+                        <Stack
+                          direction="row"
+                          spacing={0.75}
+                          sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                        >
                           {transportBadges.map((badge) => (
                             <Chip
                               key={badge}
@@ -619,8 +645,7 @@ export function IpfsSwarmPeersPanel({
                         <Stack
                           direction="row"
                           spacing={0.5}
-                          justifyContent="flex-end"
-                          alignItems="center"
+                          sx={{ justifyContent: 'flex-end', alignItems: 'center' }}
                         >
                           {bitswapActive && (
                             <Chip
@@ -655,7 +680,7 @@ export function IpfsSwarmPeersPanel({
                               px: 1.5,
                               my: 0.75,
                               borderRadius: 1.5,
-                              bgcolor: varAlpha(theme.vars.palette.grey['500Channel'], 0.06),
+                              bgcolor: greyTint(0.06),
                             }}
                           >
                             <Stack spacing={0.75}>
@@ -675,7 +700,10 @@ export function IpfsSwarmPeersPanel({
                                 <strong>Muxer:</strong> {peer.muxer || 'Não informado'}
                               </Typography>
                               <Box>
-                                <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                                <Typography
+                                  variant="caption"
+                                  sx={{ color: 'text.secondary', fontWeight: 700 }}
+                                >
                                   Streams ativos ({peer.streams.length}):
                                 </Typography>
                                 {peer.streams.length === 0 ? (
@@ -686,9 +714,8 @@ export function IpfsSwarmPeersPanel({
                                   <Stack
                                     direction="row"
                                     spacing={0.5}
-                                    flexWrap="wrap"
                                     useFlexGap
-                                    sx={{ mt: 0.5 }}
+                                    sx={{ mt: 0.5, flexWrap: 'wrap' }}
                                   >
                                     {peer.streams.map((stream) => (
                                       <Chip
