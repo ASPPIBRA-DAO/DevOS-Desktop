@@ -14,11 +14,15 @@ pub struct IpfsDaemonStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repo_size_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub storage_max_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub peers_count: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub addresses: Option<Vec<String>>,
 }
 
 impl Default for IpfsDaemonStatus {
@@ -27,9 +31,11 @@ impl Default for IpfsDaemonStatus {
             running: false,
             peer_id: None,
             repo_size_bytes: None,
+            storage_max_bytes: None,
             peers_count: None,
             version: None,
             origin: None,
+            addresses: None,
         }
     }
 }
@@ -126,7 +132,6 @@ impl KuboRepoStatResponse {
     }
 
     /// Retorna `StorageMax` priorizando o campo achatado na raiz com fallback para `SizeStat.StorageMax`.
-    #[cfg(test)]
     pub fn effective_storage_max(&self) -> Option<u64> {
         self.storage_max
             .or_else(|| self.size_stat.as_ref().and_then(|s| s.storage_max))
