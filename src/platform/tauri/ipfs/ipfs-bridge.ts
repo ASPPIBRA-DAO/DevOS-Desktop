@@ -20,6 +20,9 @@ import type {
   StorageProofChallenge,
   IpfsAllPinsVerifyResult,
   IpfsBandwidthStats,
+  IpfsPeerDirection,
+  IpfsSwarmPeer,
+  IpfsSwarmPeersSnapshot,
 } from '../contracts/ipfs-contracts';
 
 import { invokeNative } from '../core/invoke';
@@ -47,6 +50,9 @@ export type {
   StorageProofChallenge,
   IpfsAllPinsVerifyResult,
   IpfsBandwidthStats,
+  IpfsPeerDirection,
+  IpfsSwarmPeer,
+  IpfsSwarmPeersSnapshot,
 };
 
 export const IpfsBridge = {
@@ -157,6 +163,13 @@ export const IpfsBridge = {
    */
   async getBandwidthStats(): Promise<IpfsBandwidthStats> {
     return invokeNative<IpfsBandwidthStats>('ipfs_get_bandwidth_stats');
+  },
+
+  /**
+   * Consulta peers conectados no enxame P2P com latência, direção e streams ativos
+   */
+  async getSwarmPeers(): Promise<IpfsSwarmPeersSnapshot> {
+    return invokeNative<IpfsSwarmPeersSnapshot>('ipfs_get_swarm_peers');
   },
 };
 
