@@ -12,9 +12,10 @@ use std::ops::ControlFlow;
 use std::time::Duration;
 
 use super::models::{
-    IpfsAllPinsVerifyResult, IpfsBandwidthStats, IpfsDaemonStatus, IpfsPinType, IpfsProviderPeer,
-    KUBO_ROUTING_EVENT_FINAL_PEER, KUBO_ROUTING_EVENT_PEER_RESPONSE, KUBO_ROUTING_EVENT_PROVIDER,
-    KUBO_ROUTING_EVENT_QUERY_ERROR, KuboAddResponse, KuboIdResponse, KuboPinAddResponse,
+    IpfsAllPinsVerifyResult, IpfsBandwidthStats, IpfsDaemonStatus, IpfsPeerDirection, IpfsPinType,
+    IpfsProviderPeer, IpfsSwarmPeer, IpfsSwarmPeersSnapshot, KUBO_ROUTING_EVENT_FINAL_PEER,
+    KUBO_ROUTING_EVENT_PEER_RESPONSE, KUBO_ROUTING_EVENT_PROVIDER, KUBO_ROUTING_EVENT_QUERY_ERROR,
+    KuboAddResponse, KuboConnectionDirection, KuboIdResponse, KuboPinAddResponse,
     KuboPinLsResponse, KuboPinRmResponse, KuboPinVerifyItem, KuboRefsItem, KuboRepoStatResponse,
     KuboRoutingEventType, KuboRoutingFindprovsItem, KuboRpcError, KuboStatsBwResponse,
     KuboSwarmPeersResponse, KuboVersionResponse, PinVerifyEvaluation, RoutingFindProvsOutcome,
@@ -23,6 +24,7 @@ use super::models::{
 pub const DEFAULT_KUBO_RPC_BASE_URL: &str = "http://127.0.0.1:5001/api/v0";
 
 const STATUS_TIMEOUT_SECS: u64 = 2;
+const SWARM_PEERS_DETAILED_TIMEOUT_SECS: u64 = 4;
 const REPO_STAT_FULL_TIMEOUT_SECS: u64 = 30;
 const CONNECT_TIMEOUT_SECS: u64 = 10;
 const STREAM_IDLE_TIMEOUT_SECS: u64 = 30;
@@ -277,6 +279,26 @@ impl KuboClient {
             "lista de peers",
         )
         .await
+    }
+
+    /// Consulta os peers conectados no enxame P2P com latência, direção e streams ativos.
+    pub async fn get_swarm_peers_detailed(&self) -> Result<IpfsSwarmPeersSnapshot, String> {
+        let resp: KuboSwarmPeersResponse = self
+            .rpc_json(
+                "swarm/peers",
+                &[
+                    ("latency", "true"),
+                    ("streams", "true"),
+                    ("direction", "true"),
+                    ("verbose", "true"),
+                ],
+                Duration::from_secs(SWARM_PEERS_DETAILED_TIMEOUT_SECS),
+                MAX_RPC_JSON_BODY_BYTES,
+                "peers detalhados do enxame",
+            )
+            .await?;
+
+        Ok(build_swarm_peers_snapshot(resp))
     }
 
     /// Consulta métricas de largura de banda no Kubo (`/api/v0/stats/bw`, opcionalmente filtrado por `?proto=`).
@@ -2583,4 +2605,277 @@ where
         offset += n;
     }
     Ok(())
+}
+
+/// Converte uma duração textual retornada pelo Kubo (ex.: `"17.42ms"`, `"1.25s"`, `"840µs"`, `"n/a"`)
+/// para milissegundos finitos não negativos.
+pub(crate) fn parse_kubo_latency_ms(raw: Option<&str>) -> Option<f64> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("n/a")
+        || trimmed.eq_ignore_ascii_case("na")
+        || trimmed.starts_with('-')
+    {
+        return None;
+    }
+
+    let mut idx = 0;
+    let bytes = trimmed.as_bytes();
+    let mut total_ms = 0.0_f64;
+    let mut parsed_any = false;
+
+    while idx < trimmed.len() {
+        let num_start = idx;
+        while idx < bytes.len() && (bytes[idx].is_ascii_digit() || bytes[idx] == b'.') {
+            idx += 1;
+        }
+        if idx == num_start {
+            return None;
+        }
+        let value: f64 = trimmed[num_start..idx].parse().ok()?;
+        if !value.is_finite() || value < 0.0 {
+            return None;
+        }
+
+        let unit_start = idx;
+        let rest = &trimmed[unit_start..];
+        let mut unit_end = unit_start;
+        for (byte_offset, ch) in rest.char_indices() {
+            if ch.is_ascii_digit() || ch == '.' {
+                break;
+            }
+            unit_end = unit_start + byte_offset + ch.len_utf8();
+        }
+        if unit_end == unit_start {
+            return None;
+        }
+
+        let unit = &trimmed[unit_start..unit_end];
+        let factor_ms = match unit {
+            "ns" => 1e-6,
+            "µs" | "μs" | "us" => 1e-3,
+            "ms" => 1.0,
+            "s" => 1_000.0,
+            "m" => 60_000.0,
+            "h" => 3_600_000.0,
+            _ => return None,
+        };
+        total_ms += value * factor_ms;
+        parsed_any = true;
+        idx = unit_end;
+    }
+
+    if parsed_any && total_ms.is_finite() && total_ms >= 0.0 {
+        Some(total_ms)
+    } else {
+        None
+    }
+}
+
+fn map_kubo_direction(direction: Option<KuboConnectionDirection>) -> IpfsPeerDirection {
+    match direction {
+        Some(KuboConnectionDirection::Inbound) => IpfsPeerDirection::Inbound,
+        Some(KuboConnectionDirection::Outbound) => IpfsPeerDirection::Outbound,
+        Some(KuboConnectionDirection::Unknown) | None => IpfsPeerDirection::Unknown,
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn parse_kubo_direction_value(raw: Option<&serde_json::Value>) -> IpfsPeerDirection {
+    let Some(val) = raw else {
+        return IpfsPeerDirection::Unknown;
+    };
+    let parsed: Option<KuboConnectionDirection> = serde_json::from_value(val.clone()).ok();
+    map_kubo_direction(parsed)
+}
+
+fn normalize_peer_streams(streams: Option<Vec<super::models::KuboStreamInfo>>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for item in streams.unwrap_or_default() {
+        let Some(proto) = item.protocol else {
+            continue;
+        };
+        let cleaned = proto.trim();
+        if cleaned.is_empty() {
+            continue;
+        }
+        if seen.insert(cleaned.to_string()) {
+            out.push(cleaned.to_string());
+        }
+    }
+    out.sort_by(|a, b| {
+        let a_bitswap = a.to_ascii_lowercase().contains("bitswap");
+        let b_bitswap = b.to_ascii_lowercase().contains("bitswap");
+        b_bitswap.cmp(&a_bitswap).then_with(|| a.cmp(b))
+    });
+    out
+}
+
+fn build_swarm_peers_snapshot(resp: KuboSwarmPeersResponse) -> IpfsSwarmPeersSnapshot {
+    let mut peers = Vec::new();
+    let mut inbound_count = 0usize;
+    let mut outbound_count = 0usize;
+    let mut bitswap_count = 0usize;
+    let mut relay_count = 0usize;
+
+    for raw in resp.peers.unwrap_or_default() {
+        let peer_id = raw.peer.unwrap_or_default().trim().to_string();
+        if peer_id.is_empty() {
+            continue;
+        }
+        let addr = raw.addr.unwrap_or_default().trim().to_string();
+        let latency_ms = parse_kubo_latency_ms(raw.latency.as_deref());
+        let direction = map_kubo_direction(raw.direction);
+        let muxer = raw.muxer.unwrap_or_default().trim().to_string();
+        let streams = normalize_peer_streams(raw.streams);
+
+        match direction {
+            IpfsPeerDirection::Inbound => inbound_count += 1,
+            IpfsPeerDirection::Outbound => outbound_count += 1,
+            IpfsPeerDirection::Unknown => {}
+        }
+        if streams
+            .iter()
+            .any(|s| s.to_ascii_lowercase().contains("bitswap"))
+        {
+            bitswap_count += 1;
+        }
+        if addr.contains("/p2p-circuit") {
+            relay_count += 1;
+        }
+
+        peers.push(IpfsSwarmPeer {
+            peer_id,
+            addr,
+            latency_ms,
+            direction,
+            muxer,
+            streams,
+        });
+    }
+
+    peers.sort_by(|a, b| match (a.latency_ms, b.latency_ms) {
+        (Some(la), Some(lb)) => la.total_cmp(&lb).then_with(|| a.peer_id.cmp(&b.peer_id)),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => a.peer_id.cmp(&b.peer_id),
+    });
+
+    let total_count = peers.len();
+    let collected_at_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+
+    IpfsSwarmPeersSnapshot {
+        peers,
+        total_count,
+        inbound_count,
+        outbound_count,
+        bitswap_count,
+        relay_count,
+        collected_at_ms,
+    }
+}
+
+#[cfg(test)]
+mod swarm_peers_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn test_parse_kubo_latency_ms_units_and_invalid_values() {
+        assert!((parse_kubo_latency_ms(Some("17.42ms")).unwrap() - 17.42).abs() < 1e-6);
+        assert!((parse_kubo_latency_ms(Some("1.25s")).unwrap() - 1250.0).abs() < 1e-6);
+        assert!((parse_kubo_latency_ms(Some("840µs")).unwrap() - 0.84).abs() < 1e-6);
+        assert!((parse_kubo_latency_ms(Some("850us")).unwrap() - 0.85).abs() < 1e-6);
+        assert!((parse_kubo_latency_ms(Some("500ns")).unwrap() - 0.0005).abs() < 1e-8);
+        assert!((parse_kubo_latency_ms(Some("1m2s")).unwrap() - 62_000.0).abs() < 1e-6);
+        assert_eq!(parse_kubo_latency_ms(Some("n/a")), None);
+        assert_eq!(parse_kubo_latency_ms(Some("")), None);
+        assert_eq!(parse_kubo_latency_ms(Some("-5ms")), None);
+        assert_eq!(parse_kubo_latency_ms(None), None);
+    }
+
+    #[test]
+    fn test_parse_kubo_direction_variants() {
+        assert_eq!(
+            parse_kubo_direction_value(Some(&json!(1))),
+            IpfsPeerDirection::Inbound
+        );
+        assert_eq!(
+            parse_kubo_direction_value(Some(&json!("inbound"))),
+            IpfsPeerDirection::Inbound
+        );
+        assert_eq!(
+            parse_kubo_direction_value(Some(&json!(2))),
+            IpfsPeerDirection::Outbound
+        );
+        assert_eq!(
+            parse_kubo_direction_value(Some(&json!("outbound"))),
+            IpfsPeerDirection::Outbound
+        );
+        assert_eq!(
+            parse_kubo_direction_value(Some(&json!(0))),
+            IpfsPeerDirection::Unknown
+        );
+        assert_eq!(
+            parse_kubo_direction_value(Some(&json!("unknown"))),
+            IpfsPeerDirection::Unknown
+        );
+        assert_eq!(parse_kubo_direction_value(None), IpfsPeerDirection::Unknown);
+    }
+
+    #[test]
+    fn test_build_swarm_peers_snapshot_dedups_sorts_and_handles_null_peers() {
+        let null_resp: KuboSwarmPeersResponse =
+            serde_json::from_str(r#"{"Peers": null}"#).expect("JSON válido");
+        let empty = build_swarm_peers_snapshot(null_resp);
+        assert_eq!(empty.total_count, 0);
+        assert!(empty.peers.is_empty());
+
+        let resp: KuboSwarmPeersResponse = serde_json::from_value(json!({
+            "Peers": [
+                {
+                    "Peer": "12D3KooWPeerSlow",
+                    "Addr": "/ip4/1.2.3.4/tcp/4001/p2p-circuit",
+                    "Latency": "n/a",
+                    "Direction": 1,
+                    "Muxer": "yamux",
+                    "Streams": [
+                        {"Protocol": "/ipfs/id/1.0.0"},
+                        {"Protocol": "/ipfs/bitswap/1.2.0"},
+                        {"Protocol": "/ipfs/bitswap/1.2.0"},
+                        {"Protocol": ""}
+                    ]
+                },
+                {
+                    "Peer": "12D3KooWPeerFast",
+                    "Addr": "/ip4/5.6.7.8/udp/4001/quic-v1",
+                    "Latency": "12.5ms",
+                    "Direction": "outbound",
+                    "Muxer": "",
+                    "Streams": [{"Protocol": "/ipfs/kad/1.0.0"}]
+                }
+            ]
+        }))
+        .expect("JSON válido");
+
+        let snap = build_swarm_peers_snapshot(resp);
+        assert_eq!(snap.total_count, 2);
+        assert_eq!(snap.inbound_count, 1);
+        assert_eq!(snap.outbound_count, 1);
+        assert_eq!(snap.bitswap_count, 1);
+        assert_eq!(snap.relay_count, 1);
+        assert_eq!(snap.peers[0].peer_id, "12D3KooWPeerFast");
+        assert_eq!(snap.peers[1].peer_id, "12D3KooWPeerSlow");
+        assert_eq!(
+            snap.peers[1].streams,
+            vec![
+                "/ipfs/bitswap/1.2.0".to_string(),
+                "/ipfs/id/1.0.0".to_string()
+            ]
+        );
+    }
 }
