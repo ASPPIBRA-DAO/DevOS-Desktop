@@ -162,9 +162,7 @@ impl CreationSessionStore {
     fn sweep(map: &mut SessionMap, pending_ttl: Duration) {
         map.retain(|_, s| match s.state {
             SessionState::Pending => s.created_at.elapsed() <= pending_ttl,
-            SessionState::Reserved => s
-                .reserved_at
-                .is_some_and(|t| t.elapsed() <= RESERVED_TTL),
+            SessionState::Reserved => s.reserved_at.is_some_and(|t| t.elapsed() <= RESERVED_TTL),
         });
     }
 
@@ -506,7 +504,10 @@ mod tests {
             1,
             "arbitrum-one",
         );
-        assert!(matches!(res_branch, Err(SessionError::InvalidParameters(_))));
+        assert!(matches!(
+            res_branch,
+            Err(SessionError::InvalidParameters(_))
+        ));
 
         let huge_target = "A".repeat(129);
         let res_meta = store.create_session_with_metadata(
