@@ -708,7 +708,8 @@ impl LocalDatabase {
         )?;
 
         let use_v2 = if v2_count > 0 {
-            let count: i64 = conn.query_row("SELECT COUNT(*) FROM wallets_v2", [], |row| row.get(0))?;
+            let count: i64 =
+                conn.query_row("SELECT COUNT(*) FROM wallets_v2", [], |row| row.get(0))?;
             count > 0
         } else {
             false
@@ -750,7 +751,10 @@ impl LocalDatabase {
     /// Lista todas as carteiras em `wallets_v2` decifrando os envelopes PII (`user_name`, `client_doc`)
     /// com a DEK ativa da sessão. Falha de forma fechada se algum `pii_envelope` estiver corrompido
     /// ou adulterado (AAD incompatível).
-    pub fn list_wallets_decrypted(&self, dek: &[u8; 32]) -> Result<Vec<StoredWallet>, StorageError> {
+    pub fn list_wallets_decrypted(
+        &self,
+        dek: &[u8; 32],
+    ) -> Result<Vec<StoredWallet>, StorageError> {
         let conn = self.get_connection()?;
 
         let v2_count: i64 = conn.query_row(
@@ -1372,8 +1376,7 @@ impl LocalDatabase {
                         vault_instance_id: "default",
                     }
                     .to_canonical_bytes();
-                    let new_aead =
-                        VaultCrypto::encrypt_with_aead(&identity_key, &plaintext, &aad)?;
+                    let new_aead = VaultCrypto::encrypt_with_aead(&identity_key, &plaintext, &aad)?;
                     let new_json = serde_json::to_string(&new_aead)?;
                     tx.execute(
                         "UPDATE user_profiles SET encrypted_envelope = ?1 WHERE id = 1",
@@ -2004,8 +2007,9 @@ mod tests {
             &retrieved_secret.envelope,
         )
         .expect("Decifragem autorizada");
-        let recovered_mnemonic =
-            std::str::from_utf8(&decrypted_bytes).expect("UTF-8 válido").to_string();
+        let recovered_mnemonic = std::str::from_utf8(&decrypted_bytes)
+            .expect("UTF-8 válido")
+            .to_string();
         assert_eq!(recovered_mnemonic, *mnemonic);
 
         let recovered_seed =
@@ -2026,7 +2030,12 @@ mod tests {
         );
 
         assert!(!retrieved_secret.envelope.ciphertext_hex.is_empty());
-        assert!(!retrieved_secret.envelope.ciphertext_hex.contains(mnemonic.as_str()));
+        assert!(
+            !retrieved_secret
+                .envelope
+                .ciphertext_hex
+                .contains(mnemonic.as_str())
+        );
 
         let fail_result = crate::modules::vault::encryption::VaultCrypto::decrypt(
             "SenhaIncorreta999!",
@@ -2672,8 +2681,7 @@ mod tests {
             uuid::Uuid::new_v4()
         ));
         let db = LocalDatabase::new(dir.clone());
-        crate::storage::migrations::MigrationManager::run_migrations(&db)
-            .expect("migrations ok");
+        crate::storage::migrations::MigrationManager::run_migrations(&db).expect("migrations ok");
 
         let pwd = "MasterPasswordMig#2026";
         let v1_header = VaultHeader::new(pwd).expect("v1 header");
