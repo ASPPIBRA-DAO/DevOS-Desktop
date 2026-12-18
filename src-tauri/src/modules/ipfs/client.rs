@@ -413,18 +413,18 @@ impl KuboClient {
                 None
             }
         };
-        let repo_size = match repo_stat_res {
-            Ok(r) => r.effective_repo_size(),
+        let (repo_size, storage_max_bytes) = match repo_stat_res {
+            Ok(r) => (r.effective_repo_size(), r.effective_storage_max()),
             Err(err) => {
                 log::debug!("[IPFS Client] Falha parcial em /repo/stat: {err}");
-                None
+                (None, None)
             }
         };
-        let peer_id = match node_id_res {
-            Ok(n) => n.id,
+        let (peer_id, addresses) = match node_id_res {
+            Ok(n) => (n.id, n.addresses.filter(|list| !list.is_empty())),
             Err(err) => {
                 log::debug!("[IPFS Client] Falha parcial em /id: {err}");
-                None
+                (None, None)
             }
         };
         let version = version_info.version;
@@ -433,9 +433,11 @@ impl KuboClient {
             running: true,
             peer_id,
             repo_size_bytes: repo_size,
+            storage_max_bytes,
             peers_count,
             version,
             origin: None,
+            addresses,
         }
     }
 
@@ -2877,5 +2879,64 @@ mod swarm_peers_tests {
                 "/ipfs/id/1.0.0".to_string()
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn test_query_daemon_status_populates_storage_max_and_addresses() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback");
+        let addr = listener.local_addr().expect("local addr");
+
+        let server = tokio::spawn(async move {
+            for _ in 0..4 {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 2048];
+                    let n = socket.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let first_line = req.lines().next().unwrap_or("");
+                    let body = if first_line.contains("/api/v0/version") {
+                        r#"{"Version":"0.43.2"}"#
+                    } else if first_line.contains("/api/v0/id") {
+                        r#"{"ID":"12D3KooWTest","Addresses":["/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWTest","/ip4/127.0.0.1/udp/4001/quic-v1/p2p/12D3KooWTest"]}"#
+                    } else if first_line.contains("/api/v0/repo/stat") {
+                        r#"{"RepoSize":2048,"StorageMax":10737418240,"NumObjects":4}"#
+                    } else if first_line.contains("/api/v0/swarm/peers") {
+                        r#"{"Peers":[]}"#
+                    } else {
+                        r#"{}"#
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = socket.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let client = KuboClient::with_base_url(&format!("http://{addr}/api/v0")).expect("client");
+        let status = client.query_daemon_status().await;
+
+        assert!(status.running);
+        assert_eq!(status.version.as_deref(), Some("0.43.2"));
+        assert_eq!(status.peer_id.as_deref(), Some("12D3KooWTest"));
+        assert_eq!(status.repo_size_bytes, Some(2048));
+        assert_eq!(status.storage_max_bytes, Some(10_737_418_240));
+        assert_eq!(
+            status.addresses.as_ref().map(|a| a.len()),
+            Some(2),
+            "addresses deve conter os multiaddrs retornados por /id"
+        );
+        assert_eq!(status.peers_count, Some(0));
+
+        server.abort();
     }
 }
