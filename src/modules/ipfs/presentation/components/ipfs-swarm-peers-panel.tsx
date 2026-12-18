@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import type { IpfsSwarmPeer, IpfsSwarmPeersSnapshot } from 'src/platform/tauri';
+
 import { varAlpha } from 'minimal-shared/utils';
+import React, { useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
@@ -24,8 +26,6 @@ import CircularProgress from '@mui/material/CircularProgress';
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
 import { Iconify } from 'src/components/iconify';
-
-import type { IpfsSwarmPeer, IpfsSwarmPeersSnapshot } from 'src/platform/tauri';
 
 // ----------------------------------------------------------------------
 
