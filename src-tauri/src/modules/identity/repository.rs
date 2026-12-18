@@ -3,7 +3,7 @@
 //! Apenas o envelope criptográfico (AEAD AES-256-GCM) é persistido no banco local.
 //! Nenhum dado pessoal em claro é armazenado em tabelas, colunas ou índices.
 
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 use crate::storage::local_database::StorageError;
 
@@ -101,8 +101,7 @@ impl IdentityRepository {
             )
             .optional()?;
 
-        let next_revision =
-            Self::verify_and_next_revision(current_revision, expected_revision)?;
+        let next_revision = Self::verify_and_next_revision(current_revision, expected_revision)?;
 
         tx.execute(
             "INSERT INTO user_profiles (id, encrypted_envelope, payload_version, revision, created_at, updated_at)
