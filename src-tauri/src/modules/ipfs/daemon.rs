@@ -18,7 +18,7 @@ use super::client::KuboClient;
 use super::models::IpfsDaemonStatus;
 
 const LOOPBACK_API_MULTIADDR: &str = "/ip4/127.0.0.1/tcp/5001";
-const LOOPBACK_GATEWAY_MULTIADDR: &str = "/ip4/127.0.0.1/tcp/8080";
+const LOOPBACK_GATEWAY_MULTIADDR: &str = "/ip4/127.0.0.1/tcp/18080";
 const MAX_CAPTURED_STDERR_BYTES: usize = 8_192;
 const STARTUP_WATCH_STEPS: usize = 8;
 const STARTUP_WATCH_STEP_MS: u64 = 50;
@@ -198,13 +198,15 @@ fn spawn_bounded_stderr_drain(mut stderr: ChildStderr) -> Arc<Mutex<Vec<u8>>> {
 }
 
 /// Interpreta erros de inicialização capturados na `stderr` do Kubo, destacando conflitos de porta
-/// (API 5001, Gateway 8080, Swarm 4001) ou bloqueio concorrente de repositório (`repo.lock`).
+/// (API 5001, Gateway 18080/8080, Swarm 4001) ou bloqueio concorrente de repositório (`repo.lock`).
 pub(crate) fn format_daemon_startup_error(exit_context: &str, raw_stderr: &str) -> String {
     let trimmed = raw_stderr.trim();
     let lower = trimmed.to_ascii_lowercase();
 
     if lower.contains("address already in use") || lower.contains("bind:") {
-        let port_hint = if lower.contains("8080") {
+        let port_hint = if lower.contains("18080") {
+            "conflito na porta do Gateway HTTP (18080)"
+        } else if lower.contains("8080") {
             "conflito na porta do Gateway HTTP (8080)"
         } else if lower.contains("4001") {
             "conflito na porta Swarm P2P (4001)"
