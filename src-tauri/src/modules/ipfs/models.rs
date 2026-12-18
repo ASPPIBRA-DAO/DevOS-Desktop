@@ -223,14 +223,14 @@ impl<'de> Deserialize<'de> for KuboConnectionDirection {
 
 /// Fluxo multiplexado aberto em uma conexão P2P (`/api/v0/swarm/peers?streams=true`).
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
-#[serde(rename_all = "PascalCase")]
+#[serde(rename_all = "PascalCase", default)]
 pub(crate) struct KuboStreamInfo {
     pub protocol: Option<String>,
 }
 
 /// Resposta da rota `/api/v0/swarm/peers` do Kubo.
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
-#[serde(rename_all = "PascalCase")]
+#[serde(rename_all = "PascalCase", default)]
 pub(crate) struct KuboSwarmPeersResponse {
     pub peers: Option<Vec<KuboPeerInfo>>,
 }
@@ -239,7 +239,7 @@ pub(crate) struct KuboSwarmPeersResponse {
 ///
 /// O campo `identify` reutiliza `KuboIdResponse`, refletindo `Identify *IdOutput` do Kubo v0.43.1.
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
-#[serde(rename_all = "PascalCase")]
+#[serde(rename_all = "PascalCase", default)]
 pub(crate) struct KuboPeerInfo {
     pub peer: Option<String>,
     pub addr: Option<String>,
@@ -248,6 +248,39 @@ pub(crate) struct KuboPeerInfo {
     pub direction: Option<KuboConnectionDirection>,
     pub streams: Option<Vec<KuboStreamInfo>>,
     pub identify: Option<KuboIdResponse>,
+}
+
+/// Direção de conexão de um peer conectado no enxame P2P.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum IpfsPeerDirection {
+    Inbound,
+    Outbound,
+    #[default]
+    Unknown,
+}
+
+/// Representação normalizada de um peer conectado ao nó Kubo local.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct IpfsSwarmPeer {
+    pub peer_id: String,
+    pub addr: String,
+    pub latency_ms: Option<f64>,
+    pub direction: IpfsPeerDirection,
+    pub muxer: String,
+    pub streams: Vec<String>,
+}
+
+/// Snapshot consolidado dos peers conectados no enxame (`/api/v0/swarm/peers`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct IpfsSwarmPeersSnapshot {
+    pub peers: Vec<IpfsSwarmPeer>,
+    pub total_count: usize,
+    pub inbound_count: usize,
+    pub outbound_count: usize,
+    pub bitswap_count: usize,
+    pub relay_count: usize,
+    pub collected_at_ms: u64,
 }
 
 fn default_true() -> bool {
