@@ -120,11 +120,7 @@ impl StepUpLimiter {
         verify: impl FnOnce() -> Result<bool, String>,
     ) -> Result<(), String> {
         self.verify_with(wrong_password_msg, || {
-            if verify()? {
-                Ok(Some(()))
-            } else {
-                Ok(None)
-            }
+            if verify()? { Ok(Some(())) } else { Ok(None) }
         })
     }
 }
@@ -145,9 +141,11 @@ mod tests {
         }
 
         // A 4ª falha ativa o backoff
-        assert!(limiter
-            .verify_bool("Senha mestre incorreta.", || Ok(false))
-            .is_err());
+        assert!(
+            limiter
+                .verify_bool("Senha mestre incorreta.", || Ok(false))
+                .is_err()
+        );
 
         // Tentativa subsequente deve ser bloqueada antes mesmo de invocar o verificador
         let err = limiter
@@ -162,9 +160,11 @@ mod tests {
             let mut st = limiter.inner.lock().unwrap();
             st.locked_until = None;
         }
-        assert!(limiter
-            .verify_bool("Senha mestre incorreta.", || Ok(true))
-            .is_ok());
+        assert!(
+            limiter
+                .verify_bool("Senha mestre incorreta.", || Ok(true))
+                .is_ok()
+        );
         assert_eq!(limiter.inner.lock().unwrap().failures, 0);
     }
 
