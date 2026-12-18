@@ -196,8 +196,8 @@ fn verify_and_decrypt_staged_backup_v3(
     let staged_file_len = staged_archive_bytes.len() as u64;
     let computed_archive_sha256 = compute_bytes_sha256(&staged_archive_bytes);
 
-    let archive: EncryptedBackupArchive = serde_json::from_slice(&staged_archive_bytes)
-        .map_err(|_| {
+    let archive: EncryptedBackupArchive =
+        serde_json::from_slice(&staged_archive_bytes).map_err(|_| {
             "Restauração cancelada: o arquivo de backup não está no formato criptografado V3."
                 .to_string()
         })?;
@@ -228,7 +228,9 @@ fn verify_and_decrypt_staged_backup_v3(
             .map_err(|_| "Envelope criptográfico inválido no manifesto.".to_string())?;
         (ts, env)
     } else {
-        return Err("Manifesto inválido: campos 'timestamp' e 'envelope' obrigatórios.".to_string());
+        return Err(
+            "Manifesto inválido: campos 'timestamp' e 'envelope' obrigatórios.".to_string(),
+        );
     };
 
     let h2 = VaultHeaderV2 {
@@ -283,9 +285,12 @@ fn verify_and_decrypt_staged_backup_v3(
         );
     }
 
-    let decrypted_sqlite =
-        VaultCrypto::unseal_backup_payload(&source_dek, archive.timestamp, &archive.encrypted_sqlite)
-            .map_err(|_| "Falha na decifragem AEAD do snapshot SQLite do backup.".to_string())?;
+    let decrypted_sqlite = VaultCrypto::unseal_backup_payload(
+        &source_dek,
+        archive.timestamp,
+        &archive.encrypted_sqlite,
+    )
+    .map_err(|_| "Falha na decifragem AEAD do snapshot SQLite do backup.".to_string())?;
 
     if decrypted_sqlite.len() as u64 != archive.sqlite_bytes_len {
         return Err(
@@ -823,13 +828,15 @@ pub(crate) fn restore_vault_backup_inner(
             verify_and_decrypt_staged_backup_v3(&staged_archive, &manifest_path, &master_password)?;
 
         // 5. Grava snapshot decifrado em temporário privado 0600 e valida cabeçalho V2
-        let staged_sqlite = db.stage_decrypted_sqlite(&decrypted_sqlite).map_err(|error| {
-            map_storage_error(
-                "Falha ao preparar snapshot SQLite decifrado",
-                error,
-                "VAULT_STORAGE_ERR: Não foi possível preparar o backup decifrado.",
-            )
-        })?;
+        let staged_sqlite = db
+            .stage_decrypted_sqlite(&decrypted_sqlite)
+            .map_err(|error| {
+                map_storage_error(
+                    "Falha ao preparar snapshot SQLite decifrado",
+                    error,
+                    "VAULT_STORAGE_ERR: Não foi possível preparar o backup decifrado.",
+                )
+            })?;
 
         let restore_res = (|| -> Result<bool, String> {
             verify_sqlite_has_v2_header(&staged_sqlite)?;
