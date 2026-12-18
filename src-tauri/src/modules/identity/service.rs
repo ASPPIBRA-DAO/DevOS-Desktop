@@ -8,11 +8,12 @@ use url::Url;
 use zeroize::{Zeroize, Zeroizing};
 
 use super::models::{
-    calculate_completeness_score, contains_dangerous_control_or_bidi, validate_and_normalize_date,
-    validate_cep, validate_cnpj, validate_cpf, SaveUserProfileRequest, SocialLinksDto,
-    UserProfileDto, CURRENT_PROFILE_PAYLOAD_VERSION, PERSON_TYPE_PF, PERSON_TYPE_PJ,
+    CURRENT_PROFILE_PAYLOAD_VERSION, PERSON_TYPE_PF, PERSON_TYPE_PJ, SaveUserProfileRequest,
+    SocialLinksDto, UserProfileDto, calculate_completeness_score,
+    contains_dangerous_control_or_bidi, validate_and_normalize_date, validate_cep, validate_cnpj,
+    validate_cpf,
 };
-use super::repository::{IdentityRepository, CONCURRENCY_CONFLICT_PREFIX};
+use super::repository::{CONCURRENCY_CONFLICT_PREFIX, IdentityRepository};
 use crate::modules::vault::access_control::{AccessControlError, VaultSession};
 use crate::modules::vault::encryption::{AadDomain, AeadEnvelope, Subkeys, VaultCrypto};
 use crate::storage::local_database::{LocalDatabase, StorageError};
@@ -31,7 +32,15 @@ const MAX_CLEAR_FIELDS: usize = 32;
 const PAYLOAD_BUF_CAPACITY: usize = 64 * 1024;
 
 const RESERVED_USERNAMES: &[&str] = &[
-    "admin", "administrator", "root", "devos", "system", "support", "dao", "asppibra", "moderator",
+    "admin",
+    "administrator",
+    "root",
+    "devos",
+    "system",
+    "support",
+    "dao",
+    "asppibra",
+    "moderator",
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -47,7 +56,9 @@ pub enum IdentityError {
     #[error("REVISION_CONFLICT: {0}")]
     ConcurrencyConflict(String),
 
-    #[error("UNSUPPORTED_PAYLOAD_VERSION: Versão de payload não suportada ({0}). Atualize a aplicação.")]
+    #[error(
+        "UNSUPPORTED_PAYLOAD_VERSION: Versão de payload não suportada ({0}). Atualize a aplicação."
+    )]
     UnsupportedPayloadVersion(u32),
 
     #[error("CRYPTO_ERROR: Falha na operação criptográfica dos dados do perfil.")]
@@ -318,7 +329,9 @@ pub fn sanitize_social_url(
         )));
     }
     if contains_dangerous_control_or_bidi(raw_value)
-        || raw_value.chars().any(|c| c == '\n' || c == '\r' || c == '\t')
+        || raw_value
+            .chars()
+            .any(|c| c == '\n' || c == '\r' || c == '\t')
     {
         return Err(IdentityError::Validation(
             "URL de rede social contém caracteres de controle ou bidirecionais proibidos."
@@ -408,7 +421,11 @@ fn validate_text_field(value: &str, max: usize, label: &str) -> Result<(), Ident
     validate_text_field_inner(value, max, label, false)
 }
 
-fn validate_multiline_text_field(value: &str, max: usize, label: &str) -> Result<(), IdentityError> {
+fn validate_multiline_text_field(
+    value: &str,
+    max: usize,
+    label: &str,
+) -> Result<(), IdentityError> {
     validate_text_field_inner(value, max, label, true)
 }
 
@@ -496,7 +513,8 @@ where
         return Ok(String::new());
     }
 
-    validator(candidate).map_err(|e| IdentityError::Validation(format!("{} inválido: {}", label, e)))
+    validator(candidate)
+        .map_err(|e| IdentityError::Validation(format!("{} inválido: {}", label, e)))
 }
 
 /// Valor novo > valor existente > padrão (nunca sobrescreve silenciosamente dados de estrangeiros).
@@ -714,26 +732,42 @@ impl IdentityService {
             None => existing.map(|p| p.username.clone()).unwrap_or_default(),
         };
 
-        let first_name = resolve_preserved(&req.first_name, existing.map(|p| p.first_name.as_str()));
+        let first_name =
+            resolve_preserved(&req.first_name, existing.map(|p| p.first_name.as_str()));
         let last_name = resolve_preserved(&req.last_name, existing.map(|p| p.last_name.as_str()));
         let company_name =
             resolve_preserved(&req.company_name, existing.map(|p| p.company_name.as_str()));
 
         let display_name = match req.display_name.as_deref().map(str::trim) {
             Some(d) if !d.is_empty() => d.to_string(),
-            Some(_) => {
-                derive_display_name(&person_type, &company_name, &first_name, &last_name, &username)
-            }
+            Some(_) => derive_display_name(
+                &person_type,
+                &company_name,
+                &first_name,
+                &last_name,
+                &username,
+            ),
             None => existing
                 .filter(|p| had_custom_display_name && !p.display_name.is_empty())
                 .map(|p| p.display_name.clone())
                 .unwrap_or_else(|| {
-                    derive_display_name(&person_type, &company_name, &first_name, &last_name, &username)
+                    derive_display_name(
+                        &person_type,
+                        &company_name,
+                        &first_name,
+                        &last_name,
+                        &username,
+                    )
                 }),
         };
 
         // 3. Validações estritas de documentos (erros NUNCA engolidos)
-        let cpf = resolve_validated(&req.cpf, existing.map(|p| p.cpf.as_str()), "CPF", validate_cpf)?;
+        let cpf = resolve_validated(
+            &req.cpf,
+            existing.map(|p| p.cpf.as_str()),
+            "CPF",
+            validate_cpf,
+        )?;
         let birth_date = resolve_validated(
             &req.birth_date,
             existing.map(|p| p.birth_date.as_str()),
@@ -789,12 +823,12 @@ impl IdentityService {
             None => existing.and_then(|p| p.social_links.clone()),
         };
 
-        let linked_providers = existing.map(|p| p.linked_providers.clone()).unwrap_or_default();
+        let linked_providers = existing
+            .map(|p| p.linked_providers.clone())
+            .unwrap_or_default();
 
-        let raw_user_number = resolve_preserved(
-            &req.user_number,
-            existing.map(|p| p.user_number.as_str()),
-        );
+        let raw_user_number =
+            resolve_preserved(&req.user_number, existing.map(|p| p.user_number.as_str()));
         let user_number = if !raw_user_number.is_empty() {
             raw_user_number
         } else {
@@ -863,14 +897,8 @@ impl IdentityService {
                 &req.address_number,
                 existing.map(|p| p.address_number.as_str()),
             ),
-            complement: resolve_preserved(
-                &req.complement,
-                existing.map(|p| p.complement.as_str()),
-            ),
-            occupation: resolve_preserved(
-                &req.occupation,
-                existing.map(|p| p.occupation.as_str()),
-            ),
+            complement: resolve_preserved(&req.complement, existing.map(|p| p.complement.as_str())),
+            occupation: resolve_preserved(&req.occupation, existing.map(|p| p.occupation.as_str())),
             company: resolve_preserved(&req.company, existing.map(|p| p.company.as_str())),
             website,
             about: resolve_preserved(&req.about, existing.map(|p| p.about.as_str())),
@@ -1153,30 +1181,33 @@ impl IdentityService {
             }
         };
 
-        let social_links = value.get("socialLinks").and_then(|v| v.as_object()).map(|obj| {
-            let get_social = |key: &str| -> Option<String> {
-                let raw = obj
-                    .get(key)
-                    .and_then(|v| v.as_str())
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())?
-                    .to_string();
-                let candidate = Zeroizing::new(Some(raw));
-                match sanitize_social_url(key, &candidate) {
-                    Ok(opt) => opt,
-                    Err(_) => {
-                        discard(key);
-                        None
+        let social_links = value
+            .get("socialLinks")
+            .and_then(|v| v.as_object())
+            .map(|obj| {
+                let get_social = |key: &str| -> Option<String> {
+                    let raw = obj
+                        .get(key)
+                        .and_then(|v| v.as_str())
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())?
+                        .to_string();
+                    let candidate = Zeroizing::new(Some(raw));
+                    match sanitize_social_url(key, &candidate) {
+                        Ok(opt) => opt,
+                        Err(_) => {
+                            discard(key);
+                            None
+                        }
                     }
+                };
+                SocialLinksDto {
+                    facebook: get_social("facebook"),
+                    instagram: get_social("instagram"),
+                    linkedin: get_social("linkedin"),
+                    twitter: get_social("twitter"),
                 }
-            };
-            SocialLinksDto {
-                facebook: get_social("facebook"),
-                instagram: get_social("instagram"),
-                linkedin: get_social("linkedin"),
-                twitter: get_social("twitter"),
-            }
-        });
+            });
 
         let req = Zeroizing::new(SaveUserProfileRequest {
             person_type: {
@@ -1391,21 +1422,27 @@ mod tests {
         let (db, session, _guard) = setup_test_vault();
 
         // 1. Criação inicial com sucesso (revisão 1)
-        let saved = IdentityService::save_profile(&db, &session, sample_req("52998224725")).unwrap();
+        let saved =
+            IdentityService::save_profile(&db, &session, sample_req("52998224725")).unwrap();
         assert_eq!(saved.revision, 1);
 
         // 2. Tentativa de salvar sem expected_revision quando o perfil já existe deve conflitar
         let mut missing_rev_req = sample_req("52998224725");
         missing_rev_req.first_name = "Sobrescrita Não Autorizada".to_string();
         missing_rev_req.expected_revision = None;
-        let err_missing = IdentityService::save_profile(&db, &session, missing_rev_req).unwrap_err();
+        let err_missing =
+            IdentityService::save_profile(&db, &session, missing_rev_req).unwrap_err();
         assert!(matches!(err_missing, IdentityError::ConcurrencyConflict(_)));
 
         // 3. Tentativa de salvar com revisão defasada deve falhar categoricamente
         let mut conflicting_req = sample_req("52998224725");
         conflicting_req.expected_revision = Some(99);
-        let err_obsolete = IdentityService::save_profile(&db, &session, conflicting_req).unwrap_err();
-        assert!(matches!(err_obsolete, IdentityError::ConcurrencyConflict(_)));
+        let err_obsolete =
+            IdentityService::save_profile(&db, &session, conflicting_req).unwrap_err();
+        assert!(matches!(
+            err_obsolete,
+            IdentityError::ConcurrencyConflict(_)
+        ));
 
         // 4. Salvamento com revisão correta deve ter sucesso e incrementar para 2
         let mut valid_next_req = sample_req("52998224725");
@@ -1419,7 +1456,8 @@ mod tests {
     #[test]
     fn test_error_not_swallowed_on_inactive_mode() {
         let (db, session, _guard) = setup_test_vault();
-        let saved = IdentityService::save_profile(&db, &session, sample_req("52998224725")).unwrap();
+        let saved =
+            IdentityService::save_profile(&db, &session, sample_req("52998224725")).unwrap();
 
         // Usuário em modo PJ envia CPF inválido: o erro DEVE ser reportado e NÃO engolido
         let pj_req = SaveUserProfileRequest {
@@ -1521,12 +1559,18 @@ mod tests {
 
     #[test]
     fn test_normalize_username_canonical() {
-        assert_eq!(normalize_username("usuario.teste").unwrap(), "usuario_teste");
+        assert_eq!(
+            normalize_username("usuario.teste").unwrap(),
+            "usuario_teste"
+        );
         assert_eq!(
             normalize_username("Usuario.De.Teste@123").unwrap(),
             "usuario_de_teste_123"
         );
-        assert_eq!(normalize_username("__sandro___souza__").unwrap(), "sandro_souza");
+        assert_eq!(
+            normalize_username("__sandro___souza__").unwrap(),
+            "sandro_souza"
+        );
         assert_eq!(normalize_username("").unwrap(), "");
 
         // 30 caracteres válidos com separador final não devem quebrar
@@ -1664,7 +1708,10 @@ mod tests {
         assert_eq!(migrated.birth_date, "");
         assert_eq!(migrated.photo_url, None);
         // Social link válido migrado, inválido descartado
-        let links = migrated.social_links.as_ref().expect("Deveria conter social_links");
+        let links = migrated
+            .social_links
+            .as_ref()
+            .expect("Deveria conter social_links");
         assert_eq!(
             links.linkedin.as_deref(),
             Some("https://www.linkedin.com/in/legado")
@@ -1677,9 +1724,16 @@ mod tests {
         let (db, session, _guard) = setup_test_vault();
         for payload in ["[]", "null", "\"texto\"", "42"] {
             let err = IdentityService::import_legacy_profile(&db, &session, payload).unwrap_err();
-            assert!(matches!(err, IdentityError::Validation(_)), "payload: {payload}");
+            assert!(
+                matches!(err, IdentityError::Validation(_)),
+                "payload: {payload}"
+            );
         }
-        assert!(IdentityService::get_profile(&db, &session).unwrap().is_none());
+        assert!(
+            IdentityService::get_profile(&db, &session)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
@@ -1706,7 +1760,9 @@ mod tests {
         assert_eq!(updated.mother_name, "Maria Silva");
         assert_eq!(updated.cnpj, "12.ABC.345/01DE-35"); // Inativo em PF preservado
 
-        let reloaded = IdentityService::get_profile(&db, &session).unwrap().unwrap();
+        let reloaded = IdentityService::get_profile(&db, &session)
+            .unwrap()
+            .unwrap();
         assert_eq!(reloaded.cpf, "");
         assert_eq!(reloaded.rg, "");
     }
@@ -1767,11 +1823,8 @@ mod tests {
         assert_eq!(saved.person_type, "PJ");
         assert_eq!(saved.nationality, "Argentina");
 
-        let partial: SaveUserProfileRequest = serde_json::from_str(&format!(
-            r#"{{"expectedRevision":{}}}"#,
-            saved.revision
-        ))
-        .unwrap();
+        let partial: SaveUserProfileRequest =
+            serde_json::from_str(&format!(r#"{{"expectedRevision":{}}}"#, saved.revision)).unwrap();
         let updated = IdentityService::save_profile(&db, &session, partial).unwrap();
         assert_eq!(updated.person_type, "PJ");
         assert_eq!(updated.nationality, "Argentina");
@@ -1922,8 +1975,9 @@ mod tests {
             "email": "carlos@exemplo.com.br"
         }"#;
 
-        let migrated = IdentityService::import_legacy_profile(&db, &session, legacy_json)
-            .expect("Campos de linha única com CRLF/Tab devem ser descartados sem abortar a migração");
+        let migrated = IdentityService::import_legacy_profile(&db, &session, legacy_json).expect(
+            "Campos de linha única com CRLF/Tab devem ser descartados sem abortar a migração",
+        );
 
         assert_eq!(migrated.first_name, "Carlos");
         assert_eq!(migrated.last_name, "Silva");
