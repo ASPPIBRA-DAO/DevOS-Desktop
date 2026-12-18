@@ -147,3 +147,24 @@ export interface IpfsBandwidthStats {
   sampled_at_utc: string;
 }
 
+export type IpfsPeerDirection = 'inbound' | 'outbound' | 'unknown';
+
+export interface IpfsSwarmPeer {
+  peer_id: string;
+  addr: string;
+  latency_ms: number | null;
+  direction: IpfsPeerDirection;
+  muxer: string;
+  streams: string[];
+}
+
+export interface IpfsSwarmPeersSnapshot {
+  peers: IpfsSwarmPeer[];
+  total_count: number;
+  inbound_count: number;
+  outbound_count: number;
+  bitswap_count: number;
+  relay_count: number;
+  collected_at_ms: number;
+}
+
