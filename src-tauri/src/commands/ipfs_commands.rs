@@ -9,10 +9,10 @@
 use crate::modules::ipfs::{
     DaemonManager, IpfsAllPinsVerifyResult, IpfsBandwidthStats, IpfsCidCustodyStatus,
     IpfsDaemonStatus, IpfsDownloadOptions, IpfsDownloadResult, IpfsPinRequest, IpfsPinResult,
-    IpfsPinType, IpfsProvidersResult, IpfsUnpinRequest, IpfsUnpinResult, IpfsUploadOptions,
-    IpfsUploadResult, KuboClient, ManagedPinRecord, StorageProofChallenge, StorageProofResponse,
-    download_file, list_managed_pins_async, safe_unpin, upload_file, verify_all_pins,
-    verify_cid_custody,
+    IpfsPinType, IpfsProvidersResult, IpfsSwarmPeersSnapshot, IpfsUnpinRequest, IpfsUnpinResult,
+    IpfsUploadOptions, IpfsUploadResult, KuboClient, ManagedPinRecord, StorageProofChallenge,
+    StorageProofResponse, download_file, list_managed_pins_async, safe_unpin, upload_file,
+    verify_all_pins, verify_cid_custody,
 };
 use sha2::{Digest, Sha256};
 
@@ -250,4 +250,25 @@ pub async fn ipfs_restart_daemon() -> Result<IpfsDaemonStatus, String> {
 #[tauri::command]
 pub async fn ipfs_get_bandwidth_stats() -> Result<IpfsBandwidthStats, String> {
     KuboClient::new()?.query_bandwidth_stats().await
+}
+
+/// Consulta os peers conectados no enxame P2P com latência, direção e streams ativos.
+#[tauri::command]
+pub async fn ipfs_get_swarm_peers() -> Result<IpfsSwarmPeersSnapshot, String> {
+    let client = KuboClient::new()?;
+    if !client.is_alive().await {
+        return Ok(IpfsSwarmPeersSnapshot {
+            peers: Vec::new(),
+            total_count: 0,
+            inbound_count: 0,
+            outbound_count: 0,
+            bitswap_count: 0,
+            relay_count: 0,
+            collected_at_ms: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0),
+        });
+    }
+    client.get_swarm_peers_detailed().await
 }
