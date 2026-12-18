@@ -88,7 +88,8 @@ macro_rules! app_invoke_handler {
             commands::ipfs_start_daemon,
             commands::ipfs_stop_daemon,
             commands::ipfs_restart_daemon,
-            commands::ipfs_get_bandwidth_stats
+            commands::ipfs_get_bandwidth_stats,
+            commands::ipfs_get_swarm_peers
             $(, $edition_command)*
         ]
     };
