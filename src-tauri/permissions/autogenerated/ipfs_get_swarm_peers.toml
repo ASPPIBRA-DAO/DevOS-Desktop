@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ipfs-get-swarm-peers"
+description = "Enables the ipfs_get_swarm_peers command without any pre-configured scope."
+commands.allow = ["ipfs_get_swarm_peers"]
+
+[[permission]]
+identifier = "deny-ipfs-get-swarm-peers"
+description = "Denies the ipfs_get_swarm_peers command without any pre-configured scope."
+commands.deny = ["ipfs_get_swarm_peers"]
