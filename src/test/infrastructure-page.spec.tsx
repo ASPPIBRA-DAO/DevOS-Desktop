@@ -33,15 +33,11 @@ describe('DevOS Control Plane — InfrastructurePage (Rede de Nós & Recompensas
     expect(html).toContain('Virginia');
   });
 
-  it('deve renderizar os buckets de armazenamento em cluster com CIDs raiz e quotas', () => {
+  it('deve renderizar o painel de peers conectados no enxame em estado offline', () => {
     const html = renderToString(<InfrastructurePage />);
 
-    expect(html).toContain('Armazenamento em Nuvem (Cluster)');
-    expect(html).toContain('TOTAL: 18,02 GB');
-    expect(html).toContain('asppibra-dao-vault-artifacts');
-    expect(html).toContain('CDN Global');
-    expect(html).toContain('bafybeich3...3x4y5z');
-    expect(html).toContain('4,80 GB (Quota: 24%)');
-    expect(html).toContain('ipfs-cube-loader');
+    expect(html).toContain('Peers Conectados no Enxame');
+    expect(html).toContain('Nó IPFS offline');
+    expect(html).toContain('Iniciar Nó Local');
   });
 });
