@@ -122,7 +122,17 @@ function buildIdenticonMatrix(peerId: string): boolean[] {
   return cells;
 }
 
-function PeerIdenticon({ peerId, color }: { peerId: string; color: string }) {
+function PeerIdenticon({
+  peerId,
+  color,
+  bgColor,
+  borderColor,
+}: {
+  peerId: string;
+  color: string;
+  bgColor: string;
+  borderColor: string;
+}) {
   const matrix = useMemo(() => buildIdenticonMatrix(peerId), [peerId]);
 
   return (
@@ -135,8 +145,8 @@ function PeerIdenticon({ peerId, color }: { peerId: string; color: string }) {
         height: 22,
         borderRadius: 0.75,
         flexShrink: 0,
-        bgcolor: alpha(color, 0.1),
-        border: `1px solid ${alpha(color, 0.25)}`,
+        bgcolor: bgColor,
+        border: `1px solid ${borderColor}`,
         p: 0.25,
       }}
     >
@@ -187,6 +197,22 @@ export function IpfsSwarmPeersPanel({
     theme.vars
       ? varAlpha(theme.vars.palette.background.paperChannel, opacity)
       : alpha(theme.palette.background.paper, opacity);
+  const primaryTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.primary.mainChannel, opacity)
+      : alpha(theme.palette.primary.main, opacity);
+  const infoTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.info.mainChannel, opacity)
+      : alpha(theme.palette.info.main, opacity);
+  const successTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.success.mainChannel, opacity)
+      : alpha(theme.palette.success.main, opacity);
+  const warningTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.warning.mainChannel, opacity)
+      : alpha(theme.palette.warning.main, opacity);
 
   const totalCount = snapshot?.total_count ?? 0;
   const inboundCount = snapshot?.inbound_count ?? 0;
@@ -272,7 +298,7 @@ export function IpfsSwarmPeersPanel({
             sx={{
               fontWeight: 700,
               fontVariantNumeric: 'tabular-nums',
-              bgcolor: alpha(primaryColor, 0.12),
+              bgcolor: primaryTint(0.12),
               color: primaryColor,
             }}
           />
@@ -282,7 +308,7 @@ export function IpfsSwarmPeersPanel({
             sx={{
               fontWeight: 600,
               fontVariantNumeric: 'tabular-nums',
-              bgcolor: alpha(successColor, 0.12),
+              bgcolor: successTint(0.12),
               color: successColor,
             }}
           />
@@ -292,7 +318,7 @@ export function IpfsSwarmPeersPanel({
             sx={{
               fontWeight: 600,
               fontVariantNumeric: 'tabular-nums',
-              bgcolor: alpha(infoColor, 0.12),
+              bgcolor: infoTint(0.12),
               color: infoColor,
             }}
           />
@@ -310,7 +336,7 @@ export function IpfsSwarmPeersPanel({
             sx={{
               fontWeight: 600,
               fontVariantNumeric: 'tabular-nums',
-              bgcolor: relayCount > 0 ? alpha(warningColor, 0.12) : undefined,
+              bgcolor: relayCount > 0 ? warningTint(0.12) : undefined,
               color: relayCount > 0 ? warningColor : undefined,
             }}
           />
@@ -563,7 +589,12 @@ export function IpfsSwarmPeersPanel({
                     >
                       <TableCell>
                         <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
-                          <PeerIdenticon peerId={peer.peer_id} color={primaryColor} />
+                          <PeerIdenticon
+                            peerId={peer.peer_id}
+                            color={primaryColor}
+                            bgColor={primaryTint(0.1)}
+                            borderColor={primaryTint(0.25)}
+                          />
                           <Typography
                             variant="body2"
                             sx={{ fontFamily: 'monospace', fontWeight: 600 }}
@@ -627,9 +658,9 @@ export function IpfsSwarmPeersPanel({
                             fontWeight: 600,
                             bgcolor:
                               peer.direction === 'inbound'
-                                ? alpha(infoColor, 0.14)
+                                ? infoTint(0.14)
                                 : peer.direction === 'outbound'
-                                  ? alpha(primaryColor, 0.12)
+                                  ? primaryTint(0.12)
                                   : undefined,
                             color:
                               peer.direction === 'inbound'
@@ -655,7 +686,7 @@ export function IpfsSwarmPeersPanel({
                                 height: 20,
                                 fontSize: '0.68rem',
                                 fontWeight: 700,
-                                bgcolor: alpha(successColor, 0.14),
+                                bgcolor: successTint(0.14),
                                 color: successColor,
                               }}
                             />
