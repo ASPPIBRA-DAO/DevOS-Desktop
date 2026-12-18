@@ -104,8 +104,8 @@ impl ExtendedEd25519Key {
         data[1..33].copy_from_slice(&self.private_key);
         data[33..37].copy_from_slice(&index.to_be_bytes());
 
-        let mut mac = HmacSha512::new_from_slice(&self.chain_code)
-            .map_err(|_| Slip10Error::HmacInitError)?;
+        let mut mac =
+            HmacSha512::new_from_slice(&self.chain_code).map_err(|_| Slip10Error::HmacInitError)?;
         mac.update(&*data);
         drop(data);
 
