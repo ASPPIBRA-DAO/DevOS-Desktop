@@ -240,7 +240,9 @@ pub(crate) fn confirm_and_save_wallets_inner(
         .map(|n| {
             sanitize_metadata(n, false)
                 .map(str::to_owned)
-                .ok_or_else(|| "WALLET_ERR_INVALID_CLIENT_NAME: Nome do cliente inválido.".to_string())
+                .ok_or_else(|| {
+                    "WALLET_ERR_INVALID_CLIENT_NAME: Nome do cliente inválido.".to_string()
+                })
         })
         .transpose()?;
     let client_doc = request
@@ -477,7 +479,12 @@ mod tests {
     use std::fs;
     use std::sync::Arc;
 
-    fn setup_unlocked_vault() -> (std::path::PathBuf, LocalDatabase, VaultSession, &'static str) {
+    fn setup_unlocked_vault() -> (
+        std::path::PathBuf,
+        LocalDatabase,
+        VaultSession,
+        &'static str,
+    ) {
         let test_dir =
             std::env::temp_dir().join(format!("devos_wallet_cmd_{}", uuid::Uuid::new_v4()));
         let db = LocalDatabase::new(test_dir.clone());
@@ -684,7 +691,10 @@ mod tests {
 
         let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
         let ok_count = results.iter().filter(|r| r.is_ok()).count();
-        assert_eq!(ok_count, 1, "Apenas uma confirmação concorrente pode vencer");
+        assert_eq!(
+            ok_count, 1,
+            "Apenas uma confirmação concorrente pode vencer"
+        );
         assert_eq!(store.session_count(), 0);
 
         let _ = fs::remove_dir_all(test_dir);
@@ -799,12 +809,17 @@ mod tests {
         )
         .expect("restore V3 ok");
         assert!(restored);
-        assert!(!session.is_unlocked(), "Cofre deve permanecer bloqueado após restauração");
+        assert!(
+            !session.is_unlocked(),
+            "Cofre deve permanecer bloqueado após restauração"
+        );
 
         // 5. Desbloqueia novamente e confirma que PII e carteiras voltaram intactas
         let h2 = db.get_header_v2().unwrap().unwrap();
         let dek = h2.unlock(master_pwd, "devos-desktop").unwrap();
-        session.unlock_with_dek(session.current_epoch(), dek).unwrap();
+        session
+            .unlock_with_dek(session.current_epoch(), dek)
+            .unwrap();
 
         let listed = list_stored_wallets_inner(&db, &session).expect("list after restore");
         assert_eq!(listed.len(), 1);
