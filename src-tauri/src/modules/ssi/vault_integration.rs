@@ -276,8 +276,8 @@ impl SsiVaultService {
 
     /// Gera entropia de 64 bytes para semente raiz SSI em memória protegida por `Zeroizing`
     /// e tratando falhas do CSPRNG do SO sem pânico.
-    pub fn try_generate_independent_ssi_root_entropy()
-    -> Result<Zeroizing<[u8; 64]>, SsiVaultError> {
+    pub fn try_generate_independent_ssi_root_entropy() -> Result<Zeroizing<[u8; 64]>, SsiVaultError>
+    {
         let mut entropy = Zeroizing::new([0u8; 64]);
         OsRng.try_fill_bytes(&mut *entropy).map_err(|e| {
             SsiVaultError::VaultCrypto(VaultCryptoError::EntropyFailed(format!(
