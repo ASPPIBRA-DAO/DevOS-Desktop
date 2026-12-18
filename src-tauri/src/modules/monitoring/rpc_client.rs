@@ -100,19 +100,24 @@ async fn read_bounded_rpc_json(
     }
 
     let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| format!("Falha ao ler resposta RPC: {}", truncate_external_error(&e.to_string())))?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|e| {
+        format!(
+            "Falha ao ler resposta RPC: {}",
+            truncate_external_error(&e.to_string())
+        )
+    })? {
         if body.len().saturating_add(chunk.len()) > MAX_RPC_RESPONSE_BYTES {
             return Err("Resposta RPC excede o limite de tamanho permitido.".to_string());
         }
         body.extend_from_slice(&chunk);
     }
 
-    let parsed: JsonRpcResponse = serde_json::from_slice(&body)
-        .map_err(|e| format!("Erro ao desserializar JSON RPC: {}", truncate_external_error(&e.to_string())))?;
+    let parsed: JsonRpcResponse = serde_json::from_slice(&body).map_err(|e| {
+        format!(
+            "Erro ao desserializar JSON RPC: {}",
+            truncate_external_error(&e.to_string())
+        )
+    })?;
 
     if parsed.jsonrpc.as_deref() != Some("2.0") || parsed.id != Some(expected_id) {
         return Err("Envelope JSON-RPC inválido (versão ou id incompatível).".to_string());
@@ -300,54 +305,55 @@ impl EvmRpcClient {
         };
 
         // Identifica se a consulta é de Token ERC-20 ou Moeda Nativa (sem fallback silencioso)
-        let (rpc_req, decimals, symbol) = match token_symbol.map(str::trim).filter(|s| !s.is_empty()) {
-            Some(sym) => {
-                let token_match = config
-                    .supported_tokens
-                    .iter()
-                    .find(|t| t.symbol.eq_ignore_ascii_case(sym));
-                match token_match {
-                    Some(token) => {
-                        let calldata = Self::encode_erc20_balance_of(address);
-                        let req = JsonRpcRequest {
-                            jsonrpc: "2.0",
-                            method: "eth_call",
-                            params: serde_json::json!([
-                                { "to": token.contract_address, "data": calldata },
-                                "latest"
-                            ]),
-                            id: 1,
-                        };
-                        (req, token.decimals, token.symbol.clone())
-                    }
-                    None => {
-                        return WalletBalanceReport {
-                            address: address.to_string(),
-                            network: network.to_string(),
-                            status: BalanceQueryStatus::Unavailable,
-                            raw_balance_hex: None,
-                            formatted_balance: "Token Não Suportado".to_string(),
-                            symbol: sym.to_ascii_uppercase(),
-                            transaction_count: None,
-                            error_message: Some(format!(
-                                "Token '{}' não é suportado na rede '{}'.",
-                                sym, config.name
-                            )),
-                            last_updated_at: now,
-                        };
+        let (rpc_req, decimals, symbol) =
+            match token_symbol.map(str::trim).filter(|s| !s.is_empty()) {
+                Some(sym) => {
+                    let token_match = config
+                        .supported_tokens
+                        .iter()
+                        .find(|t| t.symbol.eq_ignore_ascii_case(sym));
+                    match token_match {
+                        Some(token) => {
+                            let calldata = Self::encode_erc20_balance_of(address);
+                            let req = JsonRpcRequest {
+                                jsonrpc: "2.0",
+                                method: "eth_call",
+                                params: serde_json::json!([
+                                    { "to": token.contract_address, "data": calldata },
+                                    "latest"
+                                ]),
+                                id: 1,
+                            };
+                            (req, token.decimals, token.symbol.clone())
+                        }
+                        None => {
+                            return WalletBalanceReport {
+                                address: address.to_string(),
+                                network: network.to_string(),
+                                status: BalanceQueryStatus::Unavailable,
+                                raw_balance_hex: None,
+                                formatted_balance: "Token Não Suportado".to_string(),
+                                symbol: sym.to_ascii_uppercase(),
+                                transaction_count: None,
+                                error_message: Some(format!(
+                                    "Token '{}' não é suportado na rede '{}'.",
+                                    sym, config.name
+                                )),
+                                last_updated_at: now,
+                            };
+                        }
                     }
                 }
-            }
-            None => {
-                let req = JsonRpcRequest {
-                    jsonrpc: "2.0",
-                    method: "eth_getBalance",
-                    params: serde_json::json!([address, "latest"]),
-                    id: 1,
-                };
-                (req, config.native_decimals, config.native_symbol.clone())
-            }
-        };
+                None => {
+                    let req = JsonRpcRequest {
+                        jsonrpc: "2.0",
+                        method: "eth_getBalance",
+                        params: serde_json::json!([address, "latest"]),
+                        id: 1,
+                    };
+                    (req, config.native_decimals, config.native_symbol.clone())
+                }
+            };
 
         // Consulta nonce e saldo em paralelo
         let nonce_req = JsonRpcRequest {
@@ -359,14 +365,17 @@ impl EvmRpcClient {
 
         let nonce_fut = async {
             match client.post(&config.rpc_url).json(&nonce_req).send().await {
-                Ok(res) if res.status().is_success() => {
-                    read_bounded_rpc_json(res, 2).await.ok().and_then(|json_res| {
+                Ok(res) if res.status().is_success() => read_bounded_rpc_json(res, 2)
+                    .await
+                    .ok()
+                    .and_then(|json_res| {
                         json_res
                             .result
                             .filter(|h| is_valid_hex_quantity(h))
-                            .and_then(|h| u64::from_str_radix(h.strip_prefix("0x").unwrap_or(&h), 16).ok())
-                    })
-                }
+                            .and_then(|h| {
+                                u64::from_str_radix(h.strip_prefix("0x").unwrap_or(&h), 16).ok()
+                            })
+                    }),
                 _ => None,
             }
         };
