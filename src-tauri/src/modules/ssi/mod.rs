@@ -15,8 +15,8 @@ pub use self::did::{
     encode_did_key,
 };
 pub use self::keys::{
-    DEVOS_DEFAULT_SSI_PATH, DEVOS_SSI_PURPOSE, ExtendedEd25519Key, HARDENED_OFFSET,
-    MAX_SEED_BYTES, MIN_SEED_BYTES, Slip10Error, derive_holder_ssi_key,
+    DEVOS_DEFAULT_SSI_PATH, DEVOS_SSI_PURPOSE, ExtendedEd25519Key, HARDENED_OFFSET, MAX_SEED_BYTES,
+    MIN_SEED_BYTES, Slip10Error, derive_holder_ssi_key,
 };
 pub use self::repository::{LocalDidRecord, SsiRepository, SsiStorageError};
 pub use self::vault_integration::{SsiVaultError, SsiVaultService};
@@ -244,7 +244,10 @@ mod tests {
                 assert_eq!(expected_did, record.did);
                 assert_eq!(stored_did, "did:key:z6MkTamperedDid");
             }
-            other => panic!("Expected IntegrityMismatch on tampered public DID, got {:?}", other),
+            other => panic!(
+                "Expected IntegrityMismatch on tampered public DID, got {:?}",
+                other
+            ),
         }
     }
 
