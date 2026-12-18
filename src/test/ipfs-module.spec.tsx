@@ -3,6 +3,7 @@ import type {
   ManagedPinRecord,
   IpfsBandwidthStats,
   IpfsCidCustodyStatus,
+  IpfsSwarmPeersSnapshot,
 } from '../platform/tauri';
 
 import React from 'react';
@@ -20,6 +21,7 @@ import {
   IpfsDaemonMetric,
   IpfsPinningStatus,
   IPFSBandwidthChart,
+  IpfsSwarmPeersPanel,
 } from '../modules/ipfs';
 
 describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo Frontend)', () => {
@@ -404,6 +406,63 @@ describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo
       expect(techHtml).toContain('Entrada (In)');
       expect(techHtml).toContain('Saída (Out)');
       expect(techHtml).toContain('Total In/Out:');
+    });
+
+    it('deve consultar IpfsBridge.getSwarmPeers() e renderizar IpfsSwarmPeersPanel nos estados offline, vazio e com peers reais', async () => {
+      const mockSnapshot: IpfsSwarmPeersSnapshot = {
+        peers: [
+          {
+            peer_id: '12D3KooWTestPeerFast1234567890',
+            addr: '/ip4/198.51.100.10/udp/4001/quic-v1',
+            latency_ms: 14.2,
+            direction: 'outbound',
+            muxer: '',
+            streams: ['/ipfs/bitswap/1.2.0', '/ipfs/kad/1.0.0'],
+          },
+        ],
+        total_count: 1,
+        inbound_count: 0,
+        outbound_count: 1,
+        bitswap_count: 1,
+        relay_count: 0,
+        collected_at_ms: 1_700_000_000_000,
+      };
+
+      mockIpcResponse('ipfs_get_swarm_peers', mockSnapshot);
+      const res = await IpfsBridge.getSwarmPeers();
+      expect(res.total_count).toBe(1);
+      expect(res.peers[0].streams[0]).toBe('/ipfs/bitswap/1.2.0');
+      clearIpcMock('ipfs_get_swarm_peers');
+
+      const offlineHtml = renderToString(
+        <IpfsSwarmPeersPanel isNodeOnline={false} snapshot={null} />
+      );
+      expect(offlineHtml).toContain('Nó IPFS offline');
+
+      const emptyHtml = renderToString(
+        <IpfsSwarmPeersPanel
+          isNodeOnline
+          snapshot={{
+            peers: [],
+            total_count: 0,
+            inbound_count: 0,
+            outbound_count: 0,
+            bitswap_count: 0,
+            relay_count: 0,
+            collected_at_ms: 1_700_000_000_000,
+          }}
+        />
+      );
+      expect(emptyHtml).toContain('Nenhum peer conectado no enxame');
+
+      const activeHtml = renderToString(
+        <IpfsSwarmPeersPanel isNodeOnline snapshot={mockSnapshot} />
+      );
+      expect(activeHtml).toContain('Peers Conectados no Enxame');
+      expect(activeHtml).toContain('12D3KooW…567890');
+      expect(activeHtml).toContain('QUIC');
+      expect(activeHtml).toContain('14.2 ms');
+      expect(activeHtml).toContain('Bitswap');
     });
   });
 });
