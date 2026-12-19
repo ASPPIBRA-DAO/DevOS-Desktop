@@ -13,7 +13,7 @@ import {
 
 // ----------------------------------------------------------------------
 
-const DEFAULT_CAMERA_POSITION: [number, number, number] = [0, 0, 320];
+const DEFAULT_CAMERA_POSITION: [number, number, number] = [0, 0, 295];
 
 const FULLSCREEN_SCENE_STYLE: React.CSSProperties = {
   width: '100%',
@@ -28,13 +28,12 @@ export type AuthGlobeBackgroundProps = BoxProps & {
 
 export function AuthGlobeBackground({
   disabled = false,
-  autoRotateSpeed = 0.5,
+  autoRotateSpeed = 0.45,
   cameraPosition = DEFAULT_CAMERA_POSITION,
   sx,
   ...other
 }: AuthGlobeBackgroundProps) {
   const [canRender3D, setCanRender3D] = useState(false);
-  const [isWindowVisible, setIsWindowVisible] = useState(true);
 
   useEffect(() => {
     if (disabled || !isWebGLAvailable()) {
@@ -59,21 +58,6 @@ export function AuthGlobeBackground({
       mediaQuery?.removeEventListener?.('change', updateMotionPreference);
     };
   }, [disabled]);
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return () => { };
-
-    const handleVisibilityChange = () => {
-      setIsWindowVisible(document.visibilityState === 'visible');
-    };
-
-    handleVisibilityChange();
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, []);
 
   const [camX, camY, camZ] = cameraPosition;
   const stableCameraPosition = useMemo<[number, number, number]>(
@@ -104,7 +88,7 @@ export function AuthGlobeBackground({
             content: '""',
             position: 'absolute',
             inset: 0,
-            background: `radial-gradient(circle at 50% 50%, ${varAlpha(theme.vars.palette.background.defaultChannel, 0.25)} 0%, ${varAlpha(theme.vars.palette.background.defaultChannel, 0.72)} 65%, ${theme.vars.palette.background.default} 100%)`,
+            background: `radial-gradient(circle at 50% 50%, ${varAlpha(theme.vars.palette.background.defaultChannel, 0.14)} 0%, ${varAlpha(theme.vars.palette.background.defaultChannel, 0.56)} 66%, ${theme.vars.palette.background.default} 100%)`,
             pointerEvents: 'none',
           }),
         },
@@ -114,7 +98,7 @@ export function AuthGlobeBackground({
     >
       <Web3GlobeScene
         cameraPosition={stableCameraPosition}
-        autoRotateSpeed={isWindowVisible ? autoRotateSpeed : 0}
+        autoRotateSpeed={autoRotateSpeed}
         style={FULLSCREEN_SCENE_STYLE}
       />
     </Box>
