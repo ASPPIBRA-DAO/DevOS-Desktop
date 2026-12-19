@@ -1,6 +1,6 @@
 import type { BoxProps } from '@mui/material/Box';
 
-import { mergeClasses } from 'minimal-shared/utils';
+import { varAlpha, mergeClasses } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 
@@ -33,7 +33,7 @@ export function AuthCenteredContent({
           ...getLiquidGlassSx({
             borderRadius: 20,
             borderWidth: 1.5,
-            enableBlur: true,
+            enableBlur: false,
           }),
           py: { xs: 3, sm: 4 },
           px: { xs: 2.5, sm: 3.5 },
@@ -46,6 +46,12 @@ export function AuthCenteredContent({
           position: 'relative',
           color: 'var(--palette-text-primary)',
         },
+        (theme) => ({
+          backgroundColor: varAlpha(theme.vars.palette.background.paperChannel, 0.9),
+          ...theme.applyStyles('dark', {
+            backgroundColor: varAlpha(theme.vars.palette.background.paperChannel, 0.82),
+          }),
+        }),
         ...customSx,
       ]}
       {...other}
