@@ -1,32 +1,34 @@
-/* eslint-disable react/no-unknown-property */
-import type { Hotspot, GlobeConfig, Web3GlobeSceneProps } from './types';
+import type { Hotspot, Web3GlobeSceneProps } from './types';
 
 import * as THREE from 'three';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { useRef, useMemo, useState, useEffect } from 'react';
-import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
+import React, { useRef, useEffect } from 'react';
+
+import { useColorScheme } from '@mui/material/styles';
 
 import { themeConfig } from 'src/theme/theme-config';
 
-// ----------------------------------------------------------------------
-// Interfaces & Configurações do Globo Web3 (Identidade Binance Gold & Carbon)
-// ----------------------------------------------------------------------
-
-interface GeoFeatureCollection {
-  features: unknown[];
-}
-
-const DEFAULT_CONFIG: Required<GlobeConfig> = {
-  arcTime: 2000,
-  arcLength: 0.4,
-  maxRings: 8,
-  globeColor: themeConfig.palette.grey[900],
-  polygonColor: 'rgba(255, 255, 255, 0.7)',
-};
-
-const VISUAL_CONFIG = {
-  ringSpeed: 2,
-};
+import { isSoftwareWebGL, isWebGLAvailable } from './webgl-detector';
+import {
+  latLngToVector3,
+  buildArcsGeometry,
+  waitSoftwareFence,
+  buildBeaconsGeometry,
+  buildGraticuleGeometry,
+  buildVectorMapGeometry,
+} from './globe-geometry';
+import {
+  ARC_VERTEX_SHADER,
+  RING_VERTEX_SHADER,
+  CORE_VERTEX_SHADER,
+  ARC_FRAGMENT_SHADER,
+  RING_FRAGMENT_SHADER,
+  CORE_FRAGMENT_SHADER,
+  BEACON_VERTEX_SHADER,
+  getGlobeShaderPalette,
+  BEACON_FRAGMENT_SHADER,
+  VECTOR_MAP_VERTEX_SHADER,
+  VECTOR_MAP_FRAGMENT_SHADER,
+} from './globe-shaders';
 
 // ----------------------------------------------------------------------
 // HUBS (Nós Globais da Rede DePIN / IPFS — Binance Gold & Emerald)
@@ -44,13 +46,8 @@ export const HUBS: Hotspot[] = [
 ];
 
 // ----------------------------------------------------------------------
-// Utilitários de Dispersão, Descarte WebGL e Marcadores Hexagonais HUD
+// Utilitário de Descarte Completo WebGL
 // ----------------------------------------------------------------------
-
-const seededRandom = (seed: number): number => {
-  const x = Math.sin(seed) * 10000;
-  return x - Math.floor(x);
-};
 
 const disposeThreeObject = (root: THREE.Object3D | null) => {
   if (!root) return;
@@ -69,159 +66,8 @@ const disposeThreeObject = (root: THREE.Object3D | null) => {
   });
 };
 
-const createHexNode = (color: string): HTMLDivElement => {
-  if (typeof document === 'undefined') {
-    return {} as HTMLDivElement;
-  }
-
-  const wrapper = document.createElement('div');
-  wrapper.style.cssText = `
-    width:24px;
-    height:24px;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    pointer-events:none;
-  `;
-
-  const hex = document.createElement('div');
-  hex.style.cssText = `
-    width:14px;
-    height:14px;
-    border:2px solid ${color};
-    clip-path:polygon(25% 5%,75% 5%,100% 50%,75% 95%,25% 95%,0% 50%);
-    box-shadow:0 0 8px ${color};
-    position:relative;
-  `;
-
-  const center = document.createElement('div');
-  center.style.cssText = `
-    width:4px;
-    height:4px;
-    border-radius:50%;
-    background:${color};
-    position:absolute;
-    top:50%;
-    left:50%;
-    transform:translate(-50%,-50%);
-    box-shadow:0 0 6px ${color};
-  `;
-
-  hex.appendChild(center);
-  wrapper.appendChild(hex);
-
-  return wrapper;
-};
-
 // ----------------------------------------------------------------------
-// Animação e Temporização Temporal no Frame Loop
-// ----------------------------------------------------------------------
-
-function GlobeAnimator({
-  material,
-  isPaused,
-  durationMs,
-  onProgress,
-  onFinished,
-}: {
-  material: THREE.MeshPhongMaterial;
-  isPaused: boolean;
-  durationMs?: number;
-  onProgress?: (progress: number) => void;
-  onFinished?: () => void;
-}) {
-  const hasTriggeredRef = useRef(false);
-
-  useFrame(({ clock }) => {
-    if (isPaused) {
-      return;
-    }
-
-    const t = clock.getElapsedTime();
-    material.emissiveIntensity = 0.85 + Math.sin(t * 1.4) * 0.1;
-
-    if (durationMs && onProgress) {
-      const elapsed = t * 1000;
-      const progress = Math.min(elapsed / durationMs, 1.0);
-      onProgress(progress);
-
-      if (progress >= 1.0 && !hasTriggeredRef.current) {
-        hasTriggeredRef.current = true;
-        onFinished?.();
-      }
-    }
-  });
-
-  return null;
-}
-
-// ----------------------------------------------------------------------
-// Hook de Inicialização e Descarte do ThreeGlobe
-// ----------------------------------------------------------------------
-
-function useGlobeLogic(
-  globe: any,
-  geoData: GeoFeatureCollection | null,
-  hotspots: Hotspot[],
-  config: Required<GlobeConfig>
-) {
-  const material = useMemo(
-    () =>
-      new THREE.MeshPhongMaterial({
-        color: new THREE.Color(config.globeColor),
-        emissive: new THREE.Color(themeConfig.palette.grey[800]),
-        shininess: 40,
-        transparent: true,
-        opacity: 0.96,
-      }),
-    [config.globeColor]
-  );
-
-  useEffect(() => {
-    if (!globe) return () => { };
-    globe.globeMaterial(material);
-    return () => {
-      material.dispose();
-    };
-  }, [globe, material]);
-
-  useEffect(() => {
-    if (!globe || !geoData) return () => { };
-
-    globe
-      .hexPolygonsData(geoData.features)
-      .hexPolygonResolution(3)
-      .hexPolygonMargin(0.6)
-      .hexPolygonColor(() => config.polygonColor);
-
-    globe
-      .htmlElementsData(hotspots)
-      .htmlLat((d: object) => (d as Hotspot).lat)
-      .htmlLng((d: object) => (d as Hotspot).lng)
-      .htmlAltitude(0.02)
-      .htmlElement((d: object) =>
-        createHexNode((d as Hotspot).color ?? themeConfig.palette.primary.light)
-      );
-
-    globe
-      .ringsData(hotspots)
-      .ringLat((d: object) => (d as Hotspot).lat)
-      .ringLng((d: object) => (d as Hotspot).lng)
-      .ringColor(() => (t: number) => `rgba(240,185,11,${1 - t})`)
-      .ringMaxRadius(config.maxRings)
-      .ringPropagationSpeed(VISUAL_CONFIG.ringSpeed)
-      .ringRepeatPeriod((d: object) => 1200 + seededRandom((d as Hotspot).lat) * 800);
-
-    return () => {
-      globe.ringsData([]).hexPolygonsData([]).htmlElementsData([]);
-    };
-  }, [globe, geoData, hotspots, config]);
-
-  return material;
-}
-
-// ----------------------------------------------------------------------
-// Componente Principal da Cena do Globo Web3
+// Componente Principal — Pure Three.js (6 Draw Calls Fixos)
 // ----------------------------------------------------------------------
 
 export function Web3GlobeScene({
@@ -232,131 +78,401 @@ export function Web3GlobeScene({
   onFinished,
   style,
   className,
-  cameraPosition = [0, 0, 380],
-  autoRotateSpeed = 0.6,
+  cameraPosition = [0, 0, 295],
+  autoRotateSpeed = 0.45,
 }: Web3GlobeSceneProps) {
-  // Estabiliza propriedades primitivas para evitar reconstrução do globo em re-renders do formulário
-  const config = useMemo<Required<GlobeConfig>>(
-    () => ({
-      arcTime: globeConfig?.arcTime ?? DEFAULT_CONFIG.arcTime,
-      arcLength: globeConfig?.arcLength ?? DEFAULT_CONFIG.arcLength,
-      maxRings: globeConfig?.maxRings ?? DEFAULT_CONFIG.maxRings,
-      globeColor: globeConfig?.globeColor ?? DEFAULT_CONFIG.globeColor,
-      polygonColor: globeConfig?.polygonColor ?? DEFAULT_CONFIG.polygonColor,
-    }),
-    [
-      globeConfig?.arcTime,
-      globeConfig?.arcLength,
-      globeConfig?.maxRings,
-      globeConfig?.globeColor,
-      globeConfig?.polygonColor,
-    ]
-  );
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const { mode, systemMode } = useColorScheme();
+  const resolvedMode = mode === 'system' ? systemMode : mode;
+  const isDark = Boolean(durationMs) || resolvedMode !== 'light';
 
-  const [isDocumentHidden, setIsDocumentHidden] = useState<boolean>(() =>
-    typeof document !== 'undefined' ? document.hidden : false
-  );
+  const autoRotateSpeedRef = useRef(autoRotateSpeed);
+  autoRotateSpeedRef.current = autoRotateSpeed;
 
-  useEffect(() => {
-    if (typeof document === 'undefined') {
-      return () => { };
-    }
+  const onProgressRef = useRef(onProgress);
+  onProgressRef.current = onProgress;
 
-    const handleVisibilityChange = () => {
-      setIsDocumentHidden(document.hidden || document.visibilityState === 'hidden');
-    };
+  const onFinishedRef = useRef(onFinished);
+  onFinishedRef.current = onFinished;
 
-    handleVisibilityChange();
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, []);
-
-  const [sceneAssets, setSceneAssets] = useState<{
-    globe: any;
-    geoData: GeoFeatureCollection;
+  const materialsRef = useRef<{
+    core: THREE.ShaderMaterial;
+    graticule: THREE.ShaderMaterial;
+    land: THREE.ShaderMaterial;
+    arcs: THREE.ShaderMaterial;
+    rings: THREE.ShaderMaterial;
   } | null>(null);
 
-  useEffect(() => {
-    let isMounted = true;
-    let instance: any = null;
+  const customGlobeColor = globeConfig?.globeColor;
+  const customPolygonColor = globeConfig?.polygonColor;
 
-    Promise.all([import('three-globe'), import('./data/world.json')]).then(
-      ([globeMod, worldMod]) => {
-        if (!isMounted) return;
-        const ThreeGlobeClass = globeMod.default;
-        instance = new ThreeGlobeClass();
-        const geoData = (worldMod.default ?? worldMod) as unknown as GeoFeatureCollection;
-        setSceneAssets({ globe: instance, geoData });
+  // Atualiza uniforms de cor ao vivo sem recriar o contexto WebGL
+  useEffect(() => {
+    const mats = materialsRef.current;
+    if (!mats) return;
+
+    const palette = getGlobeShaderPalette(isDark, customGlobeColor, customPolygonColor);
+    mats.core.uniforms.uCoreColor.value.copy(palette.coreColor);
+    mats.core.uniforms.uHighlightColor.value.copy(palette.coreHighlight);
+    mats.core.uniforms.uFresnelPrimary.value.copy(palette.fresnelPrimary);
+    mats.core.uniforms.uFresnelSecondary.value.copy(palette.fresnelSecondary);
+    mats.core.uniforms.uOpacity.value = palette.coreOpacity;
+
+    mats.graticule.uniforms.uColorPrimary.value.copy(palette.graticuleColor);
+    mats.graticule.uniforms.uColorSecondary.value.copy(palette.graticuleColor);
+    mats.graticule.uniforms.uOpacity.value = palette.graticuleOpacity;
+
+    mats.land.uniforms.uColorPrimary.value.copy(palette.landPrimary);
+    mats.land.uniforms.uColorSecondary.value.copy(palette.landSecondary);
+    mats.land.uniforms.uOpacity.value = palette.landOpacity;
+
+    mats.arcs.uniforms.uArcBaseColor.value.copy(palette.arcBaseColor);
+    mats.arcs.uniforms.uArcPulseColor.value.copy(palette.arcPulseColor);
+    mats.arcs.uniforms.uOpacity.value = palette.arcOpacity;
+
+    mats.rings.uniforms.uRingColor.value.copy(palette.ringColor);
+  }, [isDark, customGlobeColor, customPolygonColor]);
+
+  const camX = cameraPosition[0];
+  const camY = cameraPosition[1];
+  const camZ = cameraPosition[2];
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof window === 'undefined' || !isWebGLAvailable()) {
+      return undefined;
+    }
+
+    const softwareMode = isSoftwareWebGL();
+    const dpr = softwareMode ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    const width = Math.max(container.clientWidth || window.innerWidth || 800, 1);
+    const height = Math.max(container.clientHeight || window.innerHeight || 600, 1);
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !softwareMode,
+        alpha: true,
+        powerPreference: 'low-power',
+      });
+    } catch {
+      return undefined;
+    }
+
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(width, height, false);
+    renderer.setClearColor(0x000000, 0);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, width / height, 10, 1200);
+    camera.position.set(camX, camY, camZ);
+
+    const instance = new THREE.Group();
+    // Inclinação sutil focando Américas/Atlântico/Europa inicialmente
+    instance.rotation.x = 0.22;
+    instance.rotation.y = -0.75;
+    scene.add(instance);
+
+    const palette = getGlobeShaderPalette(isDark, customGlobeColor, customPolygonColor);
+
+    // Draw Call 1: Core Sphere (Fresnel)
+    const coreGeo = new THREE.SphereGeometry(100, 48, 36);
+    const coreMat = new THREE.ShaderMaterial({
+      vertexShader: CORE_VERTEX_SHADER,
+      fragmentShader: CORE_FRAGMENT_SHADER,
+      uniforms: {
+        uCoreColor: { value: palette.coreColor.clone() },
+        uHighlightColor: { value: palette.coreHighlight.clone() },
+        uFresnelPrimary: { value: palette.fresnelPrimary.clone() },
+        uFresnelSecondary: { value: palette.fresnelSecondary.clone() },
+        uOpacity: { value: palette.coreOpacity },
+        uTime: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: true,
+    });
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    instance.add(coreMesh);
+
+    // Draw Call 2: Grade geodésica 15°
+    const graticuleGeo = buildGraticuleGeometry();
+    const graticuleMat = new THREE.ShaderMaterial({
+      vertexShader: VECTOR_MAP_VERTEX_SHADER,
+      fragmentShader: VECTOR_MAP_FRAGMENT_SHADER,
+      uniforms: {
+        uColorPrimary: { value: palette.graticuleColor.clone() },
+        uColorSecondary: { value: palette.graticuleColor.clone() },
+        uOpacity: { value: palette.graticuleOpacity },
+      },
+      transparent: true,
+      depthWrite: false,
+    });
+    instance.add(new THREE.LineSegments(graticuleGeo, graticuleMat));
+
+    // Draw Call 3: Cartografia vetorial de continentes e fronteiras
+    const landGeo = buildVectorMapGeometry();
+    const landMat = new THREE.ShaderMaterial({
+      vertexShader: VECTOR_MAP_VERTEX_SHADER,
+      fragmentShader: VECTOR_MAP_FRAGMENT_SHADER,
+      uniforms: {
+        uColorPrimary: { value: palette.landPrimary.clone() },
+        uColorSecondary: { value: palette.landSecondary.clone() },
+        uOpacity: { value: palette.landOpacity },
+      },
+      transparent: true,
+      depthWrite: false,
+    });
+    instance.add(new THREE.LineSegments(landGeo, landMat));
+
+    // Draw Call 4: Arcos Great-Circle DePIN
+    const arcsGeo = buildArcsGeometry(hotspots);
+    const arcsMat = new THREE.ShaderMaterial({
+      vertexShader: ARC_VERTEX_SHADER,
+      fragmentShader: ARC_FRAGMENT_SHADER,
+      uniforms: {
+        uArcBaseColor: { value: palette.arcBaseColor.clone() },
+        uArcPulseColor: { value: palette.arcPulseColor.clone() },
+        uOpacity: { value: palette.arcOpacity },
+        uTime: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: false,
+    });
+    instance.add(new THREE.LineSegments(arcsGeo, arcsMat));
+
+    // Draw Call 5: Anéis pulsantes instanciados
+    const ringCount = hotspots.length;
+    const ringGeo = new THREE.RingGeometry(0.56, 1.0, 32);
+    const phases = new Float32Array(ringCount);
+    for (let i = 0; i < ringCount; i += 1) {
+      phases[i] = (i * 0.19) % 1;
+    }
+    ringGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1));
+
+    const ringsMat = new THREE.ShaderMaterial({
+      vertexShader: RING_VERTEX_SHADER,
+      fragmentShader: RING_FRAGMENT_SHADER,
+      uniforms: {
+        uRingColor: { value: palette.ringColor.clone() },
+        uTime: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    const ringsMesh = new THREE.InstancedMesh(ringGeo, ringsMat, ringCount);
+    const dummy = new THREE.Object3D();
+    const normalVec = new THREE.Vector3();
+    const zAxis = new THREE.Vector3(0, 0, 1);
+
+    hotspots.forEach((hub, idx) => {
+      const pos = latLngToVector3(hub.lat, hub.lng, 100.7);
+      normalVec.copy(pos).normalize();
+      dummy.position.copy(pos);
+      dummy.quaternion.setFromUnitVectors(zAxis, normalVec);
+      dummy.scale.setScalar((hub.size || 1.2) * 1.4);
+      dummy.updateMatrix();
+      ringsMesh.setMatrixAt(idx, dummy.matrix);
+    });
+    ringsMesh.instanceMatrix.needsUpdate = true;
+    instance.add(ringsMesh);
+
+    // Draw Call 6: Marcadores técnicos dos HUBS
+    const beaconsGeo = buildBeaconsGeometry(hotspots);
+    const beaconsMat = new THREE.ShaderMaterial({
+      vertexShader: BEACON_VERTEX_SHADER,
+      fragmentShader: BEACON_FRAGMENT_SHADER,
+      uniforms: {
+        uPixelRatio: { value: dpr },
+      },
+      transparent: true,
+      depthWrite: false,
+    });
+    instance.add(new THREE.Points(beaconsGeo, beaconsMat));
+
+    materialsRef.current = {
+      core: coreMat,
+      graticule: graticuleMat,
+      land: landMat,
+      arcs: arcsMat,
+      rings: ringsMat,
+    };
+
+    // Controle de loop, pausa, resize e software fence
+    let disposed = false;
+    let rafId: number | null = null;
+    let timeoutId: number | null = null;
+    let contextLost = false;
+    let hasTriggeredFinish = false;
+
+    const minFrameMs = durationMs ? 1000 / 60 : 1000 / 30;
+    const startTimeMs = performance.now();
+    let lastFrameTimeMs = startTimeMs;
+
+    const cancelPendingFrame = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
       }
-    );
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
+
+    const isPaused = () => {
+      if (disposed || contextLost) return true;
+      if (typeof document !== 'undefined' && document.hidden) return true;
+      if (!durationMs && typeof document !== 'undefined' && !document.hasFocus()) return true;
+      return false;
+    };
+
+    const scheduleNextFrame = () => {
+      if (disposed || isPaused()) return;
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const tick = async (now: number) => {
+      rafId = null;
+      if (isPaused()) {
+        return;
+      }
+
+      const deltaMs = now - lastFrameTimeMs;
+      if (deltaMs < minFrameMs) {
+        scheduleNextFrame();
+        return;
+      }
+
+      lastFrameTimeMs = now;
+      const elapsedSec = (now - startTimeMs) / 1000;
+
+      coreMat.uniforms.uTime.value = elapsedSec;
+      arcsMat.uniforms.uTime.value = elapsedSec;
+      ringsMat.uniforms.uTime.value = elapsedSec;
+
+      const speed = autoRotateSpeedRef.current;
+      if (speed !== 0) {
+        instance.rotation.y += (deltaMs / 1000) * speed * 0.18;
+      }
+
+      renderer.render(scene, camera);
+
+      if (durationMs && onProgressRef.current) {
+        const progress = Math.min((now - startTimeMs) / durationMs, 1.0);
+        onProgressRef.current(progress);
+        if (progress >= 1.0 && !hasTriggeredFinish) {
+          hasTriggeredFinish = true;
+          onFinishedRef.current?.();
+        }
+      }
+
+      if (softwareMode) {
+        await waitSoftwareFence(renderer);
+        if (!disposed && !isPaused()) {
+          timeoutId = window.setTimeout(() => {
+            timeoutId = null;
+            scheduleNextFrame();
+          }, 80);
+        }
+        return;
+      }
+
+      scheduleNextFrame();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        cancelPendingFrame();
+      } else {
+        lastFrameTimeMs = performance.now();
+        scheduleNextFrame();
+      }
+    };
+
+    const handleWindowBlur = () => {
+      if (!durationMs) {
+        cancelPendingFrame();
+      }
+    };
+
+    const handleWindowFocus = () => {
+      if (!durationMs && !document.hidden) {
+        lastFrameTimeMs = performance.now();
+        scheduleNextFrame();
+      }
+    };
+
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      contextLost = true;
+      cancelPendingFrame();
+    };
+
+    const handleContextRestored = () => {
+      contextLost = false;
+      lastFrameTimeMs = performance.now();
+      scheduleNextFrame();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
+    renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver((entries) => {
+            const entry = entries[0];
+            if (!entry) return;
+            const nextW = Math.max(Math.round(entry.contentRect.width), 1);
+            const nextH = Math.max(Math.round(entry.contentRect.height), 1);
+            camera.aspect = nextW / nextH;
+            camera.updateProjectionMatrix();
+            renderer.setSize(nextW, nextH, false);
+          })
+        : null;
+    resizeObserver?.observe(container);
+
+    if (!isPaused()) {
+      scheduleNextFrame();
+    }
 
     return () => {
-      isMounted = false;
+      disposed = true;
+      cancelPendingFrame();
+      materialsRef.current = null;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
+      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
+      resizeObserver?.disconnect();
       disposeThreeObject(instance);
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
     };
-  }, []);
-
-  const material = useGlobeLogic(
-    sceneAssets?.globe ?? null,
-    sceneAssets?.geoData ?? null,
-    hotspots,
-    config
-  );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hotspots, durationMs, camX, camY, camZ]);
 
   return (
     <div
-      data-testid="web3-globe-canvas-container"
+      ref={containerRef}
       className={className}
       style={{
         width: '100%',
         height: '100%',
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        overflow: 'hidden',
+        position: 'relative',
         ...style,
       }}
-    >
-      <Canvas
-        dpr={[1, 1.5]}
-        frameloop={isDocumentHidden ? 'never' : 'always'}
-        gl={{ antialias: true, alpha: true, powerPreference: 'default' }}
-      >
-        <PerspectiveCamera makeDefault position={cameraPosition} fov={50} />
-
-        <OrbitControls
-          enableZoom={false}
-          enablePan={false}
-          autoRotate={!isDocumentHidden && autoRotateSpeed > 0}
-          autoRotateSpeed={isDocumentHidden ? 0 : autoRotateSpeed}
-          minPolarAngle={Math.PI / 2}
-          maxPolarAngle={Math.PI / 2}
-        />
-
-        <ambientLight intensity={1.2} />
-        <directionalLight position={[-300, 200, 300]} intensity={1.8} />
-        <pointLight
-          position={[200, 300, 200]}
-          intensity={1.5}
-          color={themeConfig.palette.primary.light}
-        />
-
-        {sceneAssets?.globe && <primitive object={sceneAssets.globe} />}
-        {sceneAssets?.globe && (
-          <GlobeAnimator
-            material={material}
-            isPaused={isDocumentHidden}
-            durationMs={durationMs}
-            onProgress={onProgress}
-            onFinished={onFinished}
-          />
-        )}
-      </Canvas>
-    </div>
+    />
   );
 }
-
-export default Web3GlobeScene;
