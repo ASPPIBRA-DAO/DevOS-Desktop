@@ -957,6 +957,8 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
         'src/shared/components/window-mode-toggle/window-mode-toggle.tsx',
         'src/shared/components/three-splash/three-splash-view.tsx',
         'src/shared/components/three-splash/web3-globe-scene.tsx',
+        'src/shared/components/three-splash/globe-shaders.ts',
+        'src/shared/components/three-splash/globe-geometry.ts',
       ];
 
       for (const relFile of stageCFiles) {
@@ -990,13 +992,14 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(htmlSplashFallback).toContain(themeConfig.palette.grey[900]);
       expect(htmlSplashFallback).not.toContain('data-testid="auth-globe-background"');
 
-      // Verifica no código-fonte de Web3GlobeScene o listener de visibilitychange, frameloop pausado e disposeThreeObject
+      // Verifica no código-fonte de Web3GlobeScene os listeners de visibilitychange/blur, cancelPendingFrame e disposeThreeObject
       const globeSceneSource = fs.readFileSync(
         path.join(process.cwd(), 'src/shared/components/three-splash/web3-globe-scene.tsx'),
         'utf-8'
       );
       expect(globeSceneSource).toContain("document.addEventListener('visibilitychange'");
-      expect(globeSceneSource).toContain("frameloop={isDocumentHidden ? 'never' : 'always'}");
+      expect(globeSceneSource).toContain("window.addEventListener('blur'");
+      expect(globeSceneSource).toContain('cancelPendingFrame()');
       expect(globeSceneSource).toContain('disposeThreeObject(instance)');
     });
   });
