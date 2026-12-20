@@ -73,46 +73,417 @@
       flex-direction: column;
     }
 
-    .devos-globe-wrapper {
-      width: 72px;
-      height: 72px;
+    /* Abertura Cinematográfica Estilo Console — 100% GPU Compositor (transform + opacity) */
+    #devos-initial-splash,
+    .devos-splash-surface {
+      --splash-aura-rgb: 240 185 11;
+      --splash-accent: #F0B90B;
+      --splash-accent-bright: #FCD535;
+      --splash-secondary-accent: #0ECB81;
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 24px;
+      box-sizing: border-box;
+      background-color: #0B0E11;
+      color: #EAECEF;
+      z-index: 99999;
+      font-family: 'Orbitron', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      user-select: none;
+      overflow: hidden;
+      opacity: 1;
+      transform: scale(1);
+      transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1), transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #devos-initial-splash[data-phase="ssi"],
+    .devos-splash-surface[data-phase="ssi"] {
+      --splash-aura-rgb: 142 51 255;
+      --splash-accent: #8E33FF;
+      --splash-accent-bright: #C684FF;
+    }
+
+    #devos-initial-splash[data-complete="true"],
+    .devos-splash-surface[data-complete="true"] {
+      --splash-aura-rgb: 14 203 129;
+      --splash-accent: #0ECB81;
+      --splash-accent-bright: #58E5A4;
+    }
+
+    #devos-initial-splash[data-error="true"],
+    .devos-splash-surface[data-error="true"] {
+      --splash-aura-rgb: 246 70 93;
+      --splash-accent: #F6465D;
+      --splash-accent-bright: #FF8F9C;
+    }
+
+    #devos-initial-splash[data-exiting="true"],
+    .devos-splash-surface[data-exiting="true"] {
+      opacity: 0;
+      transform: scale(1.028);
+      pointer-events: none;
+    }
+
+    .devos-splash-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .devos-splash-vignette {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 84% 76% at 50% 42%, transparent 34%, rgba(6, 8, 11, 0.72) 100%);
+    }
+
+    /* Barras cinematográficas widescreen (sensação de abertura de console/filme) */
+    .devos-cinema-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: clamp(22px, 4.2vh, 44px);
+      background: #0B0E11;
+      z-index: 4;
+      pointer-events: none;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+    }
+
+    .devos-cinema-bar--top {
+      top: 0;
+      border-bottom: 1px solid rgb(var(--splash-aura-rgb) / 0.22);
+      transform: translateY(-100%);
+      animation: devos-bar-in-top 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.05s forwards;
+    }
+
+    .devos-cinema-bar--bottom {
+      bottom: 0;
+      border-top: 1px solid rgb(var(--splash-aura-rgb) / 0.22);
       display: flex;
       align-items: center;
       justify-content: center;
-      animation: devos-pulse 2s ease-in-out infinite;
+      transform: translateY(100%);
+      animation: devos-bar-in-bottom 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.05s forwards;
     }
 
-    #splash-skip-button {
-      background: #181A20;
-      border: 1px solid rgba(240, 185, 11, 0.28);
+    .devos-studio-credit {
+      font-family: 'Orbitron', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.32em;
+      text-transform: uppercase;
+      color: rgba(154, 165, 180, 0.56);
+      opacity: 0;
+      animation: devos-fade-in 0.8s ease 1.15s forwards;
+    }
+
+    #devos-initial-splash[data-exiting="true"] .devos-cinema-bar--top,
+    .devos-splash-surface[data-exiting="true"] .devos-cinema-bar--top {
+      transform: translateY(-100%);
+      opacity: 0;
+    }
+
+    #devos-initial-splash[data-exiting="true"] .devos-cinema-bar--bottom,
+    .devos-splash-surface[data-exiting="true"] .devos-cinema-bar--bottom {
+      transform: translateY(100%);
+      opacity: 0;
+    }
+
+    .devos-splash-stage {
+      position: relative;
+      z-index: 3;
+      width: 100%;
+      max-width: 760px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: clamp(46px, 8.5vh, 88px);
+      gap: 24px;
+      box-sizing: border-box;
+    }
+
+    .devos-splash-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      width: 100%;
+    }
+
+    .devos-splash-brand {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      opacity: 0;
+      animation: devos-brand-reveal 1.15s cubic-bezier(0.16, 1, 0.3, 1) 0.55s forwards;
+    }
+
+    .devos-splash-brand-primary {
+      position: relative;
+      display: inline-block;
+      font-size: clamp(34px, 4.8vw, 54px);
+      font-weight: 800;
+      letter-spacing: 0.32em;
+      padding-left: 0.32em;
+      text-transform: uppercase;
+      color: #F0B90B;
+      background: linear-gradient(112deg,
+          #C99400 0%,
+          #F0B90B 28%,
+          #FFF6CF 48%,
+          #FCD535 60%,
+          #F0B90B 82%,
+          #C99400 100%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 26px rgb(var(--splash-aura-rgb) / 0.46));
+      animation: devos-metallic-sheen 3.6s cubic-bezier(0.22, 1, 0.36, 1) 0.7s infinite;
+    }
+
+    .devos-splash-subtitle {
+      margin-top: 8px;
+      color: #9AA5B4;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      opacity: 0;
+      transform: translateY(8px);
+      animation: devos-rise-in 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.92s forwards;
+    }
+
+    .devos-splash-manifesto {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      width: 100%;
+      opacity: 0;
+      transform: translateY(8px);
+      animation: devos-rise-in 0.75s cubic-bezier(0.16, 1, 0.3, 1) 1.06s forwards;
+    }
+
+    .devos-splash-manifesto-line {
+      flex: 1;
+      max-width: 96px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgb(var(--splash-aura-rgb) / 0.65));
+      transition: background 0.45s ease;
+    }
+
+    .devos-splash-manifesto-line--right {
+      background: linear-gradient(270deg, transparent, rgb(var(--splash-aura-rgb) / 0.65));
+    }
+
+    .devos-splash-manifesto-text {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      line-height: 1.5;
+      text-align: center;
+      color: #FCD535;
+      text-transform: uppercase;
+      text-shadow: 0 0 14px rgb(var(--splash-aura-rgb) / 0.42);
+    }
+
+    .devos-splash-loader-wrap {
+      position: relative;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      opacity: 0;
+      transform: translateY(18px);
+      animation: devos-rise-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) 1.15s forwards;
+    }
+
+    /* Reflexo volumétrico sutil abaixo do card Liquid Comet Ribbon */
+    .devos-splash-loader-wrap::before {
+      content: '';
+      position: absolute;
+      bottom: -26px;
+      left: 50%;
+      width: min(460px, 84%);
+      height: 36px;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      background: radial-gradient(ellipse, rgb(var(--splash-aura-rgb) / 0.28) 0%, transparent 72%);
+      filter: blur(12px);
+      pointer-events: none;
+      transition: background 0.5s ease;
+    }
+
+    .devos-splash-top-actions {
+      position: absolute;
+      top: calc(clamp(22px, 4.2vh, 44px) + 16px);
+      right: 28px;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #splash-skip-button,
+    .devos-splash-skip-btn,
+    .devos-splash-audio-btn {
+      background: rgba(16, 20, 26, 0.72);
+      border: 1px solid rgba(240, 185, 11, 0.26);
       color: #EAECEF;
       font-family: 'Orbitron', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      font-size: 11px;
-      letter-spacing: 1px;
-      padding: 6px 16px;
-      border-radius: 6px;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      padding: 7px 14px;
+      border-radius: 8px;
       cursor: pointer;
       outline: none;
-      transition: all 0.2s ease;
+      opacity: 0;
+      animation: devos-fade-in 0.6s ease 0.9s forwards;
+      transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
     }
 
     #splash-skip-button:hover,
-    #splash-skip-button:focus-visible {
+    #splash-skip-button:focus-visible,
+    .devos-splash-skip-btn:hover,
+    .devos-splash-skip-btn:focus-visible,
+    .devos-splash-audio-btn:hover,
+    .devos-splash-audio-btn:focus-visible {
       border-color: #F0B90B;
       color: #FCD535;
       background: rgba(240, 185, 11, 0.14);
     }
 
-    @keyframes devos-pulse {
-      0%,
-      100% {
-        opacity: 1;
-        transform: scale(1);
+    @keyframes devos-bar-in-top {
+      0% {
+        transform: translateY(-100%);
       }
 
-      50% {
-        opacity: 0.68;
-        transform: scale(0.96);
+      100% {
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes devos-bar-in-bottom {
+      0% {
+        transform: translateY(100%);
+      }
+
+      100% {
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes devos-brand-reveal {
+      0% {
+        opacity: 0;
+        transform: translateY(16px) scale(0.95);
+      }
+
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes devos-metallic-sheen {
+      0% {
+        background-position: 120% 0;
+      }
+
+      55% {
+        background-position: -30% 0;
+      }
+
+      100% {
+        background-position: -30% 0;
+      }
+    }
+
+    @keyframes devos-rise-in {
+      0% {
+        opacity: 0;
+        transform: translateY(14px);
+      }
+
+      100% {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes devos-fade-in {
+      0% {
+        opacity: 0;
+      }
+
+      100% {
+        opacity: 1;
+      }
+    }
+
+    @media (max-height: 680px) {
+      .devos-splash-stage {
+        gap: 14px;
+        padding-bottom: clamp(32px, 6vh, 52px);
+      }
+
+      .devos-splash-brand-primary {
+        font-size: clamp(28px, 4vw, 40px);
+      }
+    }
+
+    @media (max-width: 540px) {
+      .devos-splash-manifesto-line {
+        display: none;
+      }
+
+      .devos-splash-manifesto-text {
+        font-size: 9.5px;
+        letter-spacing: 0.14em;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+
+      #devos-initial-splash,
+      #devos-initial-splash *,
+      #devos-initial-splash *::before,
+      #devos-initial-splash *::after,
+      .devos-splash-surface,
+      .devos-splash-surface *,
+      .devos-splash-surface *::before,
+      .devos-splash-surface *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+
+      .devos-cinema-bar,
+      .devos-studio-credit,
+      .devos-splash-brand,
+      .devos-splash-subtitle,
+      .devos-splash-manifesto,
+      .devos-splash-loader-wrap,
+      #splash-skip-button,
+      .devos-splash-skip-btn,
+      .devos-splash-audio-btn {
+        opacity: 1 !important;
+        transform: none !important;
       }
     }
 
@@ -180,6 +551,7 @@
       contain: layout paint style;
       container: devos-comet / inline-size;
     }
+
     html[data-color-scheme='light'] .devos-comet-ribbon:not([data-scheme='dark']) {
       --comet-track-bg: rgb(var(--palette-grey-800Channel, 30 35 41) / 0.11);
       --comet-track-shadow: none;
@@ -198,6 +570,7 @@
       --mod-done-glow: 0;
       --pct-glow: 0;
     }
+
     .devos-comet-ribbon[data-scheme='dark'] {
       --comet-lg-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.06) 100%);
       --comet-lg-shadow: inset 0 0.11em 0.12em rgba(0, 0, 0, 0.42), inset 0 -0.14em 0.14em rgba(255, 255, 255, 0.22), inset 0 0 0.14em 0.18em rgba(255, 255, 255, 0.1), inset 0 1.5px 1px rgba(255, 255, 255, 0.34), 0 0.28em 0.22em -0.12em rgba(0, 0, 0, 0.58), 0 0.55em 0.65em -0.2em rgba(0, 0, 0, 0.42);
@@ -207,9 +580,17 @@
       --comet-text-primary: var(--palette-grey-200, rgb(234 236 239));
       --comet-text-secondary: var(--palette-grey-400, rgb(132 142 156));
     }
-    .devos-comet-ribbon[data-glass='false'] { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+    .devos-comet-ribbon[data-glass='false'] {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+
     .devos-comet-ribbon[data-rim='false']::before,
-    .devos-comet-ribbon[data-rim='false']::after { display: none; }
+    .devos-comet-ribbon[data-rim='false']::after {
+      display: none;
+    }
+
     .devos-comet-ribbon[data-phase='ssi'] {
       --phase-dark: var(--palette-secondary-dark, rgb(81 25 183));
       --phase-main: var(--palette-secondary-main, rgb(142 51 255));
@@ -219,6 +600,7 @@
       --phase-glow-rgb: var(--palette-secondary-mainChannel, 142 51 255);
       --phase-light-rgb: var(--palette-info-mainChannel, 0 184 217);
     }
+
     .devos-comet-ribbon[data-complete='true'] {
       --phase-dark: var(--palette-success-dark, rgb(8 153 97));
       --phase-main: var(--palette-success-main, rgb(14 203 129));
@@ -228,6 +610,7 @@
       --phase-glow-rgb: var(--palette-success-mainChannel, 14 203 129);
       --phase-light-rgb: var(--palette-success-lightChannel, 88 229 164);
     }
+
     .devos-comet-ribbon[data-error='true'] {
       --phase-dark: var(--palette-error-dark, rgb(196 37 66));
       --phase-main: var(--palette-error-main, rgb(246 70 93));
@@ -237,6 +620,7 @@
       --phase-glow-rgb: var(--palette-error-mainChannel, 246 70 93);
       --phase-light-rgb: var(--palette-error-lightChannel, 255 143 156);
     }
+
     /* Aro refrativo duplo Liquid Glass (::before = borda interna 3D, ::after = anel cônico -75deg) */
     .devos-comet-ribbon::before {
       content: '';
@@ -252,6 +636,7 @@
       mask: linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0);
       mask-composite: exclude;
     }
+
     .devos-comet-ribbon::after {
       content: '';
       position: absolute;
@@ -267,197 +652,659 @@
       mask-composite: exclude;
       box-shadow: var(--comet-lg-rim-shadow);
     }
-    .devos-comet-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
-    .devos-comet-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .devos-comet-label { font-size: 12px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--comet-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .devos-comet-pct { flex-shrink: 0; font-family: var(--font-monospace, 'Liberation Mono', ui-monospace, monospace); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--phase-text); text-shadow: 0 0 10px rgb(var(--phase-glow-rgb) / var(--pct-glow)); }
-    .devos-comet-stage { --p: 0; position: relative; width: 100%; padding: 12px 0; isolation: isolate; }
-    .devos-comet-bloom { position: absolute; top: 50%; left: 0; width: 100%; height: 22px; border-radius: 999px; background: linear-gradient(90deg, transparent 0%, rgb(var(--phase-glow-rgb) / 0.07) 35%, rgb(var(--phase-glow-rgb) / 0.24) 76%, rgb(var(--phase-light-rgb) / 0.42) 100%); filter: blur(11px); transform-origin: left center; transform: translateY(-50%) scaleX(var(--p, 0)); transition: transform var(--devos-ease-ms) var(--devos-ease); pointer-events: none; z-index: 0; }
-    .devos-comet-track { position: relative; width: 100%; height: 2px; border-radius: 999px; background: var(--comet-track-bg); box-shadow: var(--comet-track-shadow); }
-    .devos-comet-tail-clip { position: relative; width: 100%; height: 100%; border-radius: 999px; overflow: hidden; z-index: 1; }
-    .devos-comet-tail { position: relative; width: 100%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, rgb(var(--phase-glow-rgb) / 0.08) 0%, rgb(var(--phase-glow-rgb) / 0.5) 48%, var(--phase-accent) 88%, var(--tail-end) 100%); transform-origin: left center; transform: scaleX(var(--p, 0)); transition: transform var(--devos-ease-ms) var(--devos-ease); overflow: hidden; }
-    .devos-comet-tail::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, rgb(var(--palette-common-whiteChannel, 255 255 255) / 0.62) 50%, transparent 100%); transform: translateX(-100%); animation: devos-comet-shimmer var(--devos-scan-duration) linear infinite; }
-    .devos-comet-ribbon:not([data-complete='true']):not([data-error='true']) :is(.devos-comet-bloom, .devos-comet-tail, .devos-comet-rail) { will-change: transform; }
-    .devos-comet-rail { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; transform: translate3d(calc(var(--p, 0) * 100%), 0, 0); transition: transform var(--devos-ease-ms) var(--devos-ease); }
-    .devos-comet-head { position: absolute; top: 50%; left: 0; width: 6px; height: 6px; border-radius: 50%; opacity: 0; background: radial-gradient(circle, var(--comet-core) 0%, var(--comet-core) 45%, var(--phase-light) 100%); box-shadow: var(--head-ring), 0 0 4px 0 var(--comet-core), 0 0 11px 1px rgb(var(--phase-light-rgb) / 0.88), 0 0 24px 2px rgb(var(--phase-glow-rgb) / 0.46); transform: translate(-50%, -50%); transition: opacity 0.22s ease; }
-    .devos-comet-ribbon[data-started='true'] .devos-comet-head { opacity: 1; }
-    .devos-comet-head::before { content: ''; position: absolute; top: 50%; left: 50%; width: 72px; height: 1px; border-radius: 999px; background: linear-gradient(90deg, transparent 0%, rgb(var(--phase-glow-rgb) / 0.32) 28%, var(--comet-core) 50%, rgb(var(--phase-light-rgb) / 0.32) 72%, transparent 100%); transform: translate(-50%, -50%); filter: blur(0.35px); animation: devos-flare-breathe var(--devos-scan-duration) ease-in-out infinite; }
-    .devos-comet-head::after { content: ''; position: absolute; top: 50%; right: 2px; width: 74px; height: 7px; border-radius: 999px; background: linear-gradient(270deg, rgb(var(--palette-common-whiteChannel, 255 255 255) / 0.65) 0%, rgb(var(--phase-light-rgb) / 0.28) 36%, transparent 100%); transform: translateY(-50%); filter: blur(3.5px); }
-    .devos-comet-spark { position: absolute; top: 50%; left: 50%; width: 1.8px; height: 1.8px; border-radius: 50%; background: var(--palette-primary-lighter, rgb(255 248 214)); box-shadow: 0 0 4px rgb(var(--phase-light-rgb) / 0.9); opacity: 0; pointer-events: none; }
-    .devos-comet-spark--1 { animation: devos-spark-a 1.25s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
-    .devos-comet-spark--2 { width: 1.4px; height: 1.4px; animation: devos-spark-b 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.45s infinite; }
-    .devos-comet-spark--3 { width: 1.6px; height: 1.6px; animation: devos-spark-c 1.35s cubic-bezier(0.16, 1, 0.3, 1) 0.8s infinite; }
+
+    .devos-comet-sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .devos-comet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .devos-comet-label {
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--comet-text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .devos-comet-pct {
+      flex-shrink: 0;
+      font-family: var(--font-monospace, 'Liberation Mono', ui-monospace, monospace);
+      font-size: 14px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--phase-text);
+      text-shadow: 0 0 10px rgb(var(--phase-glow-rgb) / var(--pct-glow));
+    }
+
+    .devos-comet-stage {
+      --p: 0;
+      position: relative;
+      width: 100%;
+      padding: 12px 0;
+      isolation: isolate;
+    }
+
+    .devos-comet-bloom {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 100%;
+      height: 22px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent 0%, rgb(var(--phase-glow-rgb) / 0.07) 35%, rgb(var(--phase-glow-rgb) / 0.24) 76%, rgb(var(--phase-light-rgb) / 0.42) 100%);
+      filter: blur(11px);
+      transform-origin: left center;
+      transform: translateY(-50%) scaleX(var(--p, 0));
+      transition: transform var(--devos-ease-ms) var(--devos-ease);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .devos-comet-track {
+      position: relative;
+      width: 100%;
+      height: 2px;
+      border-radius: 999px;
+      background: var(--comet-track-bg);
+      box-shadow: var(--comet-track-shadow);
+    }
+
+    .devos-comet-tail-clip {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      overflow: hidden;
+      z-index: 1;
+    }
+
+    .devos-comet-tail {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgb(var(--phase-glow-rgb) / 0.08) 0%, rgb(var(--phase-glow-rgb) / 0.5) 48%, var(--phase-accent) 88%, var(--tail-end) 100%);
+      transform-origin: left center;
+      transform: scaleX(var(--p, 0));
+      transition: transform var(--devos-ease-ms) var(--devos-ease);
+      overflow: hidden;
+    }
+
+    .devos-comet-tail::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgb(var(--palette-common-whiteChannel, 255 255 255) / 0.62) 50%, transparent 100%);
+      transform: translateX(-100%);
+      animation: devos-comet-shimmer var(--devos-scan-duration) linear infinite;
+    }
+
+    .devos-comet-ribbon:not([data-complete='true']):not([data-error='true']) :is(.devos-comet-bloom, .devos-comet-tail, .devos-comet-rail) {
+      will-change: transform;
+    }
+
+    .devos-comet-rail {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 3;
+      transform: translate3d(calc(var(--p, 0) * 100%), 0, 0);
+      transition: transform var(--devos-ease-ms) var(--devos-ease);
+    }
+
+    .devos-comet-head {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      opacity: 0;
+      background: radial-gradient(circle, var(--comet-core) 0%, var(--comet-core) 45%, var(--phase-light) 100%);
+      box-shadow: var(--head-ring), 0 0 4px 0 var(--comet-core), 0 0 11px 1px rgb(var(--phase-light-rgb) / 0.88), 0 0 24px 2px rgb(var(--phase-glow-rgb) / 0.46);
+      transform: translate(-50%, -50%);
+      transition: opacity 0.22s ease;
+    }
+
+    .devos-comet-ribbon[data-started='true'] .devos-comet-head {
+      opacity: 1;
+    }
+
+    .devos-comet-head::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 72px;
+      height: 1px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent 0%, rgb(var(--phase-glow-rgb) / 0.32) 28%, var(--comet-core) 50%, rgb(var(--phase-light-rgb) / 0.32) 72%, transparent 100%);
+      transform: translate(-50%, -50%);
+      filter: blur(0.35px);
+      animation: devos-flare-breathe var(--devos-scan-duration) ease-in-out infinite;
+    }
+
+    .devos-comet-head::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      right: 2px;
+      width: 74px;
+      height: 7px;
+      border-radius: 999px;
+      background: linear-gradient(270deg, rgb(var(--palette-common-whiteChannel, 255 255 255) / 0.65) 0%, rgb(var(--phase-light-rgb) / 0.28) 36%, transparent 100%);
+      transform: translateY(-50%);
+      filter: blur(3.5px);
+    }
+
+    .devos-comet-spark {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 1.8px;
+      height: 1.8px;
+      border-radius: 50%;
+      background: var(--palette-primary-lighter, rgb(255 248 214));
+      box-shadow: 0 0 4px rgb(var(--phase-light-rgb) / 0.9);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .devos-comet-spark--1 {
+      animation: devos-spark-a 1.25s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    }
+
+    .devos-comet-spark--2 {
+      width: 1.4px;
+      height: 1.4px;
+      animation: devos-spark-b 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.45s infinite;
+    }
+
+    .devos-comet-spark--3 {
+      width: 1.6px;
+      height: 1.6px;
+      animation: devos-spark-c 1.35s cubic-bezier(0.16, 1, 0.3, 1) 0.8s infinite;
+    }
+
     .devos-comet-ribbon[data-complete='true'] .devos-comet-tail::after,
     .devos-comet-ribbon[data-error='true'] .devos-comet-tail::after,
     .devos-comet-ribbon[data-complete='true'] .devos-comet-head::before,
-    .devos-comet-ribbon[data-error='true'] .devos-comet-head::before { animation: none; }
+    .devos-comet-ribbon[data-error='true'] .devos-comet-head::before {
+      animation: none;
+    }
+
     .devos-comet-ribbon[data-complete='true'] .devos-comet-spark,
-    .devos-comet-ribbon[data-error='true'] .devos-comet-spark { animation: none; opacity: 0; }
+    .devos-comet-ribbon[data-error='true'] .devos-comet-spark {
+      animation: none;
+      opacity: 0;
+    }
+
     .devos-comet-ribbon[data-paused='true'] *,
     .devos-comet-ribbon[data-paused='true'] *::before,
-    .devos-comet-ribbon[data-paused='true'] *::after { animation-play-state: paused !important; }
-    .devos-comet-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-family: var(--font-monospace, 'Liberation Mono', ui-monospace, monospace); font-size: 11px; color: var(--comet-text-secondary); }
-    .devos-comet-mods { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
-    .devos-comet-mod { display: inline-flex; align-items: center; gap: 5px; }
-    .devos-comet-mod:not(:last-child)::after { content: '·'; content: '·' / ''; opacity: 0.45; user-select: none; }
-    .devos-comet-mod-name { display: inline-block; font-weight: 700; letter-spacing: 0.06em; color: var(--comet-text-secondary); transition: color 0.3s ease; }
-    .devos-comet-mod[data-state='active'] .devos-comet-mod-name { color: transparent; background: linear-gradient(110deg, var(--mod-base) 18%, var(--mod-hi) 42%, var(--mod-sheen) 50%, var(--mod-hi2) 58%, var(--mod-base) 82%); background-size: 240% 100%; -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 6px rgb(var(--phase-glow-rgb) / var(--mod-glow))); transform: translate3d(0, -0.5px, 0); animation: devos-title-scan var(--devos-scan-duration) linear infinite; }
-    .devos-comet-mod[data-state='done'] .devos-comet-mod-name { color: var(--comet-success-text); text-shadow: 0 0 8px rgb(var(--palette-success-mainChannel, 14 203 129) / var(--mod-done-glow)); animation: devos-title-approved 0.65s var(--devos-ease) forwards; }
-    .devos-comet-mod[data-state='error'] .devos-comet-mod-name { color: var(--comet-danger-text); text-shadow: 0 0 8px rgb(var(--palette-error-mainChannel, 246 70 93) / var(--mod-done-glow)); }
-    .devos-comet-footer-end { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; min-width: 0; }
-    .devos-comet-retry { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; max-width: 260px; min-width: 0; min-height: 25px; padding: 5px 9px; border-radius: 7px; font-family: var(--font-monospace, 'Liberation Mono', ui-monospace, monospace); font-size: 10px; font-weight: 700; line-height: 1.2; text-align: left; white-space: nowrap; color: var(--phase-text); background: rgb(var(--phase-glow-rgb) / 0.14); border: 1px solid rgb(var(--phase-glow-rgb) / 0.5); cursor: pointer; }
-    .devos-comet-retry[hidden] { display: none; }
-    .devos-comet-retry:hover:not(:disabled) { background: rgb(var(--phase-glow-rgb) / 0.24); }
-    .devos-comet-retry:focus-visible { outline: 2px solid var(--phase-text); outline-offset: 2px; }
-    .devos-comet-retry:disabled { cursor: default; opacity: 1; }
-    .devos-comet-retry[data-state='error'] { color: var(--comet-danger-text); background: rgb(var(--palette-error-mainChannel, 246 70 93) / 0.12); border-color: rgb(var(--palette-error-mainChannel, 246 70 93) / 0.48); }
-    .devos-comet-retry[data-state='retrying'] { color: var(--phase-text); background: rgb(var(--phase-glow-rgb) / 0.12); }
-    .devos-comet-retry[data-state='complete'] { color: var(--comet-success-text); background: rgb(var(--palette-success-mainChannel, 14 203 129) / 0.12); border-color: rgb(var(--palette-success-mainChannel, 14 203 129) / 0.42); }
-    .devos-comet-retry [data-ref='retry-message'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .devos-comet-retry-action { flex: 0 0 auto; font-size: 9px; letter-spacing: 0.035em; white-space: nowrap; opacity: 0.9; }
-    .devos-comet-retry[data-state='error'] .devos-comet-retry-action { color: var(--comet-danger-text); }
+    .devos-comet-ribbon[data-paused='true'] *::after {
+      animation-play-state: paused !important;
+    }
+
+    .devos-comet-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-family: var(--font-monospace, 'Liberation Mono', ui-monospace, monospace);
+      font-size: 11px;
+      color: var(--comet-text-secondary);
+    }
+
+    .devos-comet-mods {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .devos-comet-mod {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .devos-comet-mod:not(:last-child)::after {
+      content: '·';
+      content: '·' / '';
+      opacity: 0.45;
+      user-select: none;
+    }
+
+    .devos-comet-mod-name {
+      display: inline-block;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--comet-text-secondary);
+      transition: color 0.3s ease;
+    }
+
+    .devos-comet-mod[data-state='active'] .devos-comet-mod-name {
+      color: transparent;
+      background: linear-gradient(110deg, var(--mod-base) 18%, var(--mod-hi) 42%, var(--mod-sheen) 50%, var(--mod-hi2) 58%, var(--mod-base) 82%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      filter: drop-shadow(0 0 6px rgb(var(--phase-glow-rgb) / var(--mod-glow)));
+      transform: translate3d(0, -0.5px, 0);
+      animation: devos-title-scan var(--devos-scan-duration) linear infinite;
+    }
+
+    .devos-comet-mod[data-state='done'] .devos-comet-mod-name {
+      color: var(--comet-success-text);
+      text-shadow: 0 0 8px rgb(var(--palette-success-mainChannel, 14 203 129) / var(--mod-done-glow));
+      animation: devos-title-approved 0.65s var(--devos-ease) forwards;
+    }
+
+    .devos-comet-mod[data-state='error'] .devos-comet-mod-name {
+      color: var(--comet-danger-text);
+      text-shadow: 0 0 8px rgb(var(--palette-error-mainChannel, 246 70 93) / var(--mod-done-glow));
+    }
+
+    .devos-comet-footer-end {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      min-width: 0;
+    }
+
+    .devos-comet-retry {
+      display: inline-flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+      max-width: 260px;
+      min-width: 0;
+      min-height: 25px;
+      padding: 5px 9px;
+      border-radius: 7px;
+      font-family: var(--font-monospace, 'Liberation Mono', ui-monospace, monospace);
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.2;
+      text-align: left;
+      white-space: nowrap;
+      color: var(--phase-text);
+      background: rgb(var(--phase-glow-rgb) / 0.14);
+      border: 1px solid rgb(var(--phase-glow-rgb) / 0.5);
+      cursor: pointer;
+    }
+
+    .devos-comet-retry[hidden] {
+      display: none;
+    }
+
+    .devos-comet-retry:hover:not(:disabled) {
+      background: rgb(var(--phase-glow-rgb) / 0.24);
+    }
+
+    .devos-comet-retry:focus-visible {
+      outline: 2px solid var(--phase-text);
+      outline-offset: 2px;
+    }
+
+    .devos-comet-retry:disabled {
+      cursor: default;
+      opacity: 1;
+    }
+
+    .devos-comet-retry[data-state='error'] {
+      color: var(--comet-danger-text);
+      background: rgb(var(--palette-error-mainChannel, 246 70 93) / 0.12);
+      border-color: rgb(var(--palette-error-mainChannel, 246 70 93) / 0.48);
+    }
+
+    .devos-comet-retry[data-state='retrying'] {
+      color: var(--phase-text);
+      background: rgb(var(--phase-glow-rgb) / 0.12);
+    }
+
+    .devos-comet-retry[data-state='complete'] {
+      color: var(--comet-success-text);
+      background: rgb(var(--palette-success-mainChannel, 14 203 129) / 0.12);
+      border-color: rgb(var(--palette-success-mainChannel, 14 203 129) / 0.42);
+    }
+
+    .devos-comet-retry [data-ref='retry-message'] {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .devos-comet-retry-action {
+      flex: 0 0 auto;
+      font-size: 9px;
+      letter-spacing: 0.035em;
+      white-space: nowrap;
+      opacity: 0.9;
+    }
+
+    .devos-comet-retry[data-state='error'] .devos-comet-retry-action {
+      color: var(--comet-danger-text);
+    }
+
     @container devos-comet (max-width: 420px) {
-      .devos-comet-label { white-space: normal; text-overflow: clip; }
-      .devos-comet-footer { flex-direction: column; align-items: flex-start; gap: 8px; }
+      .devos-comet-label {
+        white-space: normal;
+        text-overflow: clip;
+      }
+
+      .devos-comet-footer {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+      }
     }
-    @keyframes devos-title-scan { 0% { background-position: 120% 50%; } 100% { background-position: -120% 50%; } }
+
+    @keyframes devos-title-scan {
+      0% {
+        background-position: 120% 50%;
+      }
+
+      100% {
+        background-position: -120% 50%;
+      }
+    }
+
     @keyframes devos-title-approved {
-      0% { color: var(--mod-flash); text-shadow: 0 0 18px rgb(var(--palette-success-mainChannel, 14 203 129) / calc(var(--mod-done-glow) * 1.6)); transform: scale(1.1); }
-      55% { color: var(--palette-success-light, rgb(88 229 164)); text-shadow: 0 0 12px rgb(var(--palette-success-mainChannel, 14 203 129) / calc(var(--mod-done-glow) * 1.5)); transform: scale(1.03); }
-      100% { color: var(--comet-success-text); text-shadow: 0 0 8px rgb(var(--palette-success-mainChannel, 14 203 129) / var(--mod-done-glow)); transform: scale(1); }
+      0% {
+        color: var(--mod-flash);
+        text-shadow: 0 0 18px rgb(var(--palette-success-mainChannel, 14 203 129) / calc(var(--mod-done-glow) * 1.6));
+        transform: scale(1.1);
+      }
+
+      55% {
+        color: var(--palette-success-light, rgb(88 229 164));
+        text-shadow: 0 0 12px rgb(var(--palette-success-mainChannel, 14 203 129) / calc(var(--mod-done-glow) * 1.5));
+        transform: scale(1.03);
+      }
+
+      100% {
+        color: var(--comet-success-text);
+        text-shadow: 0 0 8px rgb(var(--palette-success-mainChannel, 14 203 129) / var(--mod-done-glow));
+        transform: scale(1);
+      }
     }
-    @keyframes devos-comet-shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(160%); } }
-    @keyframes devos-flare-breathe { 0%, 100% { opacity: 0.65; transform: translate(-50%, -50%) scaleX(0.88); } 50% { opacity: 1; transform: translate(-50%, -50%) scaleX(1.12); } }
-    @keyframes devos-spark-a { 0% { opacity: 0.8; transform: translate(-1px, -1px) scale(1); } 100% { opacity: 0; transform: translate(-38px, -6px) scale(0.15); } }
-    @keyframes devos-spark-b { 0% { opacity: 0.72; transform: translate(-1px, 1px) scale(1); } 100% { opacity: 0; transform: translate(-46px, 5px) scale(0.15); } }
-    @keyframes devos-spark-c { 0% { opacity: 0.68; transform: translate(-3px, 0) scale(1); } 100% { opacity: 0; transform: translate(-28px, -3px) scale(0.1); } }
-    @media (prefers-reduced-transparency: reduce) { .devos-comet-ribbon { backdrop-filter: none; -webkit-backdrop-filter: none; } }
+
+    @keyframes devos-comet-shimmer {
+      0% {
+        transform: translateX(-100%);
+      }
+
+      100% {
+        transform: translateX(160%);
+      }
+    }
+
+    @keyframes devos-flare-breathe {
+
+      0%,
+      100% {
+        opacity: 0.65;
+        transform: translate(-50%, -50%) scaleX(0.88);
+      }
+
+      50% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scaleX(1.12);
+      }
+    }
+
+    @keyframes devos-spark-a {
+      0% {
+        opacity: 0.8;
+        transform: translate(-1px, -1px) scale(1);
+      }
+
+      100% {
+        opacity: 0;
+        transform: translate(-38px, -6px) scale(0.15);
+      }
+    }
+
+    @keyframes devos-spark-b {
+      0% {
+        opacity: 0.72;
+        transform: translate(-1px, 1px) scale(1);
+      }
+
+      100% {
+        opacity: 0;
+        transform: translate(-46px, 5px) scale(0.15);
+      }
+    }
+
+    @keyframes devos-spark-c {
+      0% {
+        opacity: 0.68;
+        transform: translate(-3px, 0) scale(1);
+      }
+
+      100% {
+        opacity: 0;
+        transform: translate(-28px, -3px) scale(0.1);
+      }
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+      .devos-comet-ribbon {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      .devos-comet-ribbon, .devos-comet-ribbon *, .devos-comet-ribbon *::before, .devos-comet-ribbon *::after { animation: none !important; transition: none !important; }
-      .devos-comet-mod[data-state='active'] .devos-comet-mod-name { color: var(--phase-text); background: none; filter: none; }
+
+      .devos-comet-ribbon,
+      .devos-comet-ribbon *,
+      .devos-comet-ribbon *::before,
+      .devos-comet-ribbon *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+
+      .devos-comet-mod[data-state='active'] .devos-comet-mod-name {
+        color: var(--phase-text);
+        background: none;
+        filter: none;
+      }
     }
+
     @media (forced-colors: active) {
-      .devos-comet-ribbon { border-color: CanvasText; background: Canvas; box-shadow: none; }
-      .devos-comet-ribbon::before, .devos-comet-ribbon::after, .devos-comet-bloom, .devos-comet-head::before, .devos-comet-head::after, .devos-comet-spark { display: none; }
-      .devos-comet-track { background: GrayText; forced-color-adjust: none; }
-      .devos-comet-tail { background: Highlight; forced-color-adjust: none; }
-      .devos-comet-head { background: HighlightText; box-shadow: none; forced-color-adjust: none; }
-      .devos-comet-retry { border-color: CanvasText; color: CanvasText; }
-      .devos-comet-mod[data-state] .devos-comet-mod-name { background: none; filter: none; text-shadow: none; color: CanvasText; }
+      .devos-comet-ribbon {
+        border-color: CanvasText;
+        background: Canvas;
+        box-shadow: none;
+      }
+
+      .devos-comet-ribbon::before,
+      .devos-comet-ribbon::after,
+      .devos-comet-bloom,
+      .devos-comet-head::before,
+      .devos-comet-head::after,
+      .devos-comet-spark {
+        display: none;
+      }
+
+      .devos-comet-track {
+        background: GrayText;
+        forced-color-adjust: none;
+      }
+
+      .devos-comet-tail {
+        background: Highlight;
+        forced-color-adjust: none;
+      }
+
+      .devos-comet-head {
+        background: HighlightText;
+        box-shadow: none;
+        forced-color-adjust: none;
+      }
+
+      .devos-comet-retry {
+        border-color: CanvasText;
+        color: CanvasText;
+      }
+
+      .devos-comet-mod[data-state] .devos-comet-mod-name {
+        background: none;
+        filter: none;
+        text-shadow: none;
+        color: CanvasText;
+      }
+
       .devos-comet-mod[data-state='active'] .devos-comet-mod-name,
-      .devos-comet-mod[data-state='done'] .devos-comet-mod-name { color: Highlight; }
-      .devos-comet-mod[data-state='active'] .devos-comet-mod-name { text-decoration: underline; }
-      .devos-comet-mod[data-state='error'] .devos-comet-mod-name { text-decoration: line-through; }
+      .devos-comet-mod[data-state='done'] .devos-comet-mod-name {
+        color: Highlight;
+      }
+
+      .devos-comet-mod[data-state='active'] .devos-comet-mod-name {
+        text-decoration: underline;
+      }
+
+      .devos-comet-mod[data-state='error'] .devos-comet-mod-name {
+        text-decoration: line-through;
+      }
     }
-    @media print { .devos-comet-ribbon { display: none !important; } }
+
+    @media print {
+      .devos-comet-ribbon {
+        display: none !important;
+      }
+    }
   </style>
 </head>
 
 <body>
-  <!-- 1ª Página de Inicialização: Splash Nativo Autônomo em Carbono & Ouro Institucional (Binance Gold & Carbon) -->
-  <div id="devos-initial-splash"
-    data-splash-font-state="loading"
-    style="position:fixed;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background-color:#0B0E11;color:#EAECEF;z-index:99999;font-family:'Orbitron',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;user-select:none;opacity:1;transition:opacity 0.4s ease-out;">
+  <!-- 1ª Página de Inicialização: Abertura Cinematográfica Estilo Console (Binance Gold & Carbon) -->
+  <div id="devos-initial-splash" data-splash-font-state="loading" data-phase="gold" data-complete="false"
+    data-error="false">
+    <!-- Motor 3D Cinematográfico em Canvas 2D (60fps, Zero WebGL, Reativo às Fases) -->
+    <canvas id="devos-splash-canvas" class="devos-splash-canvas" aria-hidden="true"></canvas>
+    <div class="devos-splash-vignette" aria-hidden="true"></div>
 
-    <!-- HUD Superior Esquerdo: Identificação Institucional e Rede -->
-    <div style="position:absolute;top:32px;left:40px;display:flex;flex-direction:column;gap:5px;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span class="splash-title" style="color:#F0B90B;font-size:13px;font-weight:800;letter-spacing:2px;text-transform:uppercase;">
-          ASPPIBRA-DAO
-        </span>
-        <span style="color:rgba(234,236,239,0.3);font-size:12px;">//</span>
-        <span style="color:#EAECEF;font-size:11px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;">
-          DEVOS ENTERPRISE
-        </span>
-      </div>
-      <div
-        style="color:#FCD535;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;opacity:0.9;">
-        GLOBAL DePIN NETWORK
-      </div>
-      <div
-        style="color:#848E9C;font-size:11px;letter-spacing:1px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin-top:2px;">
-        Plataforma de Governança Descentralizada &amp; Infraestrutura DePIN
-      </div>
+    <!-- Barras Cinematográficas Widescreen (Abertura Estilo Console) -->
+    <div class="devos-cinema-bar devos-cinema-bar--top" aria-hidden="true"></div>
+    <div class="devos-cinema-bar devos-cinema-bar--bottom">
+      <span class="devos-studio-credit">BY ASPPIBRA-DAO</span>
     </div>
 
-    <!-- Centro: Globo 2D Pulsante em Ouro Institucional e Declaração de Princípios Web3 -->
-    <div class="devos-globe-wrapper">
-      <svg width="100%" height="100%" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <linearGradient id="splash-globe-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#FCD535" />
-            <stop offset="50%" stop-color="#F0B90B" />
-            <stop offset="100%" stop-color="#C99400" />
-          </linearGradient>
-        </defs>
-        <path fill="url(#splash-globe-grad)"
-          d="M49.947 0A50 50 0 0 0 0 50a50 50 0 0 0 50 50a50 50 0 0 0 50-50A50 50 0 0 0 50 0zM52.5 5.682c5.268.896 10.302 5.236 14.268 12.437c1.278 2.321 2.42 4.927 3.408 7.75H52.5zm-5 .197v19.99H30.75c.988-2.823 2.13-5.429 3.408-7.75C37.89 11.341 42.571 7.102 47.5 5.88M35.98 7.232c-2.324 2.352-4.41 5.22-6.203 8.475c-1.68 3.05-3.125 6.467-4.312 10.162H12.01c5.535-8.706 13.975-15.37 23.97-18.637m29.41.463c9.398 3.413 17.32 9.868 22.6 18.174H75.455c-1.184-3.695-2.627-7.112-4.307-10.162c-1.676-3.045-3.613-5.749-5.757-8.012M9.257 30.87h14.808c-1.245 5.162-2.008 10.76-2.203 16.631H5.072a44.8 44.8 0 0 1 4.184-16.63m19.974 0H47.5V47.5H26.867c.212-5.935 1.043-11.554 2.363-16.63m23.27 0h19.195c1.32 5.077 2.152 10.696 2.364 16.631H52.5zm24.355 0h13.89a44.8 44.8 0 0 1 4.182 16.63H79.053c-.194-5.872-.955-11.468-2.198-16.63M5.072 52.5h16.762c.129 5.856.82 11.454 1.994 16.63H9.256A44.8 44.8 0 0 1 5.072 52.5m21.762 0H47.5v16.63H28.98c-1.245-5.1-2.006-10.715-2.146-16.63m25.666 0h21.592c-.14 5.915-.902 11.53-2.147 16.63H52.5zm26.576 0h15.852a44.8 44.8 0 0 1-4.184 16.63H77.09c1.17-5.177 1.857-10.775 1.986-16.63M12.01 74.13h13.136c1.242 4.085 2.8 7.84 4.631 11.165c1.438 2.61 3.068 4.969 4.854 7.017c-9.407-3.41-17.336-9.869-22.621-18.181m18.394 0H47.5v20.798c-.308-.017-.612-.048-.918-.07c-4.59-1.5-8.924-5.62-12.424-11.975c-1.428-2.594-2.692-5.537-3.754-8.752m22.096 0h18.021c-1.06 3.216-2.325 6.159-3.753 8.753c-3.428 6.225-7.656 10.308-12.141 11.883a46 46 0 0 1-2.127.162zm23.275 0H87.99a45.06 45.06 0 0 1-21.228 17.641c1.604-1.92 3.075-4.094 4.386-6.476c1.831-3.325 3.388-7.08 4.627-11.164" />
-      </svg>
-    </div>
-    <div
-      style="margin-top:28px;font-size:11px;font-weight:700;letter-spacing:2px;color:#FCD535;text-align:center;text-transform:uppercase;text-shadow:0 0 12px rgba(240,185,11,0.35);">
-      SUAS CHAVES • SUA INFRAESTRUTURA • PRIVACIDADE SOB SEU CONTROLE
-    </div>
-
-    <!-- HUD Inferior: Barra de Telemetria Liquid Comet Ribbon + Ação Pular -->
-    <div
-      style="position:absolute;bottom:36px;left:40px;right:40px;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;">
-      <div id="devos-comet-loader" class="devos-comet-ribbon" data-component="comet-ribbon" data-scheme="dark"
-        data-phase="gold" data-complete="false" data-error="false" data-started="false">
-        <div class="devos-comet-header">
-          <span class="devos-comet-label" data-ref="label">Validando ambiente de segurança…</span>
-          <span class="devos-comet-pct" data-ref="pct" aria-hidden="true">0%</span>
-        </div>
-        <div class="devos-comet-stage" data-ref="stage" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-          aria-valuenow="0">
-          <div class="devos-comet-bloom" aria-hidden="true"></div>
-          <div class="devos-comet-track">
-            <div class="devos-comet-tail-clip">
-              <div class="devos-comet-tail" data-ref="tail"></div>
-            </div>
-            <div class="devos-comet-rail" aria-hidden="true">
-              <div class="devos-comet-head">
-                <span class="devos-comet-spark devos-comet-spark--1"></span>
-                <span class="devos-comet-spark devos-comet-spark--2"></span>
-                <span class="devos-comet-spark devos-comet-spark--3"></span>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="devos-comet-footer">
-          <ol class="devos-comet-mods" data-ref="mods" role="list">
-            <li class="devos-comet-mod" data-mod="sec" data-state="pending">
-              <span class="devos-comet-mod-name">SEC</span>
-            </li>
-            <li class="devos-comet-mod" data-mod="vault" data-state="pending">
-              <span class="devos-comet-mod-name">VAULT</span>
-            </li>
-            <li class="devos-comet-mod" data-mod="wallets" data-state="pending">
-              <span class="devos-comet-mod-name">WALLETS</span>
-            </li>
-            <li class="devos-comet-mod" data-mod="ssi" data-state="pending">
-              <span class="devos-comet-mod-name">SSI</span>
-            </li>
-            <li class="devos-comet-mod" data-mod="ipfs" data-state="pending">
-              <span class="devos-comet-mod-name">IPFS</span>
-            </li>
-            <li class="devos-comet-mod" data-mod="core" data-state="pending">
-              <span class="devos-comet-mod-name">CORE</span>
-            </li>
-          </ol>
-          <div class="devos-comet-footer-end">
-            <button class="devos-comet-retry" data-ref="retry" data-state="progress" type="button" disabled>
-              <span data-ref="retry-message">0 / 6 concluídas</span>
-              <span class="devos-comet-retry-action" data-ref="retry-action" hidden></span>
-            </button>
-          </div>
-        </div>
-        <span class="devos-comet-sr" data-ref="status" role="status" aria-live="polite"></span>
-      </div>
-
+    <!-- Ações Discretas no Topo Direito -->
+    <div class="devos-splash-top-actions">
+      <button id="splash-audio-button" class="devos-splash-audio-btn" type="button" aria-pressed="true">
+        Som ON
+      </button>
       <button id="splash-skip-button" type="button">
         Pular [Esc]
       </button>
+    </div>
+
+    <!-- Palco Inferior: Identidade Metálica DEVOS + Card Liquid Comet Ribbon (100% Preservado) -->
+    <div class="devos-splash-stage">
+      <div class="devos-splash-hero">
+        <div class="devos-splash-brand">
+          <span class="splash-title devos-splash-brand-primary">DEVOS</span>
+        </div>
+
+        <div class="devos-splash-subtitle">
+          Plataforma de Governança Descentralizada &amp; Infraestrutura DePIN
+        </div>
+
+        <div class="devos-splash-manifesto">
+          <span class="devos-splash-manifesto-line" aria-hidden="true"></span>
+          <span class="devos-splash-manifesto-text">
+            IDENTIDADE SSI · AUTOCUSTÓDIA · REDE IPFS · ZERO-TRUST · DEPIN NODE
+          </span>
+          <span class="devos-splash-manifesto-line devos-splash-manifesto-line--right" aria-hidden="true"></span>
+        </div>
+      </div>
+
+      <!-- Card Liquid Comet Ribbon (100% Preservado com Transições de Cores & Animação) -->
+      <div class="devos-splash-loader-wrap">
+        <div id="devos-comet-loader" class="devos-comet-ribbon" data-component="comet-ribbon" data-scheme="dark"
+          data-phase="gold" data-complete="false" data-error="false" data-started="false">
+          <div class="devos-comet-header">
+            <span class="devos-comet-label" data-ref="label">Validando ambiente de segurança…</span>
+            <span class="devos-comet-pct" data-ref="pct" aria-hidden="true">0%</span>
+          </div>
+          <div class="devos-comet-stage" data-ref="stage" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+            aria-valuenow="0">
+            <div class="devos-comet-bloom" aria-hidden="true"></div>
+            <div class="devos-comet-track">
+              <div class="devos-comet-tail-clip">
+                <div class="devos-comet-tail" data-ref="tail"></div>
+              </div>
+              <div class="devos-comet-rail" aria-hidden="true">
+                <div class="devos-comet-head">
+                  <span class="devos-comet-spark devos-comet-spark--1"></span>
+                  <span class="devos-comet-spark devos-comet-spark--2"></span>
+                  <span class="devos-comet-spark devos-comet-spark--3"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="devos-comet-footer">
+            <ol class="devos-comet-mods" data-ref="mods" role="list">
+              <li class="devos-comet-mod" data-mod="sec" data-state="pending">
+                <span class="devos-comet-mod-name">SEC</span>
+              </li>
+              <li class="devos-comet-mod" data-mod="vault" data-state="pending">
+                <span class="devos-comet-mod-name">VAULT</span>
+              </li>
+              <li class="devos-comet-mod" data-mod="wallets" data-state="pending">
+                <span class="devos-comet-mod-name">WALLETS</span>
+              </li>
+              <li class="devos-comet-mod" data-mod="ssi" data-state="pending">
+                <span class="devos-comet-mod-name">SSI</span>
+              </li>
+              <li class="devos-comet-mod" data-mod="ipfs" data-state="pending">
+                <span class="devos-comet-mod-name">IPFS</span>
+              </li>
+              <li class="devos-comet-mod" data-mod="core" data-state="pending">
+                <span class="devos-comet-mod-name">CORE</span>
+              </li>
+            </ol>
+            <div class="devos-comet-footer-end">
+              <button class="devos-comet-retry" data-ref="retry" data-state="progress" type="button" disabled>
+                <span data-ref="retry-message">0 / 6 concluídas</span>
+                <span class="devos-comet-retry-action" data-ref="retry-action" hidden></span>
+              </button>
+            </div>
+          </div>
+          <span class="devos-comet-sr" data-ref="status" role="status" aria-live="polite"></span>
+        </div>
+      </div>
     </div>
   </div>
 
