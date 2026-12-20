@@ -1,6 +1,7 @@
+import type React from 'react';
 import type { ListSubheaderProps } from '@mui/material/ListSubheader';
 
-import { mergeClasses } from 'minimal-shared/utils';
+import { varAlpha, mergeClasses } from 'minimal-shared/utils';
 
 import { styled } from '@mui/material/styles';
 import ListSubheader from '@mui/material/ListSubheader';
@@ -13,92 +14,90 @@ import { Iconify, iconifyClasses } from '../../iconify';
 export type NavSubheaderProps = ListSubheaderProps & { open?: boolean };
 
 export const NavSubheader = styled(
-  ({ open, children, className, ...other }: NavSubheaderProps) => (
-    <ListSubheader
-      disableSticky
-      component="div"
-      data-open={open ? 'true' : 'false'}
-      className={mergeClasses([
-        navSectionClasses.subheader,
-        open ? 'is-open' : undefined,
-        className,
-      ])}
-      {...other}
-    >
-      <Iconify
-        width={16}
-        icon={open ? 'eva:arrow-ios-downward-fill' : 'eva:arrow-ios-forward-fill'}
-      />
-      {children}
-    </ListSubheader>
-  ),
+  ({ open, children, className, onClick, onKeyDown, ...other }: NavSubheaderProps) => {
+    const handleKeyDown = (event: React.KeyboardEvent<HTMLLIElement>) => {
+      onKeyDown?.(event);
+      if (event.defaultPrevented) {
+        return;
+      }
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        (onClick as unknown as ((e: React.SyntheticEvent) => void) | undefined)?.(event);
+      }
+    };
+
+    return (
+      <ListSubheader
+        disableSticky
+        component="div"
+        role="button"
+        tabIndex={0}
+        aria-expanded={Boolean(open)}
+        data-open={open ? 'true' : 'false'}
+        onClick={onClick}
+        onKeyDown={handleKeyDown}
+        className={mergeClasses([
+          navSectionClasses.subheader,
+          open ? 'is-open' : undefined,
+          className,
+        ])}
+        {...other}
+      >
+        <span>{children}</span>
+        <Iconify width={14} icon="eva:arrow-ios-downward-fill" />
+      </ListSubheader>
+    );
+  },
   {
     shouldForwardProp: (prop) => prop !== 'open',
   }
 )<NavSubheaderProps>(({ theme, open }) => ({
   ...theme.typography.overline,
-  fontFamily: 'var(--font-orbitron), "Orbitron", sans-serif',
-  fontSize: '10px',
-  fontWeight: 800,
-  letterSpacing: '1.8px',
+  fontFamily: theme.typography.fontFamily,
+  fontSize: '0.6875rem',
+  fontWeight: 700,
+  letterSpacing: '0.09em',
   cursor: 'pointer',
   alignItems: 'center',
+  justifyContent: 'space-between',
   position: 'relative',
-  gap: theme.spacing(1),
-  display: 'inline-flex',
-  alignSelf: 'flex-start',
-  color: open ? 'var(--nav-subheader-hover-color, text.primary)' : 'var(--nav-subheader-color)',
-  padding: theme.spacing(2, 1, 0.8, 1.5),
-  marginTop: theme.spacing(1.5),
+  display: 'flex',
   width: '100%',
-  // 🏛️ Ranhura mecânica chanfrada (Efeito baixo-relevo de canaleta no chassi)
-  borderTop: '1px solid rgba(145, 158, 171, 0.18)',
-  boxShadow: '0 1px 0 rgba(255, 255, 255, 0.95)',
-  ...theme.applyStyles('dark', {
-    borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-    boxShadow: '0 1px 0 rgba(0, 0, 0, 0.6)',
-  }),
-  transition: theme.transitions.create(['color', 'padding-left'], {
-    duration: theme.transitions.duration.standard,
-  }),
-  // 🟢 Micro-LED luminoso indicador de seção (mais vivo quando a seção está ativa/aberta)
-  '&::before': {
-    content: '""',
-    width: 6,
-    height: 6,
-    borderRadius: '50%',
-    backgroundColor: theme.palette.primary.main,
-    boxShadow: open
-      ? `0 0 10px ${theme.palette.primary.main}`
-      : `0 0 4px ${theme.palette.primary.main}`,
-    flexShrink: 0,
-    opacity: open ? 1 : 0.6,
-    transform: open ? 'scale(1.15)' : 'scale(1)',
-    transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
-  },
-  ...theme.applyStyles('dark', {
-    '&::before': {
-      backgroundColor: theme.vars.palette.primary.light,
-      boxShadow: open ? '0 0 12px rgba(252, 213, 53, 0.85)' : '0 0 5px rgba(240, 185, 11, 0.55)',
-      opacity: open ? 1 : 0.6,
-    },
+  color: open ? 'var(--nav-subheader-hover-color)' : 'var(--nav-subheader-color)',
+  padding: theme.spacing(1.5, 1, 0.75, 1.25),
+  marginTop: theme.spacing(1),
+  borderRadius: Number(theme.shape.borderRadius) * 0.75,
+  borderTop: `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.14)}`,
+  transition: theme.transitions.create(['color', 'background-color'], {
+    duration: theme.transitions.duration.shorter,
   }),
   [`& .${iconifyClasses.root}`]: {
-    left: -4,
-    opacity: 0,
-    position: 'absolute',
-    transition: theme.transitions.create(['opacity'], {
-      duration: theme.transitions.duration.standard,
+    flexShrink: 0,
+    opacity: open ? 0.65 : 0.45,
+    transform: open ? 'rotate(0deg)' : 'rotate(-90deg)',
+    transition: theme.transitions.create(['transform', 'opacity'], {
+      duration: theme.transitions.duration.shorter,
     }),
   },
   '&:hover': {
-    paddingLeft: theme.spacing(2),
     color: 'var(--nav-subheader-hover-color)',
-    '&::before': {
-      transform: 'scale(1.3)',
-      boxShadow: `0 0 12px ${theme.palette.primary.main}`,
-      opacity: 1,
+    backgroundColor: varAlpha(theme.vars.palette.grey['500Channel'], 0.06),
+    [`& .${iconifyClasses.root}`]: {
+      opacity: 0.9,
     },
-    [`& .${iconifyClasses.root}`]: { opacity: 1 },
   },
+  '&:focus-visible': {
+    outline: `2px solid ${theme.vars.palette.primary.main}`,
+    outlineOffset: 1,
+  },
+  ...theme.applyStyles('dark', {
+    borderTop: `1px solid ${varAlpha(theme.vars.palette.common.whiteChannel, 0.08)}`,
+    '&:hover': {
+      color: theme.vars.palette.common.white,
+      backgroundColor: varAlpha(theme.vars.palette.common.whiteChannel, 0.04),
+      [`& .${iconifyClasses.root}`]: {
+        opacity: 0.9,
+      },
+    },
+  }),
 }));
