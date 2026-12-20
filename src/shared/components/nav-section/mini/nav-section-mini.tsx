@@ -1,7 +1,8 @@
 import type { NavGroupProps, NavSectionProps } from '../types';
 
-import { mergeClasses } from 'minimal-shared/utils';
+import { varAlpha, mergeClasses } from 'minimal-shared/utils';
 
+import Box from '@mui/material/Box';
 import { useTheme } from '@mui/material/styles';
 
 import { NavList } from './nav-list';
@@ -32,7 +33,7 @@ export function NavSectionMini({
       {...other}
     >
       <NavUl sx={{ flex: '1 1 auto', gap: 'var(--nav-item-gap)' }}>
-        {data.map((group) => (
+        {data.map((group, index) => (
           <Group
             key={group.subheader ?? group.items[0].title}
             render={render}
@@ -41,6 +42,7 @@ export function NavSectionMini({
             slotProps={slotProps}
             checkPermissions={checkPermissions}
             enabledRootRedirect={enabledRootRedirect}
+            showDivider={index > 0}
           />
         ))}
       </NavUl>
@@ -57,7 +59,8 @@ function Group({
   slotProps,
   checkPermissions,
   enabledRootRedirect,
-}: NavGroupProps) {
+  showDivider,
+}: NavGroupProps & { showDivider?: boolean }) {
   const allowedItems = items.filter((item) => {
     if (item.allowedRoles && checkPermissions && checkPermissions(item.allowedRoles)) {
       return false; // Hidden
@@ -71,6 +74,20 @@ function Group({
 
   return (
     <NavLi>
+      {showDivider && (
+        <Box
+          sx={(theme) => ({
+            width: 24,
+            height: '1px',
+            mx: 'auto',
+            my: 0.75,
+            bgcolor: varAlpha(theme.vars.palette.grey['500Channel'], 0.24),
+            ...theme.applyStyles('dark', {
+              bgcolor: varAlpha(theme.vars.palette.common.whiteChannel, 0.1),
+            }),
+          })}
+        />
+      )}
       <NavUl sx={{ gap: 'var(--nav-item-gap)' }}>
         {allowedItems.map((list) => (
           <NavList
