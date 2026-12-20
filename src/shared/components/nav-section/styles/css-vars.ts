@@ -1,6 +1,6 @@
 import type { Theme } from '@mui/material/styles';
 
-import { alpha } from '@mui/material/styles';
+import { varAlpha } from 'minimal-shared/utils';
 
 import { themeConfig } from 'src/theme/theme-config';
 
@@ -12,7 +12,9 @@ export const bulletColor = {
 };
 
 function colorVars(theme: Theme, variant?: 'vertical' | 'mini' | 'horizontal') {
-  const { palette } = theme;
+  const {
+    vars: { palette },
+  } = theme;
 
   return {
     '--nav-item-color': palette.text.secondary,
@@ -21,8 +23,8 @@ function colorVars(theme: Theme, variant?: 'vertical' | 'mini' | 'horizontal') {
     // root (Carbono nítido no Light, Ouro radiante no Dark)
     '--nav-item-root-active-color': palette.text.primary,
     '--nav-item-root-active-color-on-dark': palette.primary.light,
-    '--nav-item-root-active-bg': alpha(palette.primary.main, 0.1),
-    '--nav-item-root-active-hover-bg': alpha(palette.primary.main, 0.18),
+    '--nav-item-root-active-bg': varAlpha(palette.primary.mainChannel, 0.12),
+    '--nav-item-root-active-hover-bg': varAlpha(palette.primary.mainChannel, 0.18),
     '--nav-item-root-open-color': palette.text.primary,
     '--nav-item-root-open-bg': palette.action.hover,
     // sub
@@ -32,7 +34,7 @@ function colorVars(theme: Theme, variant?: 'vertical' | 'mini' | 'horizontal') {
     '--nav-item-sub-open-bg': palette.action.hover,
     ...(variant === 'vertical' && {
       '--nav-item-sub-active-bg': palette.action.hover,
-      '--nav-subheader-color': palette.text.disabled,
+      '--nav-subheader-color': palette.text.secondary,
       '--nav-subheader-hover-color': palette.text.primary,
     }),
   };
@@ -46,18 +48,18 @@ function verticalVars(theme: Theme) {
   return {
     ...colorVars(theme, 'vertical'),
     '--nav-item-gap': '4px',
-    '--nav-item-radius': `${shape.borderRadius}px`,
-    '--nav-item-pt': '4px',
-    '--nav-item-pr': '8px',
-    '--nav-item-pb': '4px',
-    '--nav-item-pl': '12px',
+    '--nav-item-radius': `${Number(shape.borderRadius) + 2}px`,
+    '--nav-item-pt': '6px',
+    '--nav-item-pr': '10px',
+    '--nav-item-pb': '6px',
+    '--nav-item-pl': '10px',
     // root
-    '--nav-item-root-height': '44px',
+    '--nav-item-root-height': '42px',
     // sub
     '--nav-item-sub-height': '36px',
     // icon
-    '--nav-icon-size': '24px',
-    '--nav-icon-margin': '0 12px 0 0',
+    '--nav-icon-size': '20px',
+    '--nav-icon-margin': '0 10px 0 0',
     // bullet
     '--nav-bullet-size': '12px',
     '--nav-bullet-light-color': bulletColor.light,
