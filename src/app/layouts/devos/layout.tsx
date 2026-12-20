@@ -82,8 +82,8 @@ function devosLayoutVars(theme: Theme) {
     '--layout-transition-duration': '120ms',
     '--layout-nav-zIndex': theme.zIndex.drawer + 1,
     '--layout-header-zIndex': theme.zIndex.appBar + 1,
-    '--layout-nav-mini-width': '64px',
-    '--layout-nav-vertical-width': '220px',
+    '--layout-nav-mini-width': '72px',
+    '--layout-nav-vertical-width': '244px',
     '--layout-nav-horizontal-height': '64px',
     '--layout-dashboard-content-pt': theme.spacing(1),
     '--layout-dashboard-content-pb': theme.spacing(8),
@@ -289,8 +289,20 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
 
       {isNavMini.value ? (
         <>
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 2.5, flexShrink: 0 }}>
-            <Logo href={paths.dashboard.root} />
+          <Box
+            sx={{
+              height: 54,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              borderBottom: `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.14)}`,
+              ...theme.applyStyles('dark', {
+                borderBottom: `1px solid ${varAlpha(theme.vars.palette.common.whiteChannel, 0.08)}`,
+              }),
+            }}
+          >
+            <Logo href={paths.dashboard.root} sx={{ width: 30, height: 30 }} />
           </Box>
 
           <NavSectionMini
@@ -298,8 +310,9 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
             sx={[
               {
                 ...theme.mixins.hideScrollY,
+                pt: 1.25,
                 pb: 2,
-                px: 0.5,
+                px: 0.75,
                 flex: '1 1 auto',
                 overflowY: 'auto',
                 borderRadius: 'inherit',
@@ -311,19 +324,25 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
         <>
           <Box
             sx={{
+              height: 54,
               display: 'flex',
               alignItems: 'center',
               gap: 1.25,
-              pl: 2.25,
-              pt: 2,
-              pb: 1.25,
+              px: 2,
               flexShrink: 0,
+              borderBottom: `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.14)}`,
+              ...theme.applyStyles('dark', {
+                borderBottom: `1px solid ${varAlpha(theme.vars.palette.common.whiteChannel, 0.08)}`,
+              }),
             }}
           >
-            <Logo href={paths.dashboard.root} sx={{ width: 34, height: 34 }} />
+            <Logo href={paths.dashboard.root} sx={{ width: 32, height: 32 }} />
             <Box sx={{ minWidth: 0 }}>
               <Typography variant="subtitle2" noWrap sx={{ fontWeight: 800, fontSize: '0.85rem', lineHeight: 1.2 }}>
                 ASPPIBRA - DAO
+              </Typography>
+              <Typography variant="caption" noWrap sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.2 }}>
+                {productName}
               </Typography>
             </Box>
           </Box>
@@ -334,61 +353,41 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
               flex: '1 1 0',
               display: 'flex',
               flexDirection: 'column',
-              overflowY: 'scroll',
+              overflowY: 'auto',
               overflowX: 'hidden',
               scrollBehavior: 'smooth',
               overscrollBehavior: 'contain',
               borderRadius: 'inherit',
               pr: '3px',
 
-              // 🎚️ BARRA DE ROLAGEM NATIVA 3D OURO BINANCE
+              // 🎚️ BARRA DE ROLAGEM FINA 6PX COM TOKENS DO TEMA
               scrollbarWidth: 'thin',
-              scrollbarColor: 'rgba(240, 185, 11, 0.85) rgba(145, 158, 171, 0.1)',
+              scrollbarColor: `${varAlpha(theme.vars.palette.primary.mainChannel, 0.65)} transparent`,
 
               '&::-webkit-scrollbar': {
-                width: '8px',
+                width: '6px',
                 display: 'block !important',
               },
               '&::-webkit-scrollbar-track': {
-                background: 'rgba(0, 0, 0, 0.04)',
-                borderRadius: '8px',
+                background: 'transparent',
+                borderRadius: '6px',
                 margin: '8px 0',
-                border: '1px solid rgba(255, 255, 255, 0.3)',
-                boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.06)',
-                ...theme.applyStyles('dark', {
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.4)',
-                }),
               },
               '&::-webkit-scrollbar-thumb': {
-                background:
-                  'linear-gradient(180deg, rgba(252, 213, 53, 0.92) 0%, rgba(201, 148, 0, 0.88) 100%)',
-                borderRadius: '8px',
-                border: '1px solid rgba(255, 255, 255, 0.5)',
-                boxShadow:
-                  '0 2px 6px rgba(240, 185, 11, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.6)',
+                backgroundColor: varAlpha(theme.vars.palette.primary.mainChannel, 0.45),
+                borderRadius: '6px',
                 minHeight: '40px',
                 cursor: 'pointer',
-                transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                ...theme.applyStyles('dark', {
-                  background:
-                    'linear-gradient(180deg, rgba(252, 213, 53, 0.9) 0%, rgba(240, 185, 11, 0.8) 100%)',
-                  border: '1px solid rgba(255, 255, 255, 0.22)',
-                  boxShadow:
-                    '0 2px 8px rgba(240, 185, 11, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35)',
-                }),
+                transition: 'background-color 0.2s ease',
                 '&:hover': {
-                  background: theme.vars.gradients.primaryHover,
-                  boxShadow:
-                    '0 0 12px rgba(240, 185, 11, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.8)',
+                  backgroundColor: varAlpha(theme.vars.palette.primary.mainChannel, 0.8),
                 },
               },
             }}
           >
             <NavSectionVertical
               data={navData}
-              sx={{ px: 1.25, pb: 1.5, flex: '1 0 auto' }}
+              sx={{ px: 1.25, pt: 0.75, pb: 1.5, flex: '1 0 auto' }}
             />
           </Box>
         </>
@@ -435,32 +434,27 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
           flex: '1 1 0',
           display: 'flex',
           flexDirection: 'column',
-          overflowY: 'scroll',
+          overflowY: 'auto',
           overflowX: 'hidden',
           scrollBehavior: 'smooth',
           overscrollBehavior: 'contain',
           my: 1,
           scrollbarWidth: 'thin',
-          scrollbarColor: 'rgba(240, 185, 11, 0.85) rgba(145, 158, 171, 0.1)',
+          scrollbarColor: `${varAlpha(theme.vars.palette.primary.mainChannel, 0.65)} transparent`,
           '&::-webkit-scrollbar': {
-            width: '8px',
+            width: '6px',
             display: 'block !important',
           },
           '&::-webkit-scrollbar-track': {
-            background: 'rgba(0, 0, 0, 0.04)',
-            borderRadius: '4px',
-            ...theme.applyStyles('dark', {
-              background: 'rgba(255, 255, 255, 0.05)',
-            }),
+            background: 'transparent',
+            borderRadius: '6px',
           },
           '&::-webkit-scrollbar-thumb': {
-            background:
-              'linear-gradient(180deg, rgba(252, 213, 53, 0.92) 0%, rgba(201, 148, 0, 0.88) 100%)',
-            borderRadius: '4px',
-            ...theme.applyStyles('dark', {
-              background:
-                'linear-gradient(180deg, rgba(252, 213, 53, 0.9) 0%, rgba(240, 185, 11, 0.8) 100%)',
-            }),
+            backgroundColor: varAlpha(theme.vars.palette.primary.mainChannel, 0.45),
+            borderRadius: '6px',
+            '&:hover': {
+              backgroundColor: varAlpha(theme.vars.palette.primary.mainChannel, 0.8),
+            },
           },
         }}
       >
@@ -573,8 +567,8 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
             },
             [theme.breakpoints.up(layoutQuery)]: {
               pl: isNavMini.value
-                ? 'calc(var(--layout-nav-mini-width) + 14px)'
-                : 'calc(var(--layout-nav-vertical-width) + 14px)',
+                ? 'calc(var(--layout-nav-mini-width) + 20px)'
+                : 'calc(var(--layout-nav-vertical-width) + 20px)',
               transition: theme.transitions.create(['padding-left'], {
                 easing: 'var(--layout-transition-easing)',
                 duration: 'var(--layout-transition-duration)',
