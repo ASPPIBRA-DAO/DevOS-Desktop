@@ -1,8 +1,11 @@
+import type { IntroPhase } from './console-intro-canvas';
 import type { ThemeDirection, ThemeColorScheme } from 'src/theme/native';
 
 import { themeConfig } from 'src/theme/theme-config';
 
 import { CometRibbon } from '../comet-ribbon';
+import { ConsoleIntroAudio } from './console-intro-audio';
+import { createConsoleIntroEngine } from './console-intro-canvas';
 
 // ----------------------------------------------------------------------
 // Controlador Nativo Pré-React de Tema e Splash Inicial (Zero React / Zero MUI)
@@ -101,8 +104,8 @@ export function parseAndValidateSettings(
       ? ('state' in (raw as Record<string, unknown>) &&
         typeof (raw as Record<string, unknown>).state === 'object' &&
         (raw as Record<string, unknown>).state !== null
-          ? ((raw as PersistedSettingsEnvelope).state as Record<string, unknown>)
-          : (raw as Record<string, unknown>))
+        ? ((raw as PersistedSettingsEnvelope).state as Record<string, unknown>)
+        : (raw as Record<string, unknown>))
       : {};
 
   const rawScheme = source.colorScheme;
@@ -130,9 +133,9 @@ export function parseAndValidateSettings(
   const rawFontSize = source.fontSize;
   const fontSize: number =
     typeof rawFontSize === 'number' &&
-    Number.isFinite(rawFontSize) &&
-    rawFontSize >= 12 &&
-    rawFontSize <= 24
+      Number.isFinite(rawFontSize) &&
+      rawFontSize >= 12 &&
+      rawFontSize <= 24
       ? rawFontSize
       : defaultSettingsState.fontSize!;
 
@@ -316,14 +319,14 @@ export async function ensureSplashFontReady(
 
   const fontSet =
     typeof globalThis !== 'undefined' &&
-    'document' in globalThis &&
-    globalThis.document &&
-    'fonts' in globalThis.document
+      'document' in globalThis &&
+      globalThis.document &&
+      'fonts' in globalThis.document
       ? (
-          globalThis.document as Document & {
-            fonts?: { load?: (font: string) => Promise<unknown[]> };
-          }
-        ).fonts
+        globalThis.document as Document & {
+          fonts?: { load?: (font: string) => Promise<unknown[]> };
+        }
+      ).fonts
       : undefined;
 
   if (!fontSet || typeof fontSet.load !== 'function') {
@@ -366,8 +369,8 @@ export function initNativeSplashController(): {
 
   if (typeof globalThis === 'undefined' || !('document' in globalThis) || !globalThis.document) {
     return {
-      dismiss: () => {},
-      updateStage: () => {},
+      dismiss: () => { },
+      updateStage: () => { },
     };
   }
 
@@ -378,28 +381,89 @@ export function initNativeSplashController(): {
   const cometRoot = doc.getElementById('devos-comet-loader') as HTMLElement | null;
   const splash = doc.getElementById('devos-initial-splash') as HTMLElement | null;
   const skipBtn = doc.getElementById('splash-skip-button') as HTMLElement | null;
+  const audioBtn = doc.getElementById('splash-audio-button') as HTMLElement | null;
+  const splashCanvas = doc.getElementById('devos-splash-canvas') as HTMLCanvasElement | null;
 
   const ribbon =
     cometRoot && typeof cometRoot.querySelector === 'function'
       ? new CometRibbon(cometRoot)
       : null;
 
+  const introEngine =
+    splashCanvas && typeof splashCanvas.getContext === 'function'
+      ? createConsoleIntroEngine(splashCanvas, { progress: 0, phase: 'gold', exiting: false })
+      : null;
+
+  const introAudio = splash ? new ConsoleIntroAudio(false) : null;
+  const MODULE_THRESHOLDS = [18, 36, 54, 72, 88, 100];
+
   let progress = 0;
+  let completedAudioModules = 0;
   let isDismissed = false;
+  let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+  let dismissCleanupTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const syncAudioButtonLabel = () => {
+    if (!audioBtn || !introAudio) return;
+    const isMuted = introAudio.isMuted();
+    audioBtn.textContent = isMuted ? 'Som Mudo' : 'Som ON';
+    audioBtn.setAttribute?.('aria-pressed', String(!isMuted));
+  };
+
+  syncAudioButtonLabel();
+  introAudio?.playBootChord();
+
+  const syncSplashPhase = () => {
+    const phase = cometRoot?.dataset?.phase ?? cometRoot?.getAttribute?.('data-phase') ?? 'gold';
+    const complete =
+      cometRoot?.dataset?.complete ??
+      cometRoot?.getAttribute?.('data-complete') ??
+      (progress >= 100 ? 'true' : 'false');
+    const error = cometRoot?.dataset?.error ?? cometRoot?.getAttribute?.('data-error') ?? 'false';
+
+    if (splash && typeof splash.setAttribute === 'function') {
+      splash.setAttribute('data-phase', phase);
+      splash.setAttribute('data-complete', complete);
+      splash.setAttribute('data-error', error);
+    }
+
+    if (introEngine) {
+      let enginePhase: IntroPhase = 'gold';
+      if (error === 'true') enginePhase = 'error';
+      else if (complete === 'true' || progress >= 100) enginePhase = 'complete';
+      else if (phase === 'ssi') enginePhase = 'ssi';
+      introEngine.update({ progress, phase: enginePhase });
+    }
+
+    if (introAudio && error !== 'true') {
+      const doneCount = MODULE_THRESHOLDS.filter((t) => progress >= t).length;
+      if (doneCount > completedAudioModules) {
+        completedAudioModules = doneCount;
+        if (progress >= 100) {
+          introAudio.playReadyChime();
+        } else {
+          introAudio.playModuleTick(doneCount - 1);
+        }
+      }
+    }
+  };
 
   const setProgress = (val: number) => {
+    if (!Number.isFinite(val)) return;
     progress = Math.min(Math.max(val, 0), 100);
     if (ribbon) {
       ribbon.setProgress(progress);
+      syncSplashPhase();
       return;
     }
     if (bar) bar.style.width = `${progress}%`;
     if (counter) counter.textContent = `${progress}%`;
+    syncSplashPhase();
   };
 
   const updateStage = (stageText: string, targetPercent?: number) => {
     if (isDismissed) return;
-    if (typeof targetPercent === 'number' && targetPercent > progress) {
+    if (typeof targetPercent === 'number' && Number.isFinite(targetPercent) && targetPercent > progress) {
       setProgress(targetPercent);
     }
     if (!ribbon && label && stageText) {
@@ -407,9 +471,10 @@ export function initNativeSplashController(): {
     }
   };
 
+  // Ritmo cerimonial (~3.0s até 92%) para que os 6 módulos e a transição SSI sejam apreciados
   const stepTimer = setInterval(() => {
     if (!isDismissed && progress < 92) {
-      progress += 3;
+      progress = Math.min(92, progress + 2);
       setProgress(progress);
       if (!ribbon) {
         if (progress < 25) {
@@ -423,7 +488,17 @@ export function initNativeSplashController(): {
         }
       }
     }
-  }, 45);
+  }, 65);
+
+  const handleToggleAudio = () => {
+    if (!introAudio || isDismissed) return;
+    const nextMuted = !introAudio.isMuted();
+    introAudio.setMuted(nextMuted);
+    syncAudioButtonLabel();
+    if (!nextMuted) {
+      introAudio.playModuleTick(3);
+    }
+  };
 
   const handleEscapeKey = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
@@ -431,17 +506,37 @@ export function initNativeSplashController(): {
     }
   };
 
+  const releaseWindowHooks = () => {
+    if (typeof window === 'undefined') return;
+    const win = window as Window & {
+      __DEVOS_UPDATE_SPLASH_STAGE__?: (text: string, targetPercent?: number) => void;
+      __DEVOS_FINISH_SPLASH__?: () => void;
+    };
+    win.__DEVOS_UPDATE_SPLASH_STAGE__ = () => { };
+    win.__DEVOS_FINISH_SPLASH__ = () => { };
+  };
+
   const dismiss = () => {
     if (isDismissed) return;
     isDismissed = true;
     clearInterval(stepTimer);
-    clearTimeout(safetyTimer);
+    if (safetyTimer !== null) {
+      clearTimeout(safetyTimer);
+      safetyTimer = null;
+    }
+    if (dismissCleanupTimer !== null) {
+      clearTimeout(dismissCleanupTimer);
+      dismissCleanupTimer = null;
+    }
 
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('keydown', handleEscapeKey);
     }
     if (skipBtn && typeof skipBtn.removeEventListener === 'function') {
       skipBtn.removeEventListener('click', dismiss);
+    }
+    if (audioBtn && typeof audioBtn.removeEventListener === 'function') {
+      audioBtn.removeEventListener('click', handleToggleAudio);
     }
 
     if (!doc.documentElement.getAttribute('data-color-scheme')) {
@@ -452,18 +547,35 @@ export function initNativeSplashController(): {
       label.textContent = 'SISTEMA PRONTO. LIBERANDO ACESSO À SESSÃO...';
     }
     setProgress(100);
+    releaseWindowHooks();
 
     if (splash) {
+      splash.setAttribute?.('data-complete', 'true');
+      splash.setAttribute?.('data-exiting', 'true');
+      introEngine?.update({ progress: 100, phase: 'complete', exiting: true });
       splash.style.opacity = '0';
       splash.style.pointerEvents = 'none';
-      setTimeout(() => {
+      dismissCleanupTimer = setTimeout(() => {
+        dismissCleanupTimer = null;
+        introEngine?.destroy();
+        introAudio?.destroy();
         ribbon?.destroy();
         if (splash.parentNode) {
           splash.parentNode.removeChild(splash);
         }
-      }, 420);
+      }, 480);
     } else {
+      introEngine?.destroy();
+      introAudio?.destroy();
       ribbon?.destroy();
+    }
+
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.dispatchEvent === 'function' &&
+      typeof CustomEvent === 'function'
+    ) {
+      window.dispatchEvent(new CustomEvent('devos:splash-dismissed'));
     }
   };
 
@@ -483,8 +595,11 @@ export function initNativeSplashController(): {
   if (skipBtn && typeof skipBtn.addEventListener === 'function') {
     skipBtn.addEventListener('click', dismiss);
   }
+  if (audioBtn && typeof audioBtn.addEventListener === 'function') {
+    audioBtn.addEventListener('click', handleToggleAudio);
+  }
 
-  const safetyTimer = setTimeout(dismiss, 15000);
+  safetyTimer = setTimeout(dismiss, 15000);
 
   return { dismiss, updateStage };
 }
