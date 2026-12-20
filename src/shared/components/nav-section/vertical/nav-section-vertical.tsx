@@ -70,13 +70,12 @@ export function NavSectionVertical({
   checkPermissions,
   enabledRootRedirect,
   cssVars: overridesVars,
-  accordion = true,
+  accordion = false,
   ...other
 }: NavSectionProps) {
   const theme = useTheme();
   const { pathname } = useLocation();
 
-  // Inicialização: somente 1 grupo ativado (aquele da rota ativa ou o primeiro do menu)
   const initialKey = useMemo(
     () => getActiveGroupKey(data, pathname, checkPermissions),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -85,9 +84,14 @@ export function NavSectionVertical({
 
   const [openGroupKey, setOpenGroupKey] = useState<string>(initialKey);
 
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
-    [initialKey]: true,
-  }));
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(
+      data.map((group, index) => [
+        group.subheader ?? group.items[0]?.title ?? String(index),
+        true,
+      ])
+    )
+  );
 
   // Sincroniza automaticamente quando o usuário navega para uma rota de outro grupo
   useEffect(() => {
@@ -118,7 +122,7 @@ export function NavSectionVertical({
       if (accordion) {
         setOpenGroupKey((prev) => (prev === key ? '' : key));
       } else {
-        setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+        setOpenGroups((prev) => ({ ...prev, [key]: !(prev[key] ?? true) }));
       }
     },
     [accordion]
@@ -129,13 +133,25 @@ export function NavSectionVertical({
   return (
     <Nav
       className={mergeClasses([navSectionClasses.vertical, className])}
-      sx={[{ ...cssVars }, ...(Array.isArray(sx) ? sx : [sx])]}
+      sx={[
+        {
+          ...cssVars,
+          [`& > ul > li:first-of-type > .${navSectionClasses.subheader}`]: {
+            borderTop: 'none',
+            marginTop: 0,
+            paddingTop: theme.spacing(0.75),
+          },
+        },
+        ...(Array.isArray(sx) ? sx : [sx]),
+      ]}
       {...other}
     >
       <NavUl sx={{ flex: '1 1 auto', gap: 'var(--nav-item-gap)' }}>
         {data.map((group, index) => {
           const groupKey = group.subheader ?? group.items[0]?.title ?? String(index);
-          const isGroupOpen = accordion ? openGroupKey === groupKey : !!openGroups[groupKey];
+          const isGroupOpen = accordion
+            ? openGroupKey === groupKey
+            : (openGroups[groupKey] ?? true);
 
           return (
             <Group
