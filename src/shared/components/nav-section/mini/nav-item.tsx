@@ -133,38 +133,74 @@ const ItemRoot = styled(ButtonBase, { shouldForwardProp })<StyledState>(({
   theme,
 }) => {
   const rootItemStyles: CSSObject = {
+    position: 'relative',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     textAlign: 'center',
-    width: '46px',
-    height: '46px',
-    minHeight: '46px',
+    width: '44px',
+    height: '44px',
+    minHeight: '44px',
     margin: '0 auto',
-    borderRadius: '12px',
+    borderRadius: '11px',
+    border: '1px solid transparent',
     padding: 0,
-    transition: theme.transitions.create(['background-color', 'color', 'transform', 'box-shadow'], {
-      duration: theme.transitions.duration.shorter,
-    }),
+    transition: theme.transitions.create(
+      ['background-color', 'background', 'color', 'transform', 'box-shadow', 'border-color'],
+      { duration: theme.transitions.duration.shorter }
+    ),
     '&:hover': {
-      backgroundColor: 'var(--nav-item-hover-bg)',
-      transform: 'scale(1.08)',
+      backgroundColor: varAlpha(theme.vars.palette.grey['500Channel'], 0.08),
+      color: theme.vars.palette.text.primary,
+      transform: 'scale(1.04)',
     },
+    '&:focus-visible': {
+      outline: `2px solid ${theme.vars.palette.primary.main}`,
+      outlineOffset: 1,
+    },
+    ...(!active &&
+      theme.applyStyles('dark', {
+        '&:hover': {
+          backgroundColor: varAlpha(theme.vars.palette.common.whiteChannel, 0.06),
+          color: theme.vars.palette.common.white,
+        },
+      })),
     ...(open && {
       color: 'var(--nav-item-root-open-color)',
       backgroundColor: 'var(--nav-item-root-open-bg)',
     }),
     ...(active && {
       color: 'var(--nav-item-root-active-color)',
-      backgroundColor: 'var(--nav-item-root-active-bg)',
-      boxShadow: `0 0 16px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.2)}`,
+      background: `linear-gradient(135deg, ${varAlpha(theme.vars.palette.primary.mainChannel, 0.14)} 0%, ${varAlpha(theme.vars.palette.primary.lightChannel, 0.08)} 100%)`,
+      borderColor: varAlpha(theme.vars.palette.primary.mainChannel, 0.36),
+      boxShadow: `0 4px 14px -4px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.2)}, inset 0 1px 0 ${varAlpha(theme.vars.palette.common.whiteChannel, 0.65)}`,
+      '&::after': {
+        content: '""',
+        position: 'absolute',
+        left: 2,
+        top: '50%',
+        transform: 'translateY(-50%)',
+        width: 3,
+        height: 18,
+        borderRadius: 999,
+        backgroundColor: theme.vars.palette.primary.main,
+      },
       '&:hover': {
-        backgroundColor: 'var(--nav-item-root-active-hover-bg)',
-        transform: 'scale(1.08)',
+        background: `linear-gradient(135deg, ${varAlpha(theme.vars.palette.primary.mainChannel, 0.2)} 0%, ${varAlpha(theme.vars.palette.primary.lightChannel, 0.12)} 100%)`,
+        transform: 'scale(1.04)',
       },
       ...theme.applyStyles('dark', {
         color: 'var(--nav-item-root-active-color-on-dark)',
-        boxShadow: '0 0 16px rgba(240, 185, 11, 0.28)',
+        background: `linear-gradient(135deg, ${varAlpha(theme.vars.palette.primary.mainChannel, 0.16)} 0%, ${varAlpha(theme.vars.palette.grey['800Channel'], 0.72)} 100%)`,
+        borderColor: varAlpha(theme.vars.palette.primary.mainChannel, 0.38),
+        boxShadow: `0 4px 16px -4px ${varAlpha(theme.vars.palette.primary.mainChannel, 0.28)}, inset 0 1px 0 ${varAlpha(theme.vars.palette.primary.lightChannel, 0.18)}`,
+        '&::after': {
+          backgroundColor: theme.vars.palette.primary.light,
+          boxShadow: `0 0 8px ${varAlpha(theme.vars.palette.primary.lightChannel, 0.75)}`,
+        },
+        '&:hover': {
+          background: `linear-gradient(135deg, ${varAlpha(theme.vars.palette.primary.mainChannel, 0.22)} 0%, ${varAlpha(theme.vars.palette.grey['800Channel'], 0.8)} 100%)`,
+        },
       }),
     }),
   };
