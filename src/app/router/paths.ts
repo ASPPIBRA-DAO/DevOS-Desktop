@@ -59,6 +59,7 @@ export const paths = {
       new: '/user/new',
       account: '/user/account',
       profile: '/user/profile',
+      wallet: '/user/wallet',
     },
 
     general: {
