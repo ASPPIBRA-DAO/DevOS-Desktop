@@ -54,6 +54,7 @@ macro_rules! app_invoke_handler {
     ($($edition_command:path),* $(,)?) => {
         tauri::generate_handler![
             commands::get_device_status,
+            commands::get_host_telemetry,
             commands::get_vault_status,
             commands::init_master_password,
             commands::unlock_vault,
