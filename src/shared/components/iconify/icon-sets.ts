@@ -1058,10 +1058,10 @@ export default {
     body: '<path fill="currentColor" fill-rule="evenodd" d="M2 12.5v-1c0-3.287 0-4.931.908-6.038a4 4 0 0 1 .554-.554C4.57 4 6.212 4 9.5 4c3.287 0 4.931 0 6.038.908a4 4 0 0 1 .554.554c.702.855.861 2.031.897 4.038l.67-.33c1.945-.972 2.918-1.459 3.63-1.019S22 9.68 22 11.854v.292c0 2.175 0 3.263-.711 3.703c-.712.44-1.685-.047-3.63-1.02l-.67-.329c-.036 2.007-.195 3.183-.897 4.038a4 4 0 0 1-.554.554C14.43 20 12.788 20 9.5 20c-3.287 0-4.931 0-6.038-.908a4 4 0 0 1-.554-.554C2 17.43 2 15.788 2 12.5m11.56-2.94a1.5 1.5 0 1 0-2.121-2.12a1.5 1.5 0 0 0 2.122 2.12" clip-rule="evenodd"/>',
   },
   'solar:wallet-bold-duotone': {
-    body: '<path fill="currentColor" fill-rule="evenodd" d="M3.378 5.082C3 5.62 3 7.22 3 10.417v1.574c0 5.638 4.239 8.375 6.899 9.536c.721.315 1.082.473 2.101.473c1.02 0 1.38-.158 2.101-.473C16.761 20.365 21 17.63 21 11.991v-1.574c0-3.198 0-4.797-.378-5.335c-.377-.537-1.88-1.052-4.887-2.081l-.573-.196C13.595 2.268 12.812 2 12 2s-1.595.268-3.162.805L8.265 3c-3.007 1.03-4.51 1.545-4.887 2.082M15.06 10.5a.75.75 0 0 0-1.12-.999l-3.011 3.374l-.87-.974a.75.75 0 0 0-1.118 1l1.428 1.6a.75.75 0 0 0 1.119 0z" clip-rule="evenodd"/>',
+    body: '<path fill="currentColor" opacity="0.35" d="M6.5 3.5h9.5c1.65 0 2.5.85 2.5 2.5H4c0-1.65.85-2.5 2.5-2.5"/><path fill="currentColor" opacity="0.5" d="M2 9.5C2 7.2 3.2 6 5.5 6h12C19.8 6 21 7.2 21 9.5v7.5c0 2.3-1.2 3.5-3.5 3.5h-12C3.2 20.5 2 19.3 2 17z"/><rect x="5.5" y="9.5" width="6" height="1.5" rx="0.75" fill="currentColor"/><path fill="currentColor" fill-rule="evenodd" d="M17 10.75h3.5c.83 0 1.5.67 1.5 1.5v2c0 .83-.67 1.5-1.5 1.5H17a2.5 2.5 0 0 1 0-5M17.25 12.15a1.1 1.1 0 1 0 0 2.2a1.1 1.1 0 0 0 0-2.2" clip-rule="evenodd"/>',
   },
   'solar:wallet-money-bold-duotone': {
-    body: '<path fill="currentColor" d="M8.25 5c-2.317.006-3.557.063-4.472.674a4 4 0 0 0-1.104 1.104C2 7.787 2 9.19 2 12s0 4.213.674 5.222a4 4 0 0 0 1.104 1.104c.915.611 2.155.668 4.472.674v-4.094a3.001 3.001 0 0 1 0-5.811zm1.5 14h4.5V5h-4.5zm6-14v4.095a3.001 3.001 0 0 1 0 5.81V19c2.317-.006 3.558-.063 4.472-.674a4 4 0 0 0 1.104-1.104C22 16.213 22 14.81 22 12s0-4.213-.674-5.222a4 4 0 0 0-1.104-1.104c-.915-.611-2.155-.668-4.472-.673"/>',
+    body: '<path fill="currentColor" opacity="0.35" d="M6.5 3.5h9.5c1.65 0 2.5.85 2.5 2.5H4c0-1.65.85-2.5 2.5-2.5"/><path fill="currentColor" opacity="0.5" d="M2 9.5C2 7.2 3.2 6 5.5 6h12C19.8 6 21 7.2 21 9.5v7.5c0 2.3-1.2 3.5-3.5 3.5h-12C3.2 20.5 2 19.3 2 17z"/><rect x="5.5" y="9.5" width="6" height="1.5" rx="0.75" fill="currentColor"/><path fill="currentColor" fill-rule="evenodd" d="M17 10.75h3.5c.83 0 1.5.67 1.5 1.5v2c0 .83-.67 1.5-1.5 1.5H17a2.5 2.5 0 0 1 0-5M17.25 12.15a1.1 1.1 0 1 0 0 2.2a1.1 1.1 0 0 0 0-2.2" clip-rule="evenodd"/>',
   },
   'solar:widget-2-bold': {
     body: '<path fill="currentColor" fill-rule="evenodd" d="M3.378 5.082C3 5.62 3 7.22 3 10.417v1.574c0 5.638 4.239 8.375 6.899 9.536c.721.315 1.082.473 2.101.473c1.02 0 1.38-.158 2.101-.473C16.761 20.365 21 17.63 21 11.991v-1.574c0-3.198 0-4.797-.378-5.335c-.377-.537-1.88-1.052-4.887-2.081l-.573-.196C13.595 2.268 12.812 2 12 2s-1.595.268-3.162.805L8.265 3c-3.007 1.03-4.51 1.545-4.887 2.082M15.06 10.5a.75.75 0 0 0-1.12-.999l-3.011 3.374l-.87-.974a.75.75 0 0 0-1.118 1l1.428 1.6a.75.75 0 0 0 1.119 0z" clip-rule="evenodd"/>',
@@ -1071,5 +1071,23 @@ export default {
   },
   'solar:zip-file-bold': {
     body: '<path fill="currentColor" fill-rule="evenodd" d="M14 22h-4c-3.771 0-5.657 0-6.828-1.172S2 17.771 2 14v-4c0-3.771 0-5.657 1.172-6.828S6.239 2 10.03 2c.606 0 1.091 0 1.5.017q-.02.12-.02.244l-.01 2.834c0 1.097 0 2.067.105 2.848c.114.847.375 1.694 1.067 2.386c.69.69 1.538.952 2.385 1.066c.781.105 1.751.105 2.848.105h4.052c.043.534.043 1.19.043 2.063V14c0 3.771 0 5.657-1.172 6.828S17.771 22 14 22m-8.75-7.5a.75.75 0 0 1 .75-.75h8a.75.75 0 0 1 0 1.5H6a.75.75 0 0 1-.75-.75m0 3.5a.75.75 0 0 1 .75-.75h5.5a.75.75 0 0 1 0 1.5H6a.75.75 0 0 1-.75-.75" clip-rule="evenodd"/><path fill="currentColor" d="m19.352 7.617l-3.96-3.563c-1.127-1.015-1.69-1.523-2.383-1.788L13 5c0 2.357 0 3.536.732 4.268S15.643 10 18 10h3.58c-.362-.704-1.012-1.288-2.228-2.383"/>',
+  },
+  'solar:home-2-linear': {
+    body: '<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 8.85V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.85"/><path d="M9.5 21v-5a2.5 2.5 0 0 1 5 0v5"/></g>',
+  },
+  'solar:user-id-linear': {
+    body: '<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="4"/><circle cx="8.5" cy="10" r="2"/><path d="M5.5 16c.55-1.35 1.7-2 3-2s2.45.65 3 2"/><path d="M14 9.5h4.5M14 12.5h4.5M14 15.5h3"/></g>',
+  },
+  'solar:wallet-linear': {
+    body: '<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5.5V4.8C6 3.5 7 2.5 8.5 2.5h7c1.5 0 2.5 1 2.5 2.3v.7"/><path d="M21 10.5V9c0-2-1.5-3.5-3.5-3.5h-12C3.5 5.5 2 7 2 9v8c0 2 1.5 3.5 3.5 3.5h12c2 0 3.5-1.5 3.5-3.5v-1.5"/><path d="M22 11.75v2.5c0 .69-.56 1.25-1.25 1.25h-3.25a2.5 2.5 0 0 1 0-5h3.25c.69 0 1.25.56 1.25 1.25Z"/><circle cx="17.5" cy="13" r="0.85" fill="currentColor" stroke="none"/></g>',
+  },
+  'solar:ssd-round-linear': {
+    body: '<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.44 15.8L4.7 5.5C5.1 3.9 6.2 3 7.8 3h8.4c1.6 0 2.7.9 3.1 2.5l2.26 10.3"/><rect x="2" y="14" width="20" height="7" rx="3.5"/><circle cx="6.5" cy="17.5" r="0.85" fill="currentColor" stroke="none"/><path d="M12.5 17.5h5"/></g>',
+  },
+  'solar:chat-round-dots-linear': {
+    body: '<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2S2 6.477 2 12c0 1.6.376 3.112 1.043 4.453c.178.356.237.763.134 1.148l-.595 2.226a1.3 1.3 0 0 0 1.591 1.592l2.226-.596a1.63 1.63 0 0 1 1.149.133A9.96 9.96 0 0 0 12 22"/><circle cx="8" cy="12" r="0.95" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="0.95" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="0.95" fill="currentColor" stroke="none"/></g>',
+  },
+  'solar:chart-square-linear': {
+    body: '<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12c0-4.714 0-7.071 1.464-8.536C4.93 2 7.286 2 12 2s7.071 0 8.535 1.464C22 4.93 22 7.286 22 12s0 7.071-1.465 8.535C19.072 22 16.714 22 12 22s-7.071 0-8.536-1.465C2 19.072 2 16.714 2 12"/><path d="M7 18V9m5 9V6m5 12v-5"/></g>',
   },
 };
