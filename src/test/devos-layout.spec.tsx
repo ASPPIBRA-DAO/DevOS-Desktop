@@ -29,31 +29,49 @@ describe('DevOSLayout & Navigation Adapter', () => {
     it('deve converter corretamente grupos e itens preservando títulos, caminhos e subheaders', () => {
       const navData = toNavSectionData(nodeEdition.navigation);
 
-      expect(navData).toHaveLength(3);
-      expect(navData[0].subheader).toBe('VISÃO GERAL');
-      expect(navData[0].items[0].title).toBe('Painel do Nó');
+      expect(navData).toHaveLength(4);
+      expect(navData[0].subheader).toBe('INÍCIO');
+      expect(navData[0].items).toHaveLength(1);
+      expect(navData[0].items[0].title).toBe('Visão Geral');
       expect(navData[0].items[0].path).toBe('/');
+
       expect(navData[1].subheader).toBe('USUÁRIO');
+      expect(navData[1].items).toHaveLength(2);
       expect(navData[1].items[0].title).toBe('Perfil');
       expect(navData[1].items[0].path).toBe('/user/profile');
-      expect(navData[1].items).toHaveLength(1);
-      expect(navData[2].subheader).toBe('INFRAESTRUTURA');
+      expect(navData[1].items[1].title).toBe('Carteira');
+      expect(navData[1].items[1].path).toBe('/user/wallet');
+
+      expect(navData[2].subheader).toBe('SERVIÇOS');
       expect(navData[2].items).toHaveLength(2);
+      expect(navData[2].items[0].title).toBe('Storage');
+      expect(navData[2].items[0].path).toBe('/devos/ipfs');
+      expect(navData[2].items[1].title).toBe('Chat');
+      expect(navData[2].items[1].path).toBe('/chat');
+
+      expect(navData[3].subheader).toBe('INFRAESTRUTURA');
+      expect(navData[3].items).toHaveLength(1);
+      expect(navData[3].items[0].title).toBe('Telemetria');
+      expect(navData[3].items[0].path).toBe('/devos/infrastructure');
     });
   });
 
   describe('getSectionTitle (resolução dinâmica de títulos)', () => {
     it('deve resolver título exato para a rota raiz "/" com base nas rotas da edição', () => {
       const nodeTitle = getSectionTitle('/', nodeEdition.routes, nodeEdition.name);
-      expect(nodeTitle).toBe('Painel do Nó');
+      expect(nodeTitle).toBe('Visão Geral');
 
       const cockpitTitle = getSectionTitle('/', cockpitEdition.routes, cockpitEdition.name);
       expect(cockpitTitle).toBe('Visão Geral');
     });
 
     it('deve resolver título para rotas secundárias com precisão', () => {
-      const ipfsTitle = getSectionTitle('/devos/ipfs', nodeEdition.routes, nodeEdition.name);
-      expect(ipfsTitle).toBe('Armazenamento IPFS');
+      expect(getSectionTitle('/user/wallet', nodeEdition.routes, nodeEdition.name)).toBe('Carteira');
+      expect(getSectionTitle('/chat', nodeEdition.routes, nodeEdition.name)).toBe('Chat');
+      expect(getSectionTitle('/devos/ipfs', nodeEdition.routes, nodeEdition.name)).toBe('Storage');
+      expect(getSectionTitle('/devos/infrastructure', nodeEdition.routes, nodeEdition.name)).toBe(
+        'Telemetria'
+      );
     });
 
     it('deve utilizar o nome do produto como fallback quando a rota não for reconhecida', () => {
@@ -79,8 +97,16 @@ describe('DevOSLayout & Navigation Adapter', () => {
       );
 
       // Conteúdo esperado
-      expect(html).toContain('Painel do Nó');
-      expect(html).toContain('Armazenamento IPFS');
+      expect(html).toContain('INÍCIO');
+      expect(html).toContain('USUÁRIO');
+      expect(html).toContain('SERVIÇOS');
+      expect(html).toContain('INFRAESTRUTURA');
+      expect(html).toContain('Visão Geral');
+      expect(html).toContain('Perfil');
+      expect(html).toContain('Carteira');
+      expect(html).toContain('Storage');
+      expect(html).toContain('Chat');
+      expect(html).toContain('Telemetria');
       expect(html).toContain('Conteúdo do Nó');
       expect(html).toContain(nodeEdition.name);
 
