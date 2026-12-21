@@ -32,6 +32,7 @@ static SPAWNED_DAEMON_CHILD: Mutex<Option<Child>> = Mutex::new(None);
 static STARTING_DAEMON_CHILD: Mutex<Option<Child>> = Mutex::new(None);
 static SPAWNED_REPO_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 static SPAWNED_SESSION_ID: AtomicU64 = AtomicU64::new(0);
+static SPAWNED_STARTED_AT_MS: AtomicU64 = AtomicU64::new(0);
 static VERIFIED_REPO_CACHE: Mutex<Option<(u64, PathBuf)>> = Mutex::new(None);
 static VERIFIED_PEER_ID_CACHE: Mutex<Option<(u64, String, String)>> = Mutex::new(None);
 static APP_SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
@@ -75,6 +76,9 @@ pub(crate) fn set_spawned_child_for_test(val: Option<Child>) {
         let _ = prev.wait();
     }
     clear_session_metadata_locked();
+    if val.is_some() {
+        SPAWNED_STARTED_AT_MS.store(now_epoch_ms(), Ordering::SeqCst);
+    }
     *g = val;
 }
 
@@ -95,6 +99,13 @@ pub(crate) async fn hold_start_daemon_mutex_for_test() -> tokio::sync::MutexGuar
     START_DAEMON_MUTEX.lock().await
 }
 
+fn now_epoch_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 fn clear_session_metadata_locked() {
     *SPAWNED_REPO_PATH.lock().unwrap_or_else(|p| p.into_inner()) = None;
     *VERIFIED_REPO_CACHE
@@ -103,6 +114,7 @@ fn clear_session_metadata_locked() {
     *VERIFIED_PEER_ID_CACHE
         .lock()
         .unwrap_or_else(|p| p.into_inner()) = None;
+    SPAWNED_STARTED_AT_MS.store(0, Ordering::SeqCst);
     SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
 }
 
@@ -315,6 +327,30 @@ impl DaemonManager {
             .lock()
             .unwrap_or_else(|p| p.into_inner());
         reap_dead_child_locked(&mut guard)
+    }
+
+    /// Retorna o PID do processo `ipfs daemon` iniciado pelo DevOS caso ainda esteja vivo.
+    pub fn get_live_spawned_pid() -> Option<u32> {
+        let mut guard = SPAWNED_DAEMON_CHILD
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        if reap_dead_child_locked(&mut guard) {
+            guard.as_ref().map(Child::id)
+        } else {
+            None
+        }
+    }
+
+    /// Retorna o tempo ativo (em segundos) do processo `ipfs daemon` iniciado pelo DevOS caso esteja vivo.
+    pub fn get_live_spawned_uptime_secs() -> Option<u64> {
+        if !Self::has_live_spawned_child() {
+            return None;
+        }
+        let started_ms = SPAWNED_STARTED_AT_MS.load(Ordering::SeqCst);
+        if started_ms == 0 {
+            return None;
+        }
+        Some(now_epoch_ms().saturating_sub(started_ms) / 1000)
     }
 
     /// Obtém o caminho efetivo do repositório Kubo.
@@ -689,6 +725,7 @@ impl DaemonManager {
                         .lock()
                         .unwrap_or_else(|p| p.into_inner());
                     SPAWNED_SESSION_ID.fetch_add(1, Ordering::SeqCst);
+                    SPAWNED_STARTED_AT_MS.store(now_epoch_ms(), Ordering::SeqCst);
                     *cache_guard = None;
                     *peer_cache = None;
                     *repo_guard = Some(dedicated_dir);
