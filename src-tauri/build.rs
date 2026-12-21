@@ -7,6 +7,7 @@
 const TAURI_APP_COMMANDS: &[&str] = &[
     // Sistema e cofre criptográfico
     "get_device_status",
+    "get_host_telemetry",
     "get_vault_status",
     "init_master_password",
     "unlock_vault",
