@@ -51,6 +51,7 @@ url = "2.5"
 bs58 = "0.5"
 ring = "0.17"
 hmac = "0.12"
+sysinfo = "0.33"
 
 [profile.dev.package."*"]
 opt-level = 3
