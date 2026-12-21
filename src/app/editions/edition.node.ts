@@ -1,6 +1,8 @@
 import type { EditionConfig } from './types';
 
 import { paths } from '../router/paths';
+import { ChatPage } from '../../pages/devos/chat-page';
+import { UserWalletPage } from '../../pages/user/wallet';
 import { UserProfilePage } from '../../pages/user/profile';
 import { NodeDashboardPage } from './node/node-dashboard-page';
 import { AccountTwoFAPage } from '../../pages/user/account/2fa';
@@ -24,7 +26,7 @@ export const currentEdition: EditionConfig = {
         {
           title: 'Visão Geral',
           path: '/',
-          icon: 'solar:widget-5-bold-duotone',
+          icon: 'solar:home-2-linear',
         },
       ],
     },
@@ -35,7 +37,28 @@ export const currentEdition: EditionConfig = {
         {
           title: 'Perfil',
           path: paths.dashboard.user.profile,
-          icon: 'solar:user-id-bold-duotone',
+          icon: 'solar:user-id-linear',
+        },
+        {
+          title: 'Carteira',
+          path: paths.dashboard.user.wallet,
+          icon: 'solar:wallet-linear',
+        },
+      ],
+    },
+    {
+      id: 'services',
+      subheader: 'SERVIÇOS',
+      items: [
+        {
+          title: 'Storage',
+          path: paths.devos.ipfs,
+          icon: 'solar:ssd-round-linear',
+        },
+        {
+          title: 'Chat',
+          path: paths.dashboard.chat,
+          icon: 'solar:chat-round-dots-linear',
         },
       ],
     },
@@ -44,14 +67,9 @@ export const currentEdition: EditionConfig = {
       subheader: 'INFRAESTRUTURA',
       items: [
         {
-          title: 'Armazenamento IPFS',
-          path: paths.devos.ipfs,
-          icon: 'solar:server-path-bold-duotone',
-        },
-        {
-          title: 'Infraestrutura',
+          title: 'Telemetria',
           path: paths.devos.infrastructure,
-          icon: 'solar:server-square-bold-duotone',
+          icon: 'solar:chart-square-linear',
         },
       ],
     },
@@ -60,13 +78,25 @@ export const currentEdition: EditionConfig = {
     {
       path: '/',
       label: 'Visão Geral',
-      icon: 'solar:widget-5-bold-duotone',
+      icon: 'solar:home-2-linear',
       component: NodeDashboardPage,
     },
     {
+      path: paths.dashboard.user.wallet,
+      label: 'Carteira',
+      icon: 'solar:wallet-linear',
+      component: UserWalletPage,
+    },
+    {
+      path: paths.dashboard.chat,
+      label: 'Chat',
+      icon: 'solar:chat-round-dots-linear',
+      component: ChatPage,
+    },
+    {
       path: paths.devos.ipfs,
-      label: 'Armazenamento IPFS',
-      icon: 'solar:server-path-bold-duotone',
+      label: 'Storage',
+      icon: 'solar:ssd-round-linear',
       component: IpfsView,
     },
     {
@@ -77,8 +107,8 @@ export const currentEdition: EditionConfig = {
     },
     {
       path: paths.devos.infrastructure,
-      label: 'Infraestrutura',
-      icon: 'solar:server-square-bold-duotone',
+      label: 'Telemetria',
+      icon: 'solar:chart-square-linear',
       component: InfrastructurePage,
     },
     {
