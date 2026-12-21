@@ -1,5 +1,6 @@
 export * from './hooks/use-ipfs-daemon';
 export * from './hooks/use-ipfs-storage';
+export * from './hooks/use-host-telemetry';
 export * from './hooks/use-ipfs-bandwidth';
 export * from './hooks/use-ipfs-swarm-peers';
 export * from './presentation/views/ipfs-view';
@@ -16,5 +17,3 @@ export * from './presentation/components/ipfs-swarm-peers-panel';
 export * from './presentation/components/ipfs-data-activity-card';
 export * from './presentation/components/ipfs-storage-overview-card';
 export * from './presentation/components/ipfs-pinning-readiness-section';
-
-
