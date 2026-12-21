@@ -1,5 +1,6 @@
-import type { IpfsBandwidthStats } from 'src/platform/tauri';
 import type { BandwidthDataPoint } from '../../hooks/use-ipfs-bandwidth';
+import type { HostTelemetryDataPoint } from '../../hooks/use-host-telemetry';
+import type { IpfsBandwidthStats, HostTelemetrySnapshot } from 'src/platform/tauri';
 
 import { varAlpha } from 'minimal-shared/utils';
 import React, { useId, useRef, useMemo, useState } from 'react';
@@ -7,28 +8,35 @@ import React, { useId, useRef, useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme, keyframes, useColorScheme } from '@mui/material/styles';
 
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
 // ----------------------------------------------------------------------
-// Tipos públicos do monitor de largura de banda IPFS
+// Tipos públicos do monitor de telemetria do sistema & rede (Padrão Infra)
 // ----------------------------------------------------------------------
 
 export type TimeframeOption = '5m' | '15m' | '1h' | '6h';
-export type ViewModeOption = 'simple' | 'technical';
+export type ViewModeOption = 'simple' | 'technical' | 'machine';
 
 export interface IPFSBandwidthChartProps {
   /** Amostras reais coletadas de /api/v0/stats/bw */
   samples?: BandwidthDataPoint[];
-  /** Última amostra bruta consolidada */
+  /** Última amostra bruta consolidada do Kubo */
   latestStats?: IpfsBandwidthStats | null;
-  /** Mensagem de erro de telemetria, quando houver */
+  /** Série temporal de telemetria nativa do host (CPU, RAM, Disco, Rede SO) */
+  hostSamples?: HostTelemetryDataPoint[];
+  /** Último snapshot nativo do host */
+  latestHost?: HostTelemetrySnapshot | null;
+  /** Erro eventual na coleta de telemetria do host */
+  hostError?: string | null;
+  /** Mensagem de erro de telemetria P2P, quando houver */
   metricsError?: string | null;
   /** Indica se Swarm.DisableBandwidthMetrics está ativo no Kubo */
   metricsDisabled?: boolean;
-  /** Indica execução em preview web fora do Tauri */
+  /** Mantido por compatibilidade retroativa de contrato */
   isPreviewMode?: boolean;
   /** Quantidade de pares P2P conectados */
   peerCount?: number;
@@ -44,9 +52,24 @@ export interface IPFSBandwidthChartProps {
   initialMode?: ViewModeOption;
 }
 
+type StatusTone = 'success' | 'warning' | 'error';
+
+interface HeaderStatusBadge {
+  label: string;
+  tone: StatusTone;
+  pulse: boolean;
+}
+
+type Point2D = { x: number; y: number };
+
 // ----------------------------------------------------------------------
 // Constantes e utilitários matemáticos
 // ----------------------------------------------------------------------
+
+const KB = 1024;
+const MB = 1024 * 1024;
+const GB = 1024 * 1024 * 1024;
+const TB = 1024 * 1024 * 1024 * 1024;
 
 const TIMEFRAME_WINDOW_MS: Record<TimeframeOption, number> = {
   '5m': 5 * 60 * 1000,
@@ -57,6 +80,30 @@ const TIMEFRAME_WINDOW_MS: Record<TimeframeOption, number> = {
 
 const MAX_RENDERED_SVG_POINTS = 72;
 const TIMEFRAMES: TimeframeOption[] = ['5m', '15m', '1h', '6h'];
+
+const NICE_BYTE_SCALE_TOPS: readonly number[] = [
+  4 * KB,
+  8 * KB,
+  16 * KB,
+  32 * KB,
+  64 * KB,
+  128 * KB,
+  256 * KB,
+  512 * KB,
+  1 * MB,
+  2 * MB,
+  4 * MB,
+  8 * MB,
+  16 * MB,
+  32 * MB,
+  64 * MB,
+  128 * MB,
+  256 * MB,
+  512 * MB,
+  1024 * MB,
+];
+
+const PERCENT_Y_TICKS: readonly number[] = [0, 25, 50, 75, 100];
 
 const pingKeyframes = keyframes`
   0% {
@@ -69,51 +116,158 @@ const pingKeyframes = keyframes`
   }
 `;
 
+function computeNiceByteScale(peakBytesPerSec: number): { maxScale: number; yTicks: number[] } {
+  const safePeak = Number.isFinite(peakBytesPerSec) && peakBytesPerSec > 0 ? peakBytesPerSec : 0;
+  const chosenTop =
+    NICE_BYTE_SCALE_TOPS.find((candidate) => candidate >= safePeak * 1.05) ??
+    Math.ceil(Math.max(safePeak, 4 * KB) / (256 * MB)) * (256 * MB);
+
+  const ticks = [0, 1, 2, 3, 4].map((step) => Math.round((chosenTop / 4) * step));
+  return { maxScale: chosenTop, yTicks: ticks };
+}
+
 function formatBytesPerSec(bytesPerSec: number): string {
   const safe = Number.isFinite(bytesPerSec) && bytesPerSec >= 0 ? bytesPerSec : 0;
-  if (safe >= 1024 * 1024) {
-    return `${(safe / (1024 * 1024)).toFixed(2)} MB/s`;
+  if (safe === 0) {
+    return '0 B/s';
   }
-  if (safe >= 1024) {
-    return `${(safe / 1024).toFixed(1)} KB/s`;
+  if (safe >= MB) {
+    const mb = safe / MB;
+    const isRoundMb = Math.abs(mb - Math.round(mb)) < 0.005;
+    return `${isRoundMb ? Math.round(mb) : mb.toFixed(2)} MB/s`;
+  }
+  if (safe >= KB) {
+    const kb = safe / KB;
+    const isRoundKb = Math.abs(kb - Math.round(kb)) < 0.05;
+    return `${isRoundKb ? Math.round(kb) : kb.toFixed(1)} KB/s`;
   }
   return `${Math.round(safe)} B/s`;
 }
 
 function formatTotalBytes(bytes: number): string {
   const safe = Number.isFinite(bytes) && bytes >= 0 ? bytes : 0;
-  if (safe >= 1024 * 1024 * 1024) {
-    return `${(safe / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (safe >= TB) {
+    return `${(safe / TB).toFixed(2)} TB`;
   }
-  if (safe >= 1024 * 1024) {
-    return `${(safe / (1024 * 1024)).toFixed(2)} MB`;
+  if (safe >= GB) {
+    return `${(safe / GB).toFixed(2)} GB`;
   }
-  if (safe >= 1024) {
-    return `${(safe / 1024).toFixed(1)} KB`;
+  if (safe >= MB) {
+    return `${(safe / MB).toFixed(1)} MB`;
+  }
+  if (safe >= KB) {
+    return `${(safe / KB).toFixed(1)} KB`;
   }
   return `${Math.round(safe)} B`;
 }
 
-function downsampleUniform(
-  data: BandwidthDataPoint[],
-  maxPoints: number
-): BandwidthDataPoint[] {
+function formatPtBrDecimal(value: number, decimals = 1): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return safe.toFixed(decimals).replace('.', ',');
+}
+
+function formatCompactUnitNumber(value: number): string {
+  if (value >= 100 || Math.abs(value - Math.round(value)) < 0.01) {
+    return String(Math.round(value));
+  }
+  if (value >= 10) {
+    return value.toFixed(1).replace('.', ',');
+  }
+  return value.toFixed(2).replace('.', ',');
+}
+
+function formatCompactByteRatio(partBytes: number, totalBytes: number): string {
+  if (!Number.isFinite(totalBytes) || totalBytes <= 0) {
+    return '—';
+  }
+  const safePart = Number.isFinite(partBytes) && partBytes >= 0 ? partBytes : 0;
+  let divisor = KB;
+  let unit = 'KB';
+  if (totalBytes >= TB) {
+    divisor = TB;
+    unit = 'TB';
+  } else if (totalBytes >= GB) {
+    divisor = GB;
+    unit = 'GB';
+  } else if (totalBytes >= MB) {
+    divisor = MB;
+    unit = 'MB';
+  }
+
+  const partVal = safePart / divisor;
+  const totalVal = totalBytes / divisor;
+  return `${formatCompactUnitNumber(partVal)} / ${formatCompactUnitNumber(totalVal)} ${unit}`;
+}
+
+function formatNodeMemoryPtBr(bytes: number): string {
+  const safe = Number.isFinite(bytes) && bytes >= 0 ? bytes : 0;
+  if (safe >= GB) {
+    return `${formatPtBrDecimal(safe / GB, 2)} GB`;
+  }
+  if (safe >= MB) {
+    return `${formatPtBrDecimal(safe / MB, 1)} MB`;
+  }
+  if (safe >= KB) {
+    return `${formatPtBrDecimal(safe / KB, 0)} KB`;
+  }
+  return `${Math.round(safe)} B`;
+}
+
+function formatUptime(uptimeSecs?: number | null): string {
+  if (uptimeSecs === null || uptimeSecs === undefined || !Number.isFinite(uptimeSecs) || uptimeSecs < 0) {
+    return 'Ativo';
+  }
+  const total = Math.floor(uptimeSecs);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+
+  if (hours >= 24) {
+    const days = Math.floor(hours / 24);
+    return `${days}d ${hours % 24}h`;
+  }
+  if (hours > 0) {
+    return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+  }
+  if (minutes > 0) {
+    return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
+  }
+  return `${seconds}s`;
+}
+
+function evaluateMachineHealth(
+  cpuPercent: number,
+  ramPercent: number,
+  diskPercent: number,
+  netConnected: boolean,
+  isLive: boolean
+): HeaderStatusBadge {
+  if (!netConnected) {
+    return { label: 'Sem Link', tone: 'warning', pulse: false };
+  }
+  if (cpuPercent >= 90 || ramPercent >= 92 || diskPercent >= 95) {
+    return { label: 'Sobrecarga', tone: 'error', pulse: false };
+  }
+  if (cpuPercent >= 75 || ramPercent >= 82 || diskPercent >= 88) {
+    return { label: 'Carga Elevada', tone: 'warning', pulse: false };
+  }
+  return { label: 'Operacional', tone: 'success', pulse: isLive };
+}
+
+function downsampleUniform<T>(data: T[], maxPoints: number): T[] {
   if (data.length <= maxPoints || maxPoints < 2) {
     return data;
   }
-  const result: BandwidthDataPoint[] = [];
+  const result: T[] = [];
   const step = (data.length - 1) / (maxPoints - 1);
-  for (let i = 0; i < maxPoints; i++) {
+  for (let i = 0; i < maxPoints; i += 1) {
     result.push(data[Math.round(i * step)]);
   }
   return result;
 }
 
-type Point2D = { x: number; y: number };
-
 /**
- * Interpolação Monotônica Cúbica (Fritsch–Carlson):
- * produz curvas suaves e orgânicas sem overshoot ou ondulações artificiais.
+ * Interpolação Monotônica Cúbica (Fritsch–Carlson) sem overshoot.
  */
 function buildMonotoneSplinePath(pts: Point2D[]): string {
   const n = pts.length;
@@ -127,7 +281,7 @@ function buildMonotoneSplinePath(pts: Point2D[]): string {
   const dy: number[] = [];
   const m: number[] = [];
 
-  for (let i = 0; i < n - 1; i++) {
+  for (let i = 0; i < n - 1; i += 1) {
     dx[i] = pts[i + 1].x - pts[i].x;
     dy[i] = pts[i + 1].y - pts[i].y;
     m[i] = dx[i] !== 0 ? dy[i] / dx[i] : 0;
@@ -137,7 +291,7 @@ function buildMonotoneSplinePath(pts: Point2D[]): string {
   tangents[0] = m[0];
   tangents[n - 1] = m[n - 2];
 
-  for (let i = 1; i < n - 1; i++) {
+  for (let i = 1; i < n - 1; i += 1) {
     if (m[i - 1] * m[i] <= 0) {
       tangents[i] = 0;
     } else {
@@ -148,7 +302,7 @@ function buildMonotoneSplinePath(pts: Point2D[]): string {
   }
 
   let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-  for (let i = 0; i < n - 1; i++) {
+  for (let i = 0; i < n - 1; i += 1) {
     const h = dx[i] / 3;
     const cp1x = pts[i].x + h;
     const cp1y = pts[i].y + tangents[i] * h;
@@ -163,21 +317,23 @@ function buildMonotoneSplinePath(pts: Point2D[]): string {
 }
 
 // ----------------------------------------------------------------------
-// Componente Principal (Card único refinado focado na telemetria)
+// Componente Principal — Padrão Infra (Hardware · Uplink · Swarm P2P)
 // ----------------------------------------------------------------------
 
 export function IPFSBandwidthChart({
   samples = [],
   latestStats = null,
+  hostSamples = [],
+  latestHost = null,
+  hostError = null,
   metricsError = null,
   metricsDisabled = false,
-  isPreviewMode = false,
   peerCount = 0,
   repoSizeBytes = 0,
   isNodeOnline = true,
   isLive = true,
   initialTimeframe = '15m',
-  initialMode = 'simple',
+  initialMode = 'machine',
 }: IPFSBandwidthChartProps) {
   const theme = useTheme();
   const { mode, systemMode } = useColorScheme();
@@ -192,7 +348,7 @@ export function IPFSBandwidthChart({
 
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const visibleData = useMemo(() => {
+  const visibleBandwidthData = useMemo(() => {
     if (samples.length === 0) {
       return [];
     }
@@ -202,75 +358,124 @@ export function IPFSBandwidthChart({
     return downsampleUniform(filtered, MAX_RENDERED_SVG_POINTS);
   }, [samples, timeframe]);
 
-  const isInspecting = scrubIndex !== null || pinnedIndex !== null;
+  const visibleHostData = useMemo(() => {
+    if (hostSamples.length === 0) {
+      return [];
+    }
+    const windowMs = TIMEFRAME_WINDOW_MS[timeframe];
+    const referenceNow = hostSamples[hostSamples.length - 1].timestampMs;
+    const filtered = hostSamples.filter((pt) => pt.timestampMs >= referenceNow - windowMs);
+    return downsampleUniform(filtered, MAX_RENDERED_SVG_POINTS);
+  }, [hostSamples, timeframe]);
+
+  const hasHostNetworkData =
+    hostSamples.length > 0 ||
+    Boolean(
+      latestHost &&
+        (latestHost.net_rx_bytes_per_sec !== undefined ||
+          latestHost.net_tx_bytes_per_sec !== undefined ||
+          latestHost.net_connected !== undefined)
+    );
+
+  const usingHostNetwork = viewMode === 'technical' && hasHostNetworkData;
+  const usingHostSeries = viewMode === 'machine' || usingHostNetwork;
+
+  const activeTimestamps = useMemo(
+    () =>
+      usingHostSeries
+        ? visibleHostData.map((d) => ({ id: d.id, timestamp: d.timestamp }))
+        : visibleBandwidthData.map((d) => ({ id: d.id, timestamp: d.timestamp })),
+    [usingHostSeries, visibleBandwidthData, visibleHostData]
+  );
+
+  const activeDataLength = activeTimestamps.length;
 
   const activeIdx = useMemo(() => {
-    if (visibleData.length === 0) return -1;
-    if (scrubIndex !== null && scrubIndex < visibleData.length) return scrubIndex;
-    if (pinnedIndex !== null && pinnedIndex < visibleData.length) return pinnedIndex;
-    return visibleData.length - 1;
-  }, [scrubIndex, pinnedIndex, visibleData.length]);
+    if (activeDataLength === 0) return -1;
+    if (scrubIndex !== null && scrubIndex < activeDataLength) return scrubIndex;
+    if (pinnedIndex !== null && pinnedIndex < activeDataLength) return pinnedIndex;
+    return activeDataLength - 1;
+  }, [activeDataLength, pinnedIndex, scrubIndex]);
 
-  const activePoint = activeIdx >= 0 ? visibleData[activeIdx] : undefined;
+  const activeBandwidthPoint =
+    !usingHostSeries && activeIdx >= 0 ? visibleBandwidthData[activeIdx] : undefined;
+  const activeHostPoint =
+    usingHostSeries && activeIdx >= 0
+      ? visibleHostData[activeIdx]
+      : visibleHostData[visibleHostData.length - 1];
+
+  const hostNetConnected = activeHostPoint
+    ? activeHostPoint.netConnected
+    : (latestHost?.net_connected ?? true);
+  const hostNetInterface = latestHost?.net_interface_name ?? null;
+
+  // Séries numéricas A e B conforme a aba selecionada
+  const seriesA = useMemo(() => {
+    if (viewMode === 'machine') {
+      return visibleHostData.map((d) => d.cpuUsagePercent);
+    }
+    if (usingHostNetwork) {
+      return visibleHostData.map((d) => d.netRxBytesPerSec);
+    }
+    if (viewMode === 'technical') {
+      return visibleBandwidthData.map((d) => d.inBytesPerSec);
+    }
+    return visibleBandwidthData.map((d) => d.signalingInBytesPerSec);
+  }, [usingHostNetwork, viewMode, visibleBandwidthData, visibleHostData]);
+
+  const seriesB = useMemo(() => {
+    if (viewMode === 'machine') {
+      return visibleHostData.map((d) => d.memoryUsagePercent);
+    }
+    if (usingHostNetwork) {
+      return visibleHostData.map((d) => d.netTxBytesPerSec);
+    }
+    if (viewMode === 'technical') {
+      return visibleBandwidthData.map((d) => d.outBytesPerSec);
+    }
+    return visibleBandwidthData.map((d) => d.filesInBytesPerSec);
+  }, [usingHostNetwork, viewMode, visibleBandwidthData, visibleHostData]);
+
+  // Escala Y simétrica: 0%–100% em Máquina e 4 intervalos redondos em Internet / IPFS P2P
+  const { maxScale, yTicks } = useMemo(() => {
+    if (viewMode === 'machine') {
+      return { maxScale: 100, yTicks: [...PERCENT_Y_TICKS] };
+    }
+    const peakVal = Math.max(0, ...seriesA, ...seriesB);
+    return computeNiceByteScale(peakVal);
+  }, [seriesA, seriesB, viewMode]);
+
+  const avgPrimary = useMemo(() => {
+    if (seriesA.length === 0) return 0;
+    return seriesA.reduce((acc, v) => acc + v, 0) / seriesA.length;
+  }, [seriesA]);
 
   // Geometria SVG
   const width = 940;
   const height = 248;
-  const padL = 64;
+  const padL = 66;
   const padR = 18;
   const padT = 20;
   const padB = 32;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
-  const seriesA = useMemo(
-    () =>
-      viewMode === 'simple'
-        ? visibleData.map((d) => d.signalingInBytesPerSec)
-        : visibleData.map((d) => d.inBytesPerSec),
-    [visibleData, viewMode]
-  );
-
-  const seriesB = useMemo(
-    () =>
-      viewMode === 'simple'
-        ? visibleData.map((d) => d.filesInBytesPerSec)
-        : visibleData.map((d) => d.outBytesPerSec),
-    [visibleData, viewMode]
-  );
-
-  // Escala Y limpa em múltiplos exatos (3 intervalos exatos: 0, 1/3, 2/3, max)
-  const { maxSpeed, yTicks } = useMemo(() => {
-    const peakVal = Math.max(...seriesA, ...seriesB, 1024);
-    const step = peakVal <= 3072 ? 1024 : peakVal <= 30720 ? 10240 : 65536;
-    const top = Math.max(step * 3, Math.ceil(peakVal / step) * step);
-    const tickCount = 3;
-    const ticks = Array.from({ length: tickCount + 1 }, (_, i) => Math.round((top / tickCount) * i));
-    return { maxSpeed: top, yTicks: ticks };
-  }, [seriesA, seriesB]);
-
-  // Média da série principal na janela visível
-  const avgPrimary = useMemo(() => {
-    if (seriesA.length === 0) return 0;
-    return seriesA.reduce((acc, v) => acc + v, 0) / seriesA.length;
-  }, [seriesA]);
-
   const coordsA = useMemo<Point2D[]>(
     () =>
       seriesA.map((val, idx) => ({
         x: padL + (seriesA.length <= 1 ? plotW / 2 : (idx / (seriesA.length - 1)) * plotW),
-        y: padT + plotH - (Math.min(val, maxSpeed) / maxSpeed) * plotH,
+        y: padT + plotH - (Math.min(Math.max(val, 0), maxScale) / maxScale) * plotH,
       })),
-    [seriesA, maxSpeed, padL, padT, plotW, plotH]
+    [maxScale, padL, padT, plotH, plotW, seriesA]
   );
 
   const coordsB = useMemo<Point2D[]>(
     () =>
       seriesB.map((val, idx) => ({
         x: padL + (seriesB.length <= 1 ? plotW / 2 : (idx / (seriesB.length - 1)) * plotW),
-        y: padT + plotH - (Math.min(val, maxSpeed) / maxSpeed) * plotH,
+        y: padT + plotH - (Math.min(Math.max(val, 0), maxScale) / maxScale) * plotH,
       })),
-    [seriesB, maxSpeed, padL, padT, plotW, plotH]
+    [maxScale, padL, padT, plotH, plotW, seriesB]
   );
 
   const pathA = useMemo(() => buildMonotoneSplinePath(coordsA), [coordsA]);
@@ -280,61 +485,163 @@ export function IPFSBandwidthChart({
     if (!pathA) return '';
     const bottomY = padT + plotH;
     return `${pathA} L ${(padL + plotW).toFixed(1)} ${bottomY} L ${padL.toFixed(1)} ${bottomY} Z`;
-  }, [pathA, padL, padT, plotW, plotH]);
+  }, [padL, padT, pathA, plotH, plotW]);
 
   const areaB = useMemo(() => {
     if (!pathB) return '';
     const bottomY = padT + plotH;
     return `${pathB} L ${(padL + plotW).toFixed(1)} ${bottomY} L ${padL.toFixed(1)} ${bottomY} Z`;
-  }, [pathB, padL, padT, plotW, plotH]);
+  }, [padL, padT, pathB, plotH, plotW]);
+
+  // Determinação de overlay informativo
+  const showOverlay = useMemo(() => {
+    if (viewMode === 'machine') {
+      return activeDataLength < 2;
+    }
+    if (usingHostNetwork) {
+      return !hostNetConnected || activeDataLength < 2;
+    }
+    return !isNodeOnline || metricsDisabled || Boolean(metricsError) || activeDataLength < 2;
+  }, [
+    activeDataLength,
+    hostNetConnected,
+    isNodeOnline,
+    metricsDisabled,
+    metricsError,
+    usingHostNetwork,
+    viewMode,
+  ]);
+
+  const overlayMessage = useMemo(() => {
+    if (viewMode === 'machine') {
+      if (hostError) {
+        return `Falha ao coletar telemetria do hardware: ${hostError}`;
+      }
+      return activeDataLength === 1
+        ? '1 amostra de hardware coletada — aguardando próxima leitura para traçar a curva.'
+        : 'Aguardando primeiras amostras de hardware (CPU e RAM)...';
+    }
+    if (usingHostNetwork) {
+      if (!hostNetConnected) {
+        return 'Sem link de rede ativo nas interfaces locais do sistema operacional.';
+      }
+      return activeDataLength === 1
+        ? '1 amostra de rede coletada — aguardando próxima leitura para traçar a curva.'
+        : 'Aguardando primeiras amostras de tráfego da interface de rede...';
+    }
+    if (!isNodeOnline) {
+      return 'Nó IPFS offline — ligue o daemon local para iniciar a coleta de tráfego P2P.';
+    }
+    if (metricsDisabled) {
+      return 'Métricas de largura de banda desabilitadas no Kubo (Swarm.DisableBandwidthMetrics).';
+    }
+    if (metricsError) {
+      return `Falha ao consultar /api/v0/stats/bw: ${metricsError}`;
+    }
+    return activeDataLength === 1
+      ? '1 amostra real coletada — aguardando próxima leitura para traçar a curva ao vivo.'
+      : 'Aguardando primeiras amostras reais de /api/v0/stats/bw...';
+  }, [
+    activeDataLength,
+    hostError,
+    hostNetConnected,
+    isNodeOnline,
+    metricsDisabled,
+    metricsError,
+    usingHostNetwork,
+    viewMode,
+  ]);
+
+  const canInteract = activeDataLength >= 2 && !showOverlay;
+  const isInspecting = canInteract && (scrubIndex !== null || pinnedIndex !== null);
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!svgRef.current || visibleData.length === 0) return;
+    if (!canInteract || !svgRef.current) return;
     const rect = svgRef.current.getBoundingClientRect();
     if (rect.width <= 0) return;
 
     const relX = ((e.clientX - rect.left) / rect.width) * width;
     const clampedX = Math.max(padL, Math.min(padL + plotW, relX));
     const ratio = (clampedX - padL) / Math.max(plotW, 1);
-    const idx = Math.round(ratio * (visibleData.length - 1));
-    setScrubIndex(Math.max(0, Math.min(visibleData.length - 1, idx)));
+    const idx = Math.round(ratio * (activeDataLength - 1));
+    setScrubIndex(Math.max(0, Math.min(activeDataLength - 1, idx)));
   };
 
-  const activeCoordA = coordsA[activeIdx];
-  const activeCoordB = coordsB[activeIdx];
+  const activeCoordA = activeIdx >= 0 ? coordsA[activeIdx] : undefined;
+  const activeCoordB = activeIdx >= 0 ? coordsB[activeIdx] : undefined;
   const lastCoordA = coordsA[coordsA.length - 1];
-  const avgY = padT + plotH - (Math.min(avgPrimary, maxSpeed) / maxSpeed) * plotH;
+  const lastCoordB = coordsB[coordsB.length - 1];
+  const avgY = padT + plotH - (Math.min(Math.max(avgPrimary, 0), maxScale) / maxScale) * plotH;
 
-  // Paleta oficial alinhada ao Theme System do DevOS (Success + Info / Primary Gold / Secondary Violet)
+  // Paleta semântica do Theme System (zero hex / zero rgba literais)
   const activePalette = theme.colorSchemes?.[isDark ? 'dark' : 'light']?.palette ?? theme.palette;
-  const primaryStart = activePalette.success.main;
-  const primaryEnd = isDark ? activePalette.info.light : activePalette.info.main;
-  const primaryAccent = isDark ? activePalette.info.light : activePalette.success.dark;
-  const secondaryStart =
-    viewMode === 'simple' ? activePalette.primary.main : activePalette.secondary.main;
-  const secondaryEnd =
-    viewMode === 'simple'
-      ? activePalette.primary.dark
-      : isDark
-        ? activePalette.secondary.light
-        : activePalette.secondary.dark;
-  const secondaryAccent =
+
+  const toneTint = (tone: StatusTone | 'info' | 'primary' | 'secondary', opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette[tone].mainChannel, opacity)
+      : alpha(activePalette[tone].main, opacity);
+
+  const greyTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.grey['500Channel'], opacity)
+      : alpha(activePalette.grey[500], opacity);
+
+  const paperTint = (opacity: number) =>
+    theme.vars
+      ? varAlpha(theme.vars.palette.background.paperChannel, opacity)
+      : alpha(activePalette.background.paper, opacity);
+
+  // Cores das curvas por aba (Máquina: Info + Primary; Internet: Info + Secondary; Swarm P2P: Success + Primary)
+  const primaryStart =
+    viewMode === 'simple' ? activePalette.success.main : activePalette.info.main;
+  const primaryEnd =
     viewMode === 'simple'
       ? isDark
-        ? activePalette.primary.light
-        : activePalette.primary.dark
+        ? activePalette.info.light
+        : activePalette.info.main
       : isDark
+        ? activePalette.info.light
+        : activePalette.info.dark;
+  const primaryAccent =
+    viewMode === 'simple'
+      ? isDark
+        ? activePalette.success.light
+        : activePalette.success.dark
+      : isDark
+        ? activePalette.info.light
+        : activePalette.info.dark;
+
+  const secondaryStart =
+    viewMode === 'technical' ? activePalette.secondary.main : activePalette.primary.main;
+  const secondaryEnd =
+    viewMode === 'technical'
+      ? isDark
         ? activePalette.secondary.light
-        : activePalette.secondary.dark;
+        : activePalette.secondary.dark
+      : isDark
+        ? activePalette.primary.light
+        : activePalette.primary.dark;
+  const secondaryAccent =
+    viewMode === 'technical'
+      ? isDark
+        ? activePalette.secondary.light
+        : activePalette.secondary.dark
+      : isDark
+        ? activePalette.primary.light
+        : activePalette.primary.dark;
+
+  // Cores travadas do rodapé de hardware
+  const machineCpuAccent = isDark ? 'info.light' : 'info.dark';
+  const machineRamAccent = isDark ? 'primary.light' : 'primary.dark';
 
   const gridStroke = alpha(activePalette.grey[500], 0.14);
   const baseLineStroke = alpha(activePalette.grey[500], 0.24);
   const axisTextColor = activePalette.text.secondary;
   const dotFill = activePalette.background.paper;
   const subtleBorder = theme.vars?.borders.subtle ?? alpha(activePalette.grey[500], 0.14);
-  const pillBg = theme.vars
-    ? varAlpha(theme.vars.palette.grey['500Channel'], 0.08)
-    : alpha(activePalette.grey[500], 0.08);
+  const pillBg = greyTint(0.08);
+  const activeTabBg = isDark ? greyTint(0.22) : 'background.paper';
+  const activeTabShadow = !isDark ? (theme.vars?.customShadows.z1 ?? theme.shadows[1]) : 'none';
 
   const primaryStrokeGradId = `ipfs-bw-stroke-a-${uid}`;
   const secondaryStrokeGradId = `ipfs-bw-stroke-b-${uid}`;
@@ -343,24 +650,140 @@ export function IPFSBandwidthChart({
   const crosshairGradId = `ipfs-bw-crosshair-${uid}`;
   const lineShadowId = `ipfs-bw-shadow-${uid}`;
 
-  const primaryLabel = viewMode === 'simple' ? 'Sinalização & Rotas' : 'Entrada (In)';
-  const secondaryLabel = viewMode === 'simple' ? 'Conteúdo / Blocos' : 'Saída (Out)';
-  const activePrimaryValue =
-    viewMode === 'simple'
-      ? (activePoint?.signalingInBytesPerSec ??
-        latestStats?.signaling_rate_in_bytes_per_sec ??
-        0)
-      : (activePoint?.inBytesPerSec ?? latestStats?.rate_in_bytes_per_sec ?? 0);
-  const activeSecondaryValue =
-    viewMode === 'simple'
-      ? (activePoint?.filesInBytesPerSec ??
-        latestStats?.bitswap_rate_in_bytes_per_sec ??
-        0)
-      : (activePoint?.outBytesPerSec ?? latestStats?.rate_out_bytes_per_sec ?? 0);
+  // Métricas ativas do cabeçalho, legenda e rodapé
+  const activeCpuPct = activeHostPoint?.cpuUsagePercent ?? latestHost?.cpu_usage_percent ?? 0;
+  const activeRamPct = activeHostPoint?.memoryUsagePercent ?? latestHost?.memory_usage_percent ?? 0;
+  const activeDiskPct = activeHostPoint?.diskUsagePercent ?? latestHost?.disk_usage_percent ?? 0;
 
-  // Posição percentual do tooltip flutuante (evita corte nas laterais)
+  const headerTitle =
+    viewMode === 'machine' ? 'Hardware' : viewMode === 'technical' ? 'Uplink' : 'Swarm P2P';
+
+  const headerBadge: HeaderStatusBadge = useMemo(() => {
+    if (viewMode === 'machine') {
+      return evaluateMachineHealth(
+        activeCpuPct,
+        activeRamPct,
+        activeDiskPct,
+        hostNetConnected,
+        isLive
+      );
+    }
+    if (viewMode === 'technical') {
+      if (usingHostNetwork) {
+        return hostNetConnected
+          ? { label: 'Operacional', tone: 'success', pulse: isLive }
+          : { label: 'Sem Link', tone: 'error', pulse: false };
+      }
+      if (!isNodeOnline) {
+        return { label: 'Offline', tone: 'warning', pulse: false };
+      }
+      if (!hostNetConnected) {
+        return { label: 'Sem Link', tone: 'error', pulse: false };
+      }
+      return isLive
+        ? { label: 'Operacional', tone: 'success', pulse: true }
+        : { label: 'Pausado', tone: 'warning', pulse: false };
+    }
+    if (!isNodeOnline) {
+      return { label: 'Offline', tone: 'warning', pulse: false };
+    }
+    if (!isLive) {
+      return { label: 'Pausado', tone: 'warning', pulse: false };
+    }
+    return { label: 'Operacional', tone: 'success', pulse: true };
+  }, [
+    activeCpuPct,
+    activeDiskPct,
+    activeRamPct,
+    hostNetConnected,
+    isLive,
+    isNodeOnline,
+    usingHostNetwork,
+    viewMode,
+  ]);
+
+  const isModeLiveActive =
+    isLive &&
+    (viewMode === 'machine' ||
+      (viewMode === 'technical' && (usingHostNetwork ? hostNetConnected : isNodeOnline)) ||
+      (viewMode === 'simple' && isNodeOnline));
+
+  const primaryLabel =
+    viewMode === 'machine' ? 'CPU' : viewMode === 'technical' ? 'Download' : 'Rotas';
+  const secondaryLabel =
+    viewMode === 'machine' ? 'RAM' : viewMode === 'technical' ? 'Upload' : 'Blocos';
+
+  const activePrimaryValue =
+    viewMode === 'machine'
+      ? activeCpuPct
+      : usingHostNetwork
+        ? (activeHostPoint?.netRxBytesPerSec ?? latestHost?.net_rx_bytes_per_sec ?? 0)
+        : viewMode === 'technical'
+          ? (activeBandwidthPoint?.inBytesPerSec ?? latestStats?.rate_in_bytes_per_sec ?? 0)
+          : (activeBandwidthPoint?.signalingInBytesPerSec ??
+            latestStats?.signaling_rate_in_bytes_per_sec ??
+            0);
+
+  const activeSecondaryValue =
+    viewMode === 'machine'
+      ? activeRamPct
+      : usingHostNetwork
+        ? (activeHostPoint?.netTxBytesPerSec ?? latestHost?.net_tx_bytes_per_sec ?? 0)
+        : viewMode === 'technical'
+          ? (activeBandwidthPoint?.outBytesPerSec ?? latestStats?.rate_out_bytes_per_sec ?? 0)
+          : (activeBandwidthPoint?.filesInBytesPerSec ??
+            latestStats?.bitswap_rate_in_bytes_per_sec ??
+            0);
+
+  const activeSessionRx = usingHostNetwork
+    ? (activeHostPoint?.netTotalRxBytes ?? latestHost?.net_total_rx_bytes ?? 0)
+    : (activeBandwidthPoint?.totalInBytes ?? latestStats?.total_in_bytes ?? 0);
+
+  const activeSessionTx = usingHostNetwork
+    ? (activeHostPoint?.netTotalTxBytes ?? latestHost?.net_total_tx_bytes ?? 0)
+    : (activeBandwidthPoint?.totalOutBytes ?? latestStats?.total_out_bytes ?? 0);
+
+  const primaryFormatted =
+    viewMode === 'machine'
+      ? `${formatPtBrDecimal(activePrimaryValue)}%`
+      : formatBytesPerSec(activePrimaryValue);
+
+  const secondaryFormatted =
+    viewMode === 'machine'
+      ? `${formatPtBrDecimal(activeSecondaryValue)}%`
+      : formatBytesPerSec(activeSecondaryValue);
+
+  // Dados consolidados do rodapé de 4 colunas
+  const latestHostPoint = visibleHostData[visibleHostData.length - 1];
+  const hasHostData = Boolean(latestHost || latestHostPoint);
+  const footerCpuPct = latestHost?.cpu_usage_percent ?? latestHostPoint?.cpuUsagePercent ?? 0;
+  const footerNodeCpuPct = isNodeOnline
+    ? (latestHost?.node_cpu_percent ?? latestHostPoint?.nodeCpuPercent ?? 0)
+    : 0;
+  const footerMemUsed = latestHost?.memory_used_bytes ?? latestHostPoint?.memoryUsedBytes ?? 0;
+  const footerMemTotal = latestHost?.memory_total_bytes ?? latestHostPoint?.memoryTotalBytes ?? 0;
+  const footerNodeMemBytes = isNodeOnline
+    ? (latestHost?.node_memory_bytes ?? latestHostPoint?.nodeMemoryBytes ?? 0)
+    : 0;
+  const footerDiskAvail =
+    latestHost?.disk_available_bytes ?? latestHostPoint?.diskAvailableBytes ?? 0;
+  const footerDiskTotal = latestHost?.disk_total_bytes ?? latestHostPoint?.diskTotalBytes ?? 0;
+  const footerDiskFreePct =
+    footerDiskTotal > 0 ? Math.round((footerDiskAvail / footerDiskTotal) * 100) : 0;
+  const footerDiskKind = latestHost?.disk_kind || 'SSD';
+  const footerDiskMount = latestHost?.disk_mount_point || '/';
+  const cpuCores = latestHost?.cpu_cores ?? 0;
+  const osName = latestHost?.os_name ?? '';
+
+  // Guarda anti-colisão do eixo X
+  const xLabelStep = Math.max(1, Math.ceil(activeDataLength / 6));
+  const xLabelMinGapToLast = 56;
+  const lastX = coordsA.length > 0 ? coordsA[coordsA.length - 1].x : 0;
+
+  // Posição percentual do tooltip flutuante
   const tooltipLeftPct = activeCoordA ? (activeCoordA.x / width) * 100 : 80;
-  const flipTooltipLeft = tooltipLeftPct > 68;
+  const flipTooltipLeft = tooltipLeftPct > 66;
+  const activeTimestampLabel = activeIdx >= 0 ? activeTimestamps[activeIdx]?.timestamp : '';
 
   return (
     <Box
@@ -372,7 +795,7 @@ export function IPFSBandwidthChart({
         },
       ]}
     >
-      {/* Cabeçalho compacto em uma linha */}
+      {/* Cabeçalho Padrão Infra: Título curto + Selo único à esquerda | Abas + Janelas à direita */}
       <Stack
         direction={{ xs: 'column', md: 'row' }}
         spacing={1.5}
@@ -387,10 +810,9 @@ export function IPFSBandwidthChart({
             variant="h6"
             sx={{ fontWeight: 800, letterSpacing: '-0.02em', color: 'text.primary' }}
           >
-            Largura de Banda da Rede
+            {headerTitle}
           </Typography>
 
-          {/* Indicador compacto de status */}
           <Stack
             direction="row"
             spacing={0.75}
@@ -401,47 +823,19 @@ export function IPFSBandwidthChart({
               borderRadius: '999px',
               fontSize: '0.7rem',
               fontWeight: 700,
-              border: `1px solid ${
-                theme.vars
-                  ? varAlpha(
-                      isNodeOnline
-                        ? theme.vars.palette.success.mainChannel
-                        : theme.vars.palette.warning.mainChannel,
-                      0.28
-                    )
-                  : alpha(
-                      isNodeOnline ? activePalette.success.main : activePalette.warning.main,
-                      0.28
-                    )
-              }`,
-              bgcolor: theme.vars
-                ? varAlpha(
-                    isNodeOnline
-                      ? theme.vars.palette.success.mainChannel
-                      : theme.vars.palette.warning.mainChannel,
-                    0.12
-                  )
-                : alpha(
-                    isNodeOnline ? activePalette.success.main : activePalette.warning.main,
-                    0.12
-                  ),
-              color: isNodeOnline
-                ? isDark
-                  ? 'success.light'
-                  : 'success.dark'
-                : isDark
-                  ? 'warning.light'
-                  : 'warning.dark',
+              border: `1px solid ${toneTint(headerBadge.tone, 0.28)}`,
+              bgcolor: toneTint(headerBadge.tone, 0.12),
+              color: isDark ? `${headerBadge.tone}.light` : `${headerBadge.tone}.dark`,
             }}
           >
             <Box sx={{ position: 'relative', display: 'inline-flex', width: 7, height: 7 }}>
-              {isLive && isNodeOnline && (
+              {headerBadge.pulse && (
                 <Box
                   sx={{
                     position: 'absolute',
                     inset: 0,
                     borderRadius: '50%',
-                    bgcolor: 'success.main',
+                    bgcolor: `${headerBadge.tone}.main`,
                     animation: `${pingKeyframes} 1.6s cubic-bezier(0, 0, 0.2, 1) infinite`,
                   }}
                 />
@@ -452,17 +846,16 @@ export function IPFSBandwidthChart({
                   width: 7,
                   height: 7,
                   borderRadius: '50%',
-                  bgcolor: isNodeOnline ? 'success.main' : 'warning.main',
+                  bgcolor: `${headerBadge.tone}.main`,
                 }}
               />
             </Box>
-            <span>{!isNodeOnline ? 'Offline' : isLive ? 'Ao Vivo' : 'Pausado'}</span>
+            <span>{headerBadge.label}</span>
           </Stack>
         </Stack>
 
-        {/* Controles compactos à direita */}
+        {/* Controles segmentados: Máquina / Internet / IPFS P2P + Janela temporal */}
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-          {/* Alternância Simples / Técnico */}
           <Box
             sx={{
               display: 'inline-flex',
@@ -472,75 +865,50 @@ export function IPFSBandwidthChart({
               bgcolor: pillBg,
             }}
           >
-            <Button
-              size="small"
-              onClick={() => setViewMode('simple')}
-              sx={{
-                minWidth: 'auto',
-                textTransform: 'none',
-                borderRadius: 1,
-                px: 1.35,
-                py: 0.35,
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                color:
-                  viewMode === 'simple'
-                    ? isDark
-                      ? 'success.light'
-                      : 'success.dark'
-                    : 'text.secondary',
-                bgcolor:
-                  viewMode === 'simple'
-                    ? isDark
-                      ? theme.vars
-                        ? varAlpha(theme.vars.palette.success.mainChannel, 0.2)
-                        : alpha(activePalette.success.main, 0.2)
-                      : 'background.paper'
-                    : 'transparent',
-                boxShadow:
-                  viewMode === 'simple' && !isDark
-                    ? (theme.vars?.customShadows.z1 ?? theme.shadows[1])
-                    : 'none',
-              }}
-            >
-              Simples
-            </Button>
-            <Button
-              size="small"
-              onClick={() => setViewMode('technical')}
-              sx={{
-                minWidth: 'auto',
-                textTransform: 'none',
-                borderRadius: 1,
-                px: 1.35,
-                py: 0.35,
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                color:
-                  viewMode === 'technical'
-                    ? isDark
-                      ? 'secondary.light'
-                      : 'secondary.dark'
-                    : 'text.secondary',
-                bgcolor:
-                  viewMode === 'technical'
-                    ? isDark
-                      ? theme.vars
-                        ? varAlpha(theme.vars.palette.secondary.mainChannel, 0.22)
-                        : alpha(activePalette.secondary.main, 0.22)
-                      : 'background.paper'
-                    : 'transparent',
-                boxShadow:
-                  viewMode === 'technical' && !isDark
-                    ? (theme.vars?.customShadows.z1 ?? theme.shadows[1])
-                    : 'none',
-              }}
-            >
-              Técnico
-            </Button>
+            {(
+              [
+                { id: 'machine', label: 'Máquina', tone: 'info' as const },
+                { id: 'technical', label: 'Internet', tone: 'secondary' as const },
+                { id: 'simple', label: 'IPFS P2P', tone: 'success' as const },
+              ] as const
+            ).map((tab) => {
+              const selected = viewMode === tab.id;
+              return (
+                <Button
+                  key={tab.id}
+                  size="small"
+                  onClick={() => {
+                    setViewMode(tab.id);
+                    setScrubIndex(null);
+                    setPinnedIndex(null);
+                  }}
+                  sx={{
+                    minWidth: 'auto',
+                    textTransform: 'none',
+                    borderRadius: 1,
+                    px: 1.35,
+                    py: 0.35,
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    color: selected
+                      ? isDark
+                        ? `${tab.tone}.light`
+                        : `${tab.tone}.dark`
+                      : 'text.secondary',
+                    bgcolor: selected
+                      ? isDark
+                        ? toneTint(tab.tone, 0.2)
+                        : 'background.paper'
+                      : 'transparent',
+                    boxShadow: selected ? activeTabShadow : 'none',
+                  }}
+                >
+                  {tab.label}
+                </Button>
+              );
+            })}
           </Box>
 
-          {/* Janela de tempo */}
           <Box
             sx={{
               display: 'inline-flex',
@@ -570,12 +938,8 @@ export function IPFSBandwidthChart({
                     fontWeight: 700,
                     fontVariantNumeric: 'tabular-nums',
                     color: active ? 'text.primary' : 'text.secondary',
-                    bgcolor: active
-                      ? isDark
-                        ? 'rgba(255,255,255,0.12)'
-                        : 'background.paper'
-                      : 'transparent',
-                    boxShadow: active && !isDark ? '0 1px 3px rgba(15,23,42,0.08)' : 'none',
+                    bgcolor: active ? activeTabBg : 'transparent',
+                    boxShadow: active ? activeTabShadow : 'none',
                   }}
                 >
                   {tf}
@@ -586,7 +950,7 @@ export function IPFSBandwidthChart({
         </Stack>
       </Stack>
 
-      {/* Legenda inline limpa */}
+      {/* Legenda inline enxuta (zero duplicação com o rodapé) */}
       <Stack
         direction="row"
         spacing={2.5}
@@ -615,7 +979,7 @@ export function IPFSBandwidthChart({
               variant="caption"
               sx={{ fontWeight: 800, color: primaryAccent, fontVariantNumeric: 'tabular-nums' }}
             >
-              {formatBytesPerSec(activePrimaryValue)}
+              {primaryFormatted}
             </Typography>
           </Stack>
 
@@ -635,40 +999,70 @@ export function IPFSBandwidthChart({
               variant="caption"
               sx={{ fontWeight: 800, color: secondaryAccent, fontVariantNumeric: 'tabular-nums' }}
             >
-              {formatBytesPerSec(activeSecondaryValue)}
+              {secondaryFormatted}
             </Typography>
           </Stack>
         </Stack>
 
         <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <Typography
-            variant="caption"
-            sx={{ color: 'text.disabled', fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
-          >
-            Média: <strong>{formatBytesPerSec(avgPrimary)}</strong>
-          </Typography>
-          <Typography
-            variant="caption"
-            sx={{ color: 'text.disabled', fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
-          >
-            Pares: <strong>{peerCount}</strong> · Repo: <strong>{formatTotalBytes(repoSizeBytes)}</strong>
-          </Typography>
-          {viewMode === 'technical' && (activePoint || latestStats) && (
-            <Typography
-              variant="caption"
-              sx={{ color: 'text.disabled', fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
-            >
-              Total In/Out:{' '}
-              <strong>
-                {formatTotalBytes(activePoint?.totalInBytes ?? latestStats?.total_in_bytes ?? 0)}
-              </strong>{' '}
-              /{' '}
-              <strong>
-                {formatTotalBytes(activePoint?.totalOutBytes ?? latestStats?.total_out_bytes ?? 0)}
-              </strong>
-            </Typography>
+          {viewMode === 'machine' && (
+            <>
+              <Typography
+                variant="caption"
+                sx={{ color: 'text.disabled', fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
+              >
+                Média CPU: <strong>{formatPtBrDecimal(avgPrimary)}%</strong>
+              </Typography>
+              {cpuCores > 0 && (
+                <Typography
+                  variant="caption"
+                  sx={{ color: 'text.disabled', fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  <strong>
+                    {`${cpuCores} ${cpuCores === 1 ? 'núcleo' : 'núcleos'}${osName ? ` · ${osName}` : ''}`}
+                  </strong>
+                </Typography>
+              )}
+            </>
           )}
-          {pinnedIndex !== null && (
+
+          {viewMode === 'technical' && (
+            <>
+              <Typography
+                variant="caption"
+                sx={{ color: 'text.disabled', fontSize: '0.72rem', fontFamily: 'var(--font-monospace)' }}
+              >
+                <strong>{hostNetInterface ?? 'Interface Local'}</strong>
+              </Typography>
+              <Typography
+                variant="caption"
+                sx={{ color: 'text.disabled', fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
+              >
+                Sessão: <strong>{formatTotalBytes(activeSessionRx)} ↓</strong> /{' '}
+                <strong>{formatTotalBytes(activeSessionTx)} ↑</strong>
+              </Typography>
+            </>
+          )}
+
+          {viewMode === 'simple' && (
+            <>
+              <Typography
+                variant="caption"
+                sx={{ color: 'text.disabled', fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
+              >
+                Média: <strong>{formatBytesPerSec(avgPrimary)}</strong>
+              </Typography>
+              <Typography
+                variant="caption"
+                sx={{ color: 'text.disabled', fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}
+              >
+                Pares: <strong>{peerCount}</strong> · Repo:{' '}
+                <strong>{formatTotalBytes(repoSizeBytes)}</strong>
+              </Typography>
+            </>
+          )}
+
+          {pinnedIndex !== null && canInteract && (
             <Button
               size="small"
               variant="text"
@@ -689,7 +1083,7 @@ export function IPFSBandwidthChart({
         </Stack>
       </Stack>
 
-      {/* Container relativo para o gráfico SVG + Tooltip flutuante em vidro */}
+      {/* Container relativo para o gráfico SVG + Overlay + Tooltip flutuante */}
       <Box sx={{ position: 'relative', width: '100%' }}>
         <Box
           component="svg"
@@ -698,24 +1092,23 @@ export function IPFSBandwidthChart({
           onPointerMove={handlePointerMove}
           onPointerLeave={() => setScrubIndex(null)}
           onClick={() => {
-            if (scrubIndex !== null) {
+            if (canInteract && scrubIndex !== null) {
               setPinnedIndex((prev) => (prev === scrubIndex ? null : scrubIndex));
             }
           }}
           role="img"
-          aria-label="Gráfico interativo de largura de banda do IPFS"
+          aria-label={`Gráfico de telemetria — ${headerTitle}`}
           sx={{
             width: '100%',
             height: 'auto',
             display: 'block',
             overflow: 'visible',
             touchAction: 'none',
-            cursor: 'crosshair',
+            cursor: canInteract ? 'crosshair' : 'default',
             userSelect: 'none',
           }}
         >
           <defs>
-            {/* Gradientes horizontais das linhas */}
             <linearGradient id={primaryStrokeGradId} x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stopColor={primaryStart} />
               <stop offset="100%" stopColor={primaryEnd} />
@@ -726,19 +1119,17 @@ export function IPFSBandwidthChart({
               <stop offset="100%" stopColor={secondaryEnd} />
             </linearGradient>
 
-            {/* Gradientes verticais de área (multi-stop suave) */}
             <linearGradient id={primaryAreaGradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={primaryStart} stopOpacity={isDark ? '0.32' : '0.22'} />
-              <stop offset="55%" stopColor={primaryEnd} stopOpacity={isDark ? '0.1' : '0.07'} />
+              <stop offset="0%" stopColor={primaryStart} stopOpacity={isDark ? '0.3' : '0.2'} />
+              <stop offset="55%" stopColor={primaryEnd} stopOpacity={isDark ? '0.09' : '0.06'} />
               <stop offset="100%" stopColor={primaryEnd} stopOpacity="0" />
             </linearGradient>
 
             <linearGradient id={secondaryAreaGradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={secondaryStart} stopOpacity={isDark ? '0.24' : '0.16'} />
+              <stop offset="0%" stopColor={secondaryStart} stopOpacity={isDark ? '0.22' : '0.15'} />
               <stop offset="100%" stopColor={secondaryEnd} stopOpacity="0" />
             </linearGradient>
 
-            {/* Crosshair com fade nas extremidades */}
             <linearGradient id={crosshairGradId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={primaryAccent} stopOpacity="0" />
               <stop offset="18%" stopColor={primaryAccent} stopOpacity="0.65" />
@@ -746,24 +1137,24 @@ export function IPFSBandwidthChart({
               <stop offset="100%" stopColor={primaryAccent} stopOpacity="0" />
             </linearGradient>
 
-            {/* Sombra sutil sob a linha principal */}
             <filter id={lineShadowId} x="-5%" y="-15%" width="110%" height="145%">
               <feDropShadow
                 dx="0"
                 dy="4"
                 stdDeviation="3.5"
                 floodColor={primaryStart}
-                floodOpacity={isDark ? '0.45' : '0.22'}
+                floodOpacity={isDark ? '0.42' : '0.2'}
               />
             </filter>
           </defs>
 
-          {/* Grade horizontal refinada e eixo Y */}
+          {/* Grade horizontal (5 linhas / 4 intervalos simétricos) */}
           {yTicks.map((val, idx) => {
-            const y = padT + plotH - (val / maxSpeed) * plotH;
+            const y = padT + plotH - (val / maxScale) * plotH;
             const isBase = idx === 0;
+            const tickLabel = viewMode === 'machine' ? `${val}%` : formatBytesPerSec(val);
             return (
-              <g key={idx}>
+              <g key={`ytick-${val}`}>
                 <line
                   x1={padL}
                   y1={y}
@@ -782,14 +1173,14 @@ export function IPFSBandwidthChart({
                   fontWeight="600"
                   style={{ fontVariantNumeric: 'tabular-nums' }}
                 >
-                  {formatBytesPerSec(val)}
+                  {tickLabel}
                 </text>
               </g>
             );
           })}
 
-          {/* Linha de referência da média */}
-          {avgPrimary > 0 && (
+          {/* Linha tracejada da média principal */}
+          {canInteract && avgPrimary > 0 && (
             <line
               x1={padL}
               y1={avgY}
@@ -801,8 +1192,8 @@ export function IPFSBandwidthChart({
             />
           )}
 
-          {/* Área e curvas (renderizadas somente com >= 2 amostras reais para evitar triângulo artificial) */}
-          {visibleData.length >= 2 && (
+          {/* Curvas e áreas (somente quando há >= 2 pontos válidos e sem overlay bloqueante) */}
+          {canInteract && (
             <>
               <path d={areaB} fill={`url(#${secondaryAreaGradId})`} />
               <path
@@ -827,30 +1218,56 @@ export function IPFSBandwidthChart({
             </>
           )}
 
-          {/* Rótulos do eixo X */}
-          {visibleData.map((pt, idx) => {
-            const step = Math.max(1, Math.floor(visibleData.length / 6));
-            const showLabel = idx % step === 0 || idx === visibleData.length - 1;
-            if (!showLabel || !coordsA[idx]) return null;
-            return (
-              <text
-                key={`lbl-${pt.id}`}
-                x={coordsA[idx].x}
-                y={padT + plotH + 22}
-                textAnchor="middle"
-                fill={axisTextColor}
-                fontSize="10.5"
-                fontWeight="500"
-                style={{ fontVariantNumeric: 'tabular-nums' }}
-              >
-                {pt.timestamp}
-              </text>
-            );
-          })}
+          {/* Rótulos do eixo X com guarda anti-colisão */}
+          {canInteract &&
+            activeTimestamps.map((pt, idx) => {
+              const lastIdx = activeDataLength - 1;
+              const isFirst = idx === 0;
+              const isLast = idx === lastIdx;
+              const onStep = idx % xLabelStep === 0;
+              if (!isLast && !onStep) return null;
 
-          {/* Ponta ao vivo com halo suave */}
-          {lastCoordA && isLive && isNodeOnline && !isInspecting && (
+              const coord = coordsA[idx];
+              if (!coord) return null;
+              if (!isLast && lastX - coord.x < xLabelMinGapToLast) {
+                return null;
+              }
+
+              const anchor = isFirst ? 'start' : isLast ? 'end' : 'middle';
+              return (
+                <text
+                  key={`xlbl-${pt.id}`}
+                  x={coord.x}
+                  y={padT + plotH + 22}
+                  textAnchor={anchor}
+                  fill={axisTextColor}
+                  fontSize="10.5"
+                  fontWeight="500"
+                  style={{ fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {pt.timestamp}
+                </text>
+              );
+            })}
+
+          {/* Pontas ao vivo com halo suave simétrico nas duas curvas */}
+          {canInteract && isModeLiveActive && !isInspecting && lastCoordA && lastCoordB && (
             <g>
+              <circle
+                cx={lastCoordB.x}
+                cy={lastCoordB.y}
+                r="8"
+                fill={secondaryEnd}
+                fillOpacity="0.16"
+              />
+              <circle
+                cx={lastCoordB.x}
+                cy={lastCoordB.y}
+                r="3.8"
+                fill={dotFill}
+                stroke={secondaryStart}
+                strokeWidth="2.2"
+              />
               <circle
                 cx={lastCoordA.x}
                 cy={lastCoordA.y}
@@ -869,8 +1286,8 @@ export function IPFSBandwidthChart({
             </g>
           )}
 
-          {/* Crosshair vertical suave e halos nos pontos inspecionados */}
-          {activeCoordA && isInspecting && (
+          {/* Crosshair vertical e pontos inspecionados */}
+          {isInspecting && activeCoordA && (
             <g>
               <line
                 x1={activeCoordA.x}
@@ -918,8 +1335,8 @@ export function IPFSBandwidthChart({
           )}
         </Box>
 
-        {/* Estado honesto quando offline, preview web, erro de métricas ou aquecendo coleta real */}
-        {(isPreviewMode || !isNodeOnline || metricsDisabled || Boolean(metricsError) || visibleData.length < 2) && (
+        {/* Overlay de estado (offline P2P, sem link, erro ou aquecendo amostras) */}
+        {showOverlay && (
           <Box
             sx={{
               position: 'absolute',
@@ -941,25 +1358,18 @@ export function IPFSBandwidthChart({
                 bgcolor: pillBg,
               }}
             >
-              <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block' }}>
-                {isPreviewMode
-                  ? 'Telemetria P2P em tempo real disponível exclusivamente no aplicativo DevOS Desktop.'
-                  : !isNodeOnline
-                    ? 'Nó IPFS offline — ligue o daemon local para iniciar a coleta de largura de banda.'
-                    : metricsDisabled
-                      ? 'Métricas de largura de banda desabilitadas no Kubo (Swarm.DisableBandwidthMetrics).'
-                      : metricsError
-                        ? `Falha ao consultar /api/v0/stats/bw: ${metricsError}`
-                        : visibleData.length === 1
-                          ? '1 amostra real coletada — aguardando próxima leitura para traçar a curva ao vivo.'
-                          : 'Aguardando primeiras amostras reais de /api/v0/stats/bw...'}
+              <Typography
+                variant="caption"
+                sx={{ fontWeight: 700, color: 'text.secondary', display: 'block' }}
+              >
+                {overlayMessage}
               </Typography>
             </Box>
           </Box>
         )}
 
-        {/* Tooltip flutuante em vidro ao passar o mouse ou fixar ponto */}
-        {isInspecting && activePoint && activeCoordA && (
+        {/* Tooltip flutuante Padrão Infra */}
+        {isInspecting && activeCoordA && (
           <Box
             sx={{
               pointerEvents: 'none',
@@ -967,22 +1377,24 @@ export function IPFSBandwidthChart({
               top: 8,
               left: `${tooltipLeftPct}%`,
               transform: flipTooltipLeft ? 'translateX(calc(-100% - 14px))' : 'translateX(14px)',
-              minWidth: 186,
+              minWidth: 204,
               px: 1.5,
               py: 1.15,
               borderRadius: 1.75,
-              border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.1)'}`,
-              bgcolor: isDark ? 'rgba(11, 14, 22, 0.88)' : 'rgba(255, 255, 255, 0.92)',
+              border: `1px solid ${subtleBorder}`,
+              bgcolor: paperTint(0.92),
               backdropFilter: 'blur(14px)',
               WebkitBackdropFilter: 'blur(14px)',
-              boxShadow: isDark
-                ? '0 14px 32px -8px rgba(0, 0, 0, 0.65)'
-                : '0 12px 28px -8px rgba(15, 23, 42, 0.16)',
+              boxShadow: theme.vars?.customShadows.z16 ?? theme.shadows[16],
               transition: 'left 70ms linear',
               zIndex: 2,
             }}
           >
-            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.6 }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}
+            >
               <Typography
                 variant="caption"
                 sx={{
@@ -992,7 +1404,22 @@ export function IPFSBandwidthChart({
                   color: primaryAccent,
                 }}
               >
-                {activePoint.timestamp}
+                {activeTimestampLabel}
+              </Typography>
+
+              <Typography
+                variant="caption"
+                sx={{ fontWeight: 700, fontSize: '0.67rem', color: 'text.secondary' }}
+              >
+                {viewMode === 'simple'
+                  ? isNodeOnline
+                    ? 'Nó Operacional'
+                    : 'Nó Offline'
+                  : !hostNetConnected
+                    ? 'Sem Link'
+                    : isNodeOnline
+                      ? 'Operacional · Nó ON'
+                      : 'Operacional · Nó OFF'}
               </Typography>
             </Stack>
 
@@ -1000,19 +1427,24 @@ export function IPFSBandwidthChart({
               variant="caption"
               sx={{
                 display: 'block',
-                fontWeight: 700,
+                fontWeight: 800,
                 color: 'text.primary',
                 fontSize: '0.73rem',
                 mb: 0.75,
               }}
             >
-              {viewMode === 'simple'
-                ? 'Tráfego P2P (Sinalização vs Blocos)'
-                : `Acumulado: ${formatTotalBytes(activePoint.totalInBytes)} In · ${formatTotalBytes(activePoint.totalOutBytes)} Out`}
+              {viewMode === 'machine'
+                ? 'Hardware'
+                : viewMode === 'technical'
+                  ? `Uplink (${hostNetInterface ?? 'Interface Local'})`
+                  : 'Swarm P2P'}
             </Typography>
 
             <Stack spacing={0.4}>
-              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}>
+              <Stack
+                direction="row"
+                sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}
+              >
                 <Stack direction="row" spacing={0.65} sx={{ alignItems: 'center' }}>
                   <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: primaryStart }} />
                   <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
@@ -1021,13 +1453,21 @@ export function IPFSBandwidthChart({
                 </Stack>
                 <Typography
                   variant="caption"
-                  sx={{ fontWeight: 800, color: 'text.primary', fontVariantNumeric: 'tabular-nums', fontSize: '0.72rem' }}
+                  sx={{
+                    fontWeight: 800,
+                    color: 'text.primary',
+                    fontVariantNumeric: 'tabular-nums',
+                    fontSize: '0.72rem',
+                  }}
                 >
-                  {formatBytesPerSec(activePrimaryValue)}
+                  {primaryFormatted}
                 </Typography>
               </Stack>
 
-              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}>
+              <Stack
+                direction="row"
+                sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}
+              >
                 <Stack direction="row" spacing={0.65} sx={{ alignItems: 'center' }}>
                   <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: secondaryStart }} />
                   <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
@@ -1036,14 +1476,224 @@ export function IPFSBandwidthChart({
                 </Stack>
                 <Typography
                   variant="caption"
-                  sx={{ fontWeight: 800, color: 'text.primary', fontVariantNumeric: 'tabular-nums', fontSize: '0.72rem' }}
+                  sx={{
+                    fontWeight: 800,
+                    color: 'text.primary',
+                    fontVariantNumeric: 'tabular-nums',
+                    fontSize: '0.72rem',
+                  }}
                 >
-                  {formatBytesPerSec(activeSecondaryValue)}
+                  {secondaryFormatted}
                 </Typography>
               </Stack>
+
+              {viewMode === 'machine' && activeHostPoint && (
+                <>
+                  <Stack
+                    direction="row"
+                    sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}
+                  >
+                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.69rem' }}>
+                      Nó IPFS:
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        fontWeight: 700,
+                        color: 'text.primary',
+                        fontVariantNumeric: 'tabular-nums',
+                        fontSize: '0.7rem',
+                      }}
+                    >
+                      {`${formatPtBrDecimal(activeHostPoint.nodeCpuPercent)}% · ${formatNodeMemoryPtBr(activeHostPoint.nodeMemoryBytes)}`}
+                    </Typography>
+                  </Stack>
+
+                  <Stack
+                    direction="row"
+                    sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}
+                  >
+                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.69rem' }}>
+                      Uplink:
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        fontWeight: 700,
+                        color: 'text.primary',
+                        fontVariantNumeric: 'tabular-nums',
+                        fontSize: '0.7rem',
+                      }}
+                    >
+                      {`${formatBytesPerSec(activeHostPoint.netRxBytesPerSec)} ↓ · ${formatBytesPerSec(activeHostPoint.netTxBytesPerSec)} ↑`}
+                    </Typography>
+                  </Stack>
+                </>
+              )}
+
+              {viewMode === 'technical' && (
+                <Stack
+                  direction="row"
+                  sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}
+                >
+                  <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.69rem' }}>
+                    Sessão:
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontWeight: 700,
+                      color: 'text.primary',
+                      fontVariantNumeric: 'tabular-nums',
+                      fontSize: '0.7rem',
+                    }}
+                  >
+                    {`${formatTotalBytes(activeSessionRx)} ↓ · ${formatTotalBytes(activeSessionTx)} ↑`}
+                  </Typography>
+                </Stack>
+              )}
+
+              {viewMode === 'simple' && (activeBandwidthPoint || latestStats) && (
+                <Stack
+                  direction="row"
+                  sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}
+                >
+                  <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.69rem' }}>
+                    Sessão P2P:
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontWeight: 700,
+                      color: 'text.primary',
+                      fontVariantNumeric: 'tabular-nums',
+                      fontSize: '0.7rem',
+                    }}
+                  >
+                    {`${formatTotalBytes(activeBandwidthPoint?.totalInBytes ?? latestStats?.total_in_bytes ?? 0)} ↓ · ${formatTotalBytes(activeBandwidthPoint?.totalOutBytes ?? latestStats?.total_out_bytes ?? 0)} ↑`}
+                  </Typography>
+                </Stack>
+              )}
             </Stack>
           </Box>
         )}
+      </Box>
+
+      {/* Rodapé limpo em CSS Grid de 4 colunas simétricas (cores travadas em todas as abas) */}
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: 'repeat(2, minmax(0, 1fr))',
+            sm: 'repeat(4, minmax(0, auto))',
+          },
+          justifyContent: { sm: 'space-between' },
+          gap: { xs: 1.5, sm: 2 },
+          mt: 2,
+          pt: 1.75,
+          borderTop: `1px solid ${subtleBorder}`,
+        }}
+      >
+        {/* Coluna 1: CPU */}
+        <Box>
+          <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center', mb: 0.25 }}>
+            <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'info.main' }} />
+            <Typography variant="caption" sx={{ fontWeight: 700, color: machineCpuAccent }}>
+              CPU
+            </Typography>
+          </Stack>
+          <Typography
+            variant="caption"
+            sx={{
+              display: 'block',
+              fontWeight: 700,
+              color: 'text.primary',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            {hasHostData
+              ? `${formatPtBrDecimal(footerCpuPct)}% (Nó ${formatPtBrDecimal(footerNodeCpuPct)}%)`
+              : '—'}
+          </Typography>
+        </Box>
+
+        {/* Coluna 2: RAM */}
+        <Box>
+          <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center', mb: 0.25 }}>
+            <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'primary.main' }} />
+            <Typography variant="caption" sx={{ fontWeight: 700, color: machineRamAccent }}>
+              RAM
+            </Typography>
+          </Stack>
+          <Typography
+            variant="caption"
+            sx={{
+              display: 'block',
+              fontWeight: 700,
+              color: 'text.primary',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            {hasHostData && footerMemTotal > 0
+              ? `${formatCompactByteRatio(footerMemUsed, footerMemTotal)} (Nó ${formatNodeMemoryPtBr(footerNodeMemBytes)})`
+              : '—'}
+          </Typography>
+        </Box>
+
+        {/* Coluna 3: SSD / HD / Disco */}
+        <Tooltip title={`Partição: ${footerDiskMount}`} arrow>
+          <Box sx={{ cursor: 'help' }}>
+            <Typography
+              variant="caption"
+              sx={{ display: 'block', fontWeight: 700, color: 'text.secondary', mb: 0.25 }}
+            >
+              {footerDiskKind}
+            </Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                display: 'block',
+                fontWeight: 700,
+                color: 'text.primary',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {hasHostData && footerDiskTotal > 0
+                ? `${formatCompactByteRatio(footerDiskAvail, footerDiskTotal)} · ${footerDiskFreePct}% livre`
+                : '—'}
+            </Typography>
+          </Box>
+        </Tooltip>
+
+        {/* Coluna 4: Tempo Ativo */}
+        <Tooltip
+          title={
+            isNodeOnline && latestHost?.node_pid
+              ? `Processo local ativo · PID ${latestHost.node_pid}`
+              : 'Daemon IPFS local desligado'
+          }
+          arrow
+        >
+          <Box sx={{ cursor: 'help' }}>
+            <Typography
+              variant="caption"
+              sx={{ display: 'block', fontWeight: 700, color: 'text.secondary', mb: 0.25 }}
+            >
+              Tempo Ativo
+            </Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                display: 'block',
+                fontWeight: 700,
+                color: isNodeOnline ? 'text.primary' : 'text.disabled',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {isNodeOnline ? formatUptime(latestHost?.node_uptime_secs) : 'Desligado'}
+            </Typography>
+          </Box>
+        </Tooltip>
       </Box>
     </Box>
   );
