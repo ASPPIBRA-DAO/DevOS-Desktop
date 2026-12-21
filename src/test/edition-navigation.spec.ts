@@ -20,10 +20,12 @@ describe('Editions Navigation & Architecture Validation', () => {
 
     // Itens obrigatórios do Node
     expect(nodePaths).toContain('/');
-    expect(nodePaths).toContain('/devos/ipfs');
-    expect(nodePaths).toContain('/devos/infrastructure');
     expect(nodePaths).toContain('/user/profile');
-    expect(nodePaths).toHaveLength(4);
+    expect(nodePaths).toContain('/user/wallet');
+    expect(nodePaths).toContain('/devos/ipfs');
+    expect(nodePaths).toContain('/chat');
+    expect(nodePaths).toContain('/devos/infrastructure');
+    expect(nodePaths).toHaveLength(6);
 
     // Itens que NÃO devem estar no menu do Node
     expect(nodePaths).not.toContain('/devos/cadastre');
