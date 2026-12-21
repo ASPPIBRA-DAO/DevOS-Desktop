@@ -345,12 +345,13 @@ describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo
 
     it('deve renderizar IPFSBandwidthChart nos estados offline, aguardando amostras e com série real', () => {
       const offlineHtml = renderToString(
-        <IPFSBandwidthChart isNodeOnline={false} samples={[]} />
+        <IPFSBandwidthChart isNodeOnline={false} samples={[]} initialMode="simple" />
       );
+      expect(offlineHtml).toContain('Swarm P2P');
       expect(offlineHtml).toContain('Nó IPFS offline');
 
       const waitingHtml = renderToString(
-        <IPFSBandwidthChart isNodeOnline isPreviewMode={false} samples={[]} />
+        <IPFSBandwidthChart isNodeOnline isPreviewMode={false} samples={[]} initialMode="simple" />
       );
       expect(waitingHtml).toContain('Aguardando primeiras amostras reais');
 
@@ -389,8 +390,9 @@ describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo
           initialMode="simple"
         />
       );
-      expect(simpleHtml).toContain('Sinalização &amp; Rotas');
-      expect(simpleHtml).toContain('Conteúdo / Blocos');
+      expect(simpleHtml).toContain('Swarm P2P');
+      expect(simpleHtml).toContain('Rotas');
+      expect(simpleHtml).toContain('Blocos');
       expect(simpleHtml).toContain('Pares:');
 
       const techHtml = renderToString(
@@ -403,9 +405,10 @@ describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo
           initialMode="technical"
         />
       );
-      expect(techHtml).toContain('Entrada (In)');
-      expect(techHtml).toContain('Saída (Out)');
-      expect(techHtml).toContain('Total In/Out:');
+      expect(techHtml).toContain('Uplink');
+      expect(techHtml).toContain('Download');
+      expect(techHtml).toContain('Upload');
+      expect(techHtml).toContain('Sessão:');
     });
 
     it('deve consultar IpfsBridge.getSwarmPeers() e renderizar IpfsSwarmPeersPanel nos estados offline, vazio e com peers reais', async () => {
