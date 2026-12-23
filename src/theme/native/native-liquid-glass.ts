@@ -117,7 +117,7 @@ export function resolveLiquidGlassValues({
   polished = true,
   borderRadius = themeConfig.liquidGlass.defaults.borderRadius,
   borderWidth = themeConfig.liquidGlass.defaults.borderWidth,
-  rimGap = themeConfig.liquidGlass.defaults.rimGap,
+  rimGap = themeConfig.liquidGlass.defaults.rimGap ?? 3,
   isDark,
 }: NativeLiquidGlassOptions = {}): ResolvedLiquidGlassValues {
   const borderRadiusValue = typeof borderRadius === 'number' ? `${borderRadius}px` : borderRadius;
