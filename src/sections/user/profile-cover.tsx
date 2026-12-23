@@ -13,6 +13,11 @@ import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
 import { UserAvatar } from 'src/shared/components/user-avatar';
 
+import {
+  getNativeLiquidGlassStyle,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
+
 // ----------------------------------------------------------------------
 
 type Props = {
@@ -167,9 +172,9 @@ export function ProfileCover({
         position: 'relative',
         borderRadius: 2,
         overflow: 'hidden',
-        border: '1px solid rgba(240, 185, 11, 0.38)',
+        border: '1px solid rgba(var(--palette-primary-mainChannel) / 0.38)',
         boxShadow:
-          '0 18px 40px -16px rgba(11, 14, 17, 0.38), 0 4px 16px -6px rgba(240, 185, 11, 0.16)',
+          '0 18px 40px -16px rgba(var(--palette-grey-900Channel) / 0.38), 0 4px 16px -6px rgba(var(--palette-primary-mainChannel) / 0.16)',
         '&::before': {
           display: 'none',
         },
@@ -192,34 +197,36 @@ export function ProfileCover({
             right: 0,
             bottom: 0,
             background:
-              'linear-gradient(to bottom, rgba(0, 0, 0, 0.05) 0%, rgba(0, 0, 0, 0.45) 100%)',
+              'linear-gradient(to bottom, rgba(var(--palette-common-blackChannel) / 0.05) 0%, rgba(var(--palette-common-blackChannel) / 0.45) 100%)',
           },
         }}
       />
 
-      {/* Botão de Trocar Capa Diretamente no Banner */}
+      {/* Botão de Trocar Capa Diretamente no Banner (Obsidiana V1) */}
       <IconButton
         component="label"
         size="small"
+        className={getNativeLiquidGlassClassName({
+          variant: 'obsidian',
+          relief: 'elevated',
+          polished: true,
+        })}
+        style={getNativeLiquidGlassStyle({
+          variant: 'obsidian',
+          relief: 'elevated',
+          polished: true,
+          borderRadius: 10,
+          borderWidth: 1.25,
+          rimGap: 3,
+        })}
         sx={{
           position: 'absolute',
           top: { xs: 14, md: 20 },
           right: { xs: 20, md: 24 },
           zIndex: 10,
-          bgcolor: 'rgba(11, 14, 17, 0.68)',
           color: 'var(--palette-grey-200)',
-          backdropFilter: 'blur(10px)',
-          border: '1px solid rgba(255, 255, 255, 0.2)',
-          transition: 'all 200ms cubic-bezier(0.22, 1, 0.36, 1)',
-          '&:hover': {
-            bgcolor: 'rgba(11, 14, 17, 0.9)',
-            borderColor: 'rgba(240, 185, 11, 0.6)',
-            color: 'var(--palette-primary-light)',
-            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.45)',
-          },
           px: 1.5,
           py: 0.65,
-          borderRadius: '10px',
           gap: 0.8,
         }}
       >
@@ -264,15 +271,12 @@ export function ProfileCover({
                   right: 0,
                   bgcolor: 'var(--palette-grey-800)',
                   color: 'var(--palette-primary-light)',
-                  backdropFilter: 'blur(8px)',
-                  boxShadow: '0 4px 14px rgba(0, 0, 0, 0.55)',
-                  border: '1.5px solid rgba(240, 185, 11, 0.55)',
-                  transition: 'all 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
+                  boxShadow: '0 4px 14px rgba(var(--palette-common-blackChannel) / 0.55)',
+                  border: '1.5px solid rgba(var(--palette-primary-mainChannel) / 0.55)',
                   '&:hover': {
                     bgcolor: 'var(--palette-primary-light)',
                     color: 'var(--palette-grey-800)',
                     borderColor: 'var(--palette-primary-light)',
-                    transform: 'scale(1.06)',
                   },
                   width: 30,
                   height: 30,
@@ -293,7 +297,7 @@ export function ProfileCover({
                   fontWeight: 800,
                   letterSpacing: '-0.02em',
                   lineHeight: 1.2,
-                  textShadow: '0 2px 10px rgba(0, 0, 0, 0.45)',
+                  textShadow: '0 2px 10px rgba(var(--palette-common-blackChannel) / 0.45)',
                   whiteSpace: 'nowrap',
                 }}
               >
@@ -315,11 +319,12 @@ export function ProfileCover({
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: isVerified ? 'var(--palette-primary-light)' : 'rgba(255, 255, 255, 0.38)',
+                    color: isVerified
+                      ? 'var(--palette-primary-light)'
+                      : 'rgba(var(--palette-common-whiteChannel) / 0.38)',
                     filter: isVerified
-                      ? 'drop-shadow(0 2px 8px rgba(240, 185, 11, 0.55))'
+                      ? 'drop-shadow(0 2px 8px rgba(var(--palette-primary-mainChannel) / 0.55))'
                       : 'none',
-                    transition: 'all 0.2s ease-in-out',
                   }}
                 >
                   <Iconify icon="solar:verified-check-bold" width={23} />
@@ -329,15 +334,23 @@ export function ProfileCover({
           </Box>
         </Stack>
 
-        {/* Lado Direito: Barra de Ícones de Navegação (Dock Carbono & Ouro Binance) */}
+        {/* Lado Direito: Barra de Ícones de Navegação (Dock Obsidiana & Ouro V1) */}
         <Box
+          className={getNativeLiquidGlassClassName({
+            variant: 'obsidian-gold',
+            relief: 'elevated',
+            polished: true,
+          })}
+          style={getNativeLiquidGlassStyle({
+            variant: 'obsidian-gold',
+            relief: 'elevated',
+            polished: true,
+            borderRadius: 16,
+            borderWidth: 1.25,
+            rimGap: 3,
+          })}
           sx={{
-            bgcolor: 'rgba(11, 14, 17, 0.72)',
-            backdropFilter: 'blur(14px)',
-            borderRadius: 2.25,
-            p: 0.6,
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.38)',
-            border: '1px solid rgba(240, 185, 11, 0.24)',
+            p: 0.75,
             display: 'flex',
             alignItems: 'center',
           }}
@@ -361,17 +374,16 @@ export function ProfileCover({
                 m: '0 !important',
                 borderRadius: 1.5,
                 border: '1px solid transparent',
-                transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                color: 'rgba(234, 236, 239, 0.72)',
+                color: 'rgba(var(--palette-grey-200Channel) / 0.72)',
                 '&:hover': {
                   color: 'var(--palette-primary-light)',
-                  bgcolor: 'rgba(240, 185, 11, 0.12)',
+                  bgcolor: 'rgba(var(--palette-primary-mainChannel) / 0.12)',
                 },
                 '&.Mui-selected': {
                   color: 'var(--palette-primary-contrastText)',
                   background: 'var(--gradients-primary)',
-                  border: '1px solid rgba(255, 255, 255, 0.38)',
-                  boxShadow: '0 4px 14px rgba(240, 185, 11, 0.45)',
+                  border: '1px solid rgba(var(--palette-common-whiteChannel) / 0.38)',
+                  boxShadow: '0 4px 14px rgba(var(--palette-primary-mainChannel) / 0.45)',
                 },
               },
             }}
