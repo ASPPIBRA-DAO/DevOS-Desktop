@@ -7,7 +7,11 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
 import { Iconify } from 'src/shared/components/iconify';
-import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
+
+import {
+  getNativeLiquidGlassStyle,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
 
 // ----------------------------------------------------------------------
 // Tipos públicos do card de visão geral de armazenamento
@@ -152,16 +156,26 @@ export function IpfsStorageOverviewCard({
 
   return (
     <Box
-      sx={[
-        getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
-        {
-          p: 3,
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-        },
-      ]}
+      className={getNativeLiquidGlassClassName({
+        variant: 'crystal',
+        relief: 'elevated',
+        polished: true,
+      })}
+      style={getNativeLiquidGlassStyle({
+        variant: 'crystal',
+        relief: 'elevated',
+        polished: true,
+        borderRadius: 20,
+        borderWidth: 1.5,
+        rimGap: 3,
+      })}
+      sx={{
+        p: 3,
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+      }}
     >
       {/* Arco semicircular de uso */}
       <Box
