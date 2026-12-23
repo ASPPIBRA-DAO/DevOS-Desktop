@@ -1,4 +1,5 @@
 export * from './mixins';
+export { maxLine, textGradient } from './text';
 
 export {
   bgCarbon,
