@@ -70,8 +70,11 @@ input[type='number']::-webkit-inner-spin-button {
 /* ==========================================================================
  * FUNDAÇÃO ARO DUPLO 3px + POLIMENTO SAFIRA + BISEL 3D (100% NATIVO)
  * ========================================================================== */
-.devos-liquid-glass {
+:where(.devos-liquid-glass) {
   position: relative;
+}
+
+.devos-liquid-glass {
   isolation: isolate;
   border: none;
   border-radius: var(--glass-radius, 20px);
