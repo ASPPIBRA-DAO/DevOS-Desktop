@@ -12,7 +12,10 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme, keyframes, useColorScheme } from '@mui/material/styles';
 
-import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
+import {
+  getNativeLiquidGlassStyle,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
 
 // ----------------------------------------------------------------------
 // Tipos públicos do monitor de telemetria do sistema & rede (Padrão Infra)
@@ -787,13 +790,23 @@ export function IPFSBandwidthChart({
 
   return (
     <Box
-      sx={[
-        getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
-        {
-          width: '100%',
-          p: { xs: 2, sm: 3 },
-        },
-      ]}
+      className={getNativeLiquidGlassClassName({
+        variant: 'crystal',
+        relief: 'elevated',
+        polished: true,
+      })}
+      style={getNativeLiquidGlassStyle({
+        variant: 'crystal',
+        relief: 'elevated',
+        polished: true,
+        borderRadius: 20,
+        borderWidth: 1.5,
+        rimGap: 3,
+      })}
+      sx={{
+        width: '100%',
+        p: { xs: 2, sm: 3 },
+      }}
     >
       {/* Cabeçalho Padrão Infra: Título curto + Selo único à esquerda | Abas + Janelas à direita */}
       <Stack
