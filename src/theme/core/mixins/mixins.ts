@@ -1,10 +1,9 @@
 import type { Theme, CSSObject, MixinsOptions } from '@mui/material/styles';
 
-import { varAlpha } from 'minimal-shared/utils';
-
 import { borderGradient } from './border';
 import { maxLine, textGradient } from './text';
 import { bgBlur, bgCarbon, bgGradient } from './background';
+import { nativeVarAlpha } from '../../native/native-theme-utils';
 import { softStyles, paperStyles, filledStyles, menuItemStyles } from './global-styles-components';
 
 export type * from './text';
@@ -43,7 +42,7 @@ export const mixins: MixinsOptions = {
   },
   scrollbarStyles: (theme: Theme): CSSObject => ({
     scrollbarWidth: 'thin',
-    scrollbarColor: `${varAlpha(theme.vars.palette.text.disabledChannel, 0.4)} ${varAlpha(theme.vars.palette.text.disabledChannel, 0.08)}`,
+    scrollbarColor: `${nativeVarAlpha(theme.vars.palette.text.disabledChannel, 0.4)} ${nativeVarAlpha(theme.vars.palette.text.disabledChannel, 0.08)}`,
   }),
   bgBlur,
   bgCarbon,
