@@ -5,6 +5,7 @@ import type {
   ThemeCommonColors,
   ThemeFontFamilies,
   ThemeGradientsTokens,
+  ThemeGemstonesTokens,
   ThemeTypographyTokens,
   ThemeBackgroundTokens,
   ThemeCssVariablesBase,
@@ -22,19 +23,24 @@ export type {
   CarbonVariant,
   ThemeTextTokens,
   ThemeFontWeights,
+  ThemeGemstoneKey,
   ThemeCommonColors,
   ThemeFontFamilies,
+  ThemeGemstoneScale,
   ThemeCarbonVariant,
   DoubleSlotCardModel,
   ThemeCarbonColorRef,
   ThemeGradientsTokens,
+  ThemeGemstonesTokens,
   ThemeTypographyTokens,
   ThemeBackgroundTokens,
   ThemeCardFrameVariant,
   ThemeLiquidGlassTokens,
+  ThemeLiquidGlassRelief,
   ThemeBorderSchemeTokens,
   ThemeCarbonSchemeTokens,
   DoubleSlotSurfaceScheme,
+  ThemeLiquidGlassVariant,
   ThemeSurfaceSchemeTokens,
   ThemeBorderOpacityTokens,
   ThemeResponsiveFontScale,
@@ -68,6 +74,7 @@ export type ThemeConfig = {
     opacity: ThemeBorderOpacityTokens;
   };
   gradients: ThemeGradientsTokens;
+  gemstones: ThemeGemstonesTokens;
   liquidGlass: ThemeLiquidGlassTokens;
   carbonTexture: ThemeCarbonTextureTokens;
 };
@@ -328,61 +335,128 @@ export const themeConfig: ThemeConfig = {
     },
   },
   /** **************************************
-   * Liquid Glass Visual Infrastructure
+   * Gemological Palette V1 — Brazilian Gemstones & 24k Gold (SSOT)
+   *************************************** */
+  gemstones: {
+    ouro: {
+      lighter: '#FFF8D6',
+      light: '#FCD535',
+      main: '#F0B90B',
+      dark: '#C99400',
+      darker: '#7A5900',
+    },
+    paraiba: {
+      lighter: '#CCFFFA',
+      light: '#48F5E8',
+      main: '#00D4C6',
+      dark: '#008482',
+      darker: '#004A4E',
+    },
+    skyblue: {
+      lighter: '#E0F6FF',
+      light: '#7AD4FF',
+      main: '#2EA8EE',
+      dark: '#0E6CAC',
+      darker: '#083E6C',
+    },
+    indicolita: {
+      lighter: '#CCE0FF',
+      light: '#609AFF',
+      main: '#205EDA',
+      dark: '#103898',
+      darker: '#081C58',
+    },
+    ametista: {
+      lighter: '#EFD6FF',
+      light: '#C684FF',
+      main: '#8E33FF',
+      dark: '#5E22BA',
+      darker: '#341070',
+    },
+  },
+  /** **************************************
+   * Liquid Glass Visual Infrastructure V1 (Adaptive Crystal + 24k Gold + 3px Double Rim)
    *************************************** */
   liquidGlass: {
     blur: 'blur(0.6px) saturate(145%) contrast(104%)',
     defaults: {
       borderRadius: 20,
       borderWidth: 1.5,
+      rimGap: 3,
     },
     light: {
       background:
-        'linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.05) 50%, rgba(255, 255, 255, 0.11) 100%)',
+        'linear-gradient(180deg, rgba(var(--palette-common-whiteChannel) / 0.62) 0%, rgba(var(--palette-common-whiteChannel) / 0.34) 52%, rgba(var(--palette-common-whiteChannel) / 0.54) 100%)',
       boxShadow: [
-        'inset 0 0.11em 0.12em rgba(0, 0, 0, 0.09)',
-        'inset 0 -0.14em 0.14em rgba(255, 255, 255, 0.78)',
-        'inset 0 0 0.14em 0.18em rgba(255, 255, 255, 0.32)',
-        'inset 0 1.5px 1px rgba(255, 255, 255, 0.92)',
-        '0 0.28em 0.22em -0.12em rgba(0, 0, 0, 0.26)',
-        '0 0.55em 0.65em -0.2em rgba(0, 0, 0, 0.15)',
+        'inset 0 1.75px 2px rgba(var(--palette-common-blackChannel) / 0.1)',
+        'inset 0 -2.25px 2.25px rgba(var(--palette-common-whiteChannel) / 0.92)',
+        'inset 0 0 2.25px 3px rgba(var(--palette-common-whiteChannel) / 0.44)',
+        'inset 0 1.5px 1px rgba(var(--palette-common-whiteChannel) / 0.98)',
+        '0 5px 5px -2px rgba(var(--palette-common-blackChannel) / 0.16)',
+        '0 12px 20px -5px rgba(var(--palette-common-blackChannel) / 0.1)',
       ].join(', '),
-      rimBackground: `conic-gradient(
-            from -75deg at 50% 50%,
-            rgba(0, 0, 0, 0.62),
-            rgba(0, 0, 0, 0.04) 8% 38%,
-            rgba(0, 0, 0, 0.62) 50%,
-            rgba(0, 0, 0, 0.04) 62% 92%,
-            rgba(0, 0, 0, 0.62)
-          ),
-          linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.68))`,
-      rimBoxShadow: 'inset 0 0 0 0.75px rgba(255, 255, 255, 0.85)',
+      rimBackground: [
+        'conic-gradient(from -65deg at 50% 50%, rgba(var(--palette-grey-900Channel) / 0.38) 0%, rgba(var(--palette-grey-900Channel) / 0.13) 14% 36%, rgba(var(--palette-grey-900Channel) / 0.38) 50%, rgba(var(--palette-grey-900Channel) / 0.13) 64% 86%, rgba(var(--palette-grey-900Channel) / 0.38) 100%)',
+        'linear-gradient(180deg, rgba(var(--palette-common-whiteChannel) / 0.98), rgba(var(--palette-grey-200Channel) / 0.86))',
+      ].join(', '),
+      rimBoxShadow: 'inset 0 0 0 0.75px rgba(var(--palette-common-whiteChannel) / 0.96)',
       innerRimBackground:
-        'linear-gradient(155deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.12) 36%, rgba(0, 0, 0, 0.14) 68%, rgba(255, 255, 255, 0.75) 100%)',
+        'linear-gradient(155deg, rgba(var(--palette-common-whiteChannel) / 0.96) 0%, rgba(var(--palette-common-whiteChannel) / 0.16) 36%, rgba(var(--palette-grey-900Channel) / 0.22) 68%, rgba(var(--palette-common-whiteChannel) / 0.88) 100%)',
+      goldBackground:
+        'linear-gradient(180deg, rgba(var(--palette-primary-mainChannel) / 0.12) 0%, rgba(var(--palette-common-whiteChannel) / 0.28) 52%, rgba(var(--palette-primary-mainChannel) / 0.09) 100%)',
+      goldBoxShadow: [
+        'inset 0 1.75px 2px rgba(var(--palette-common-blackChannel) / 0.09)',
+        'inset 0 -2.25px 2.25px rgba(var(--palette-primary-lighterChannel) / 0.78)',
+        'inset 0 0 2.25px 3px rgba(var(--palette-primary-lightChannel) / 0.18)',
+        'inset 0 1.5px 1px rgba(var(--palette-primary-lighterChannel) / 0.94)',
+        '0 4.5px 3.5px -2px rgba(var(--palette-common-blackChannel) / 0.2)',
+        '0 10px 18px -6px rgba(var(--palette-primary-darkChannel) / 0.22)',
+      ].join(', '),
+      goldRimBackground: [
+        'conic-gradient(from -65deg at 50% 50%, rgba(var(--palette-primary-darkChannel) / 0.72) 0%, rgba(var(--palette-primary-mainChannel) / 0.2) 14% 36%, rgba(var(--palette-primary-darkChannel) / 0.72) 50%, rgba(var(--palette-primary-mainChannel) / 0.2) 64% 86%, rgba(var(--palette-primary-darkChannel) / 0.72) 100%)',
+        'linear-gradient(180deg, rgba(var(--palette-primary-lighterChannel) / 0.96), rgba(var(--palette-primary-lightChannel) / 0.52))',
+      ].join(', '),
+      goldRimBoxShadow: 'inset 0 0 0 0.75px rgba(var(--palette-primary-lighterChannel) / 0.88)',
+      goldInnerRimBackground:
+        'linear-gradient(155deg, rgba(var(--palette-primary-lightChannel) / 0.82) 0%, rgba(var(--palette-primary-mainChannel) / 0.16) 38%, rgba(var(--palette-primary-darkerChannel) / 0.2) 68%, rgba(var(--palette-primary-lightChannel) / 0.68) 100%)',
+      fallbackBackground: 'rgba(var(--palette-background-paperChannel) / 0.94)',
     },
     dark: {
       background:
-        'linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.06) 100%)',
+        'linear-gradient(180deg, rgba(var(--palette-grey-900Channel) / 0.64) 0%, rgba(var(--palette-common-blackChannel) / 0.74) 52%, rgba(var(--palette-grey-900Channel) / 0.66) 100%)',
       boxShadow: [
-        'inset 0 0.11em 0.12em rgba(0, 0, 0, 0.42)',
-        'inset 0 -0.14em 0.14em rgba(255, 255, 255, 0.22)',
-        'inset 0 0 0.14em 0.18em rgba(255, 255, 255, 0.1)',
-        'inset 0 1.5px 1px rgba(255, 255, 255, 0.34)',
-        '0 0.28em 0.22em -0.12em rgba(0, 0, 0, 0.58)',
-        '0 0.55em 0.65em -0.2em rgba(0, 0, 0, 0.42)',
+        'inset 0 1.75px 2.5px rgba(var(--palette-common-blackChannel) / 0.58)',
+        'inset 0 -2.25px 2.25px rgba(var(--palette-common-whiteChannel) / 0.2)',
+        'inset 0 0 2.5px 3px rgba(var(--palette-common-blackChannel) / 0.34)',
+        'inset 0 1.5px 1px rgba(var(--palette-common-whiteChannel) / 0.34)',
+        '0 5px 5px -2px rgba(var(--palette-common-blackChannel) / 0.56)',
+        '0 12px 20px -5px rgba(var(--palette-common-blackChannel) / 0.44)',
       ].join(', '),
-      rimBackground: `conic-gradient(
-            from -75deg at 50% 50%,
-            rgba(255, 255, 255, 0.48),
-            rgba(255, 255, 255, 0.05) 8% 38%,
-            rgba(255, 255, 255, 0.48) 50%,
-            rgba(255, 255, 255, 0.05) 62% 92%,
-            rgba(255, 255, 255, 0.48)
-          ),
-          linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.14))`,
-      rimBoxShadow: 'inset 0 0 0 0.75px rgba(255, 255, 255, 0.28)',
+      rimBackground: [
+        'conic-gradient(from -65deg at 50% 50%, rgba(var(--palette-common-whiteChannel) / 0.56) 0%, rgba(var(--palette-grey-400Channel) / 0.12) 14% 36%, rgba(var(--palette-common-whiteChannel) / 0.56) 50%, rgba(var(--palette-grey-400Channel) / 0.12) 64% 86%, rgba(var(--palette-common-whiteChannel) / 0.56) 100%)',
+        'linear-gradient(180deg, rgba(var(--palette-grey-300Channel) / 0.38), rgba(var(--palette-grey-700Channel) / 0.44))',
+      ].join(', '),
+      rimBoxShadow: 'inset 0 0 0 0.75px rgba(var(--palette-common-whiteChannel) / 0.26)',
       innerRimBackground:
-        'linear-gradient(155deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.05) 36%, rgba(0, 0, 0, 0.38) 68%, rgba(255, 255, 255, 0.22) 100%)',
+        'linear-gradient(155deg, rgba(var(--palette-common-whiteChannel) / 0.42) 0%, rgba(var(--palette-common-whiteChannel) / 0.05) 36%, rgba(var(--palette-common-blackChannel) / 0.64) 68%, rgba(var(--palette-common-whiteChannel) / 0.28) 100%)',
+      goldBackground:
+        'linear-gradient(180deg, rgba(var(--palette-primary-mainChannel) / 0.13) 0%, rgba(var(--palette-grey-900Channel) / 0.42) 52%, rgba(var(--palette-primary-mainChannel) / 0.08) 100%)',
+      goldBoxShadow: [
+        'inset 0 1.75px 2px rgba(var(--palette-common-blackChannel) / 0.48)',
+        'inset 0 -2.25px 2.25px rgba(var(--palette-primary-lightChannel) / 0.22)',
+        'inset 0 0 2.25px 3px rgba(var(--palette-primary-mainChannel) / 0.09)',
+        'inset 0 1.5px 1px rgba(var(--palette-primary-lightChannel) / 0.52)',
+        '0 4.5px 3.5px -2px rgba(var(--palette-common-blackChannel) / 0.6)',
+        '0 12px 22px -8px rgba(var(--palette-primary-mainChannel) / 0.24)',
+      ].join(', '),
+      goldRimBackground: [
+        'conic-gradient(from -65deg at 50% 50%, rgba(var(--palette-primary-lightChannel) / 0.8) 0%, rgba(var(--palette-primary-mainChannel) / 0.15) 14% 36%, rgba(var(--palette-primary-lightChannel) / 0.8) 50%, rgba(var(--palette-primary-mainChannel) / 0.15) 64% 86%, rgba(var(--palette-primary-lightChannel) / 0.8) 100%)',
+        'linear-gradient(180deg, rgba(var(--palette-primary-lightChannel) / 0.38), rgba(var(--palette-primary-mainChannel) / 0.14))',
+      ].join(', '),
+      goldRimBoxShadow: 'inset 0 0 0 0.75px rgba(var(--palette-primary-lightChannel) / 0.42)',
+      goldInnerRimBackground:
+        'linear-gradient(155deg, rgba(var(--palette-primary-lightChannel) / 0.58) 0%, rgba(var(--palette-primary-mainChannel) / 0.1) 38%, rgba(var(--palette-common-blackChannel) / 0.44) 68%, rgba(var(--palette-primary-lightChannel) / 0.38) 100%)',
+      fallbackBackground: 'rgba(var(--palette-background-paperChannel) / 0.92)',
     },
   },
   /** **************************************
