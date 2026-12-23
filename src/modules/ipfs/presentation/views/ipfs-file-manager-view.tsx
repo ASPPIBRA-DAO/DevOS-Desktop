@@ -28,7 +28,11 @@ import TableContainer from '@mui/material/TableContainer';
 
 import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
-import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
+
+import {
+  getNativeLiquidGlassStyle,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
 
 import { useIpfsStorage } from '../../hooks/use-ipfs-storage';
 
@@ -571,17 +575,29 @@ export function IpfsFileManagerView() {
                 <Box
                   key={folder.id}
                   onClick={() => setSelectedFolderId(isSelected ? null : folder.id)}
-                  sx={[
-                    getLiquidGlassSx({ borderRadius: 16, borderWidth: 1.5, enableBlur: false }),
-                    {
-                      p: 2.5,
-                      cursor: 'pointer',
-                      ...(isSelected && {
-                        outline: `2px solid ${theme.vars?.palette.primary.main ?? theme.palette.primary.main}`,
-                        outlineOffset: 1,
-                      }),
-                    },
-                  ]}
+                  className={getNativeLiquidGlassClassName({
+                    variant: isSelected ? 'smoked-gold' : 'crystal',
+                    relief: 'elevated',
+                    polished: true,
+                    enableBlur: false,
+                  })}
+                  style={getNativeLiquidGlassStyle({
+                    variant: isSelected ? 'smoked-gold' : 'crystal',
+                    relief: 'elevated',
+                    polished: true,
+                    borderRadius: 16,
+                    borderWidth: 1.5,
+                    rimGap: 3,
+                    enableBlur: false,
+                  })}
+                  sx={{
+                    p: 2.5,
+                    cursor: 'pointer',
+                    ...(isSelected && {
+                      outline: `2px solid ${theme.vars?.palette.primary.main ?? theme.palette.primary.main}`,
+                      outlineOffset: 1,
+                    }),
+                  }}
                 >
                   <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
                     <Iconify icon="solar:folder-with-files-bold-duotone" width={34} sx={{ color: 'primary.main' }} />
@@ -667,12 +683,24 @@ export function IpfsFileManagerView() {
                 return (
                   <Box
                     key={file.id}
-                    sx={[
-                      getLiquidGlassSx({ borderRadius: 16, borderWidth: 1.5, enableBlur: false }),
-                      {
-                        p: 2.5,
-                      },
-                    ]}
+                    className={getNativeLiquidGlassClassName({
+                      variant: 'crystal',
+                      relief: 'elevated',
+                      polished: true,
+                      enableBlur: false,
+                    })}
+                    style={getNativeLiquidGlassStyle({
+                      variant: 'crystal',
+                      relief: 'elevated',
+                      polished: true,
+                      borderRadius: 16,
+                      borderWidth: 1.5,
+                      rimGap: 3,
+                      enableBlur: false,
+                    })}
+                    sx={{
+                      p: 2.5,
+                    }}
                   >
                     <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
                       <Box
