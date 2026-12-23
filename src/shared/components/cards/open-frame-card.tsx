@@ -1,15 +1,15 @@
 import type { ReactNode, CSSProperties, HTMLAttributes } from 'react';
-import type { CarbonVariant } from 'src/theme';
+import type { CarbonVariant } from 'src/theme/native';
 
 import React from 'react';
 
 import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
 
-import { getNativeCarbonStyle } from 'src/theme';
+import { getNativeCarbonStyle } from 'src/theme/native';
 
 // ----------------------------------------------------------------------
 // #03 — OpenFrameCard (variant: 'open-frame')
-// 100% Código Nativo HTML5 (<article>, <div>, <footer>) + CSS Variables (Zero @mui/material):
+// 100% Código Nativo HTML5 (<article>, <div>, <footer>) + CSS Variables (Zero frameworks externos):
 // Geometria Nativa Pura: 20px -> p: 16px -> Header aberto + Field slots (12px) + Footer aberto
 // ----------------------------------------------------------------------
 
