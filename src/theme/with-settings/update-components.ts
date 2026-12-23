@@ -14,8 +14,7 @@ export function applySettingsToComponents(
   components: Components<Theme>;
 } {
   const baseCssBaseline = baseComponents?.MuiCssBaseline?.styleOverrides;
-  const isHighContrast =
-    settingsState?.contrast === 'high' || (settingsState?.contrast as string) === 'hight';
+  const isHighContrast = settingsState?.contrast === 'high';
 
   const MuiCssBaseline: Components<Theme>['MuiCssBaseline'] = {
     styleOverrides: (theme) => {
