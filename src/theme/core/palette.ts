@@ -138,6 +138,14 @@ export const liquidGlass: Record<ThemeColorScheme, ThemeLiquidGlassCssVarsTokens
   },
 };
 
+export const gemstones = {
+  ouro: createNativePaletteChannel(themeConfig.gemstones.ouro),
+  paraiba: createNativePaletteChannel(themeConfig.gemstones.paraiba),
+  skyblue: createNativePaletteChannel(themeConfig.gemstones.skyblue),
+  indicolita: createNativePaletteChannel(themeConfig.gemstones.indicolita),
+  ametista: createNativePaletteChannel(themeConfig.gemstones.ametista),
+};
+
 /**
  * Action tokens
  */
