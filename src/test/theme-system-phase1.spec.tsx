@@ -66,29 +66,6 @@ import {
   menuItemStyles,
 } from 'src/theme/core/mixins/global-styles-components';
 import {
-  borders,
-  surfaces,
-  bgCarbon,
-  typography,
-  themeConfig,
-  createTheme,
-  createClasses,
-  ThemeProvider,
-  buildCarbonSvg,
-  typographyCssVars,
-  getCarbonTextureSx,
-  carbonTextureVariants,
-} from 'src/theme';
-import {
-  GEMSTONE_KEYS,
-  LIQUID_GLASS_VARIANTS,
-  resolveLiquidGlassValues,
-  getNativeLiquidGlassStyle,
-  buildNativeGemstoneCssVars,
-  getNativeGemAccentClassName,
-  getNativeLiquidGlassClassName,
-} from 'src/theme/native';
-import {
   useSettingsContext,
   SETTINGS_STORAGE_KEY,
   readPersistedSettings,
@@ -99,6 +76,35 @@ import {
   initializeThemeBeforeBoot,
   initNativeSplashController,
 } from 'src/components/settings';
+import {
+  GEMSTONE_KEYS,
+  LIQUID_GLASS_VARIANTS,
+  resolveLiquidGlassValues,
+  getNativeLiquidGlassStyle,
+  buildNativeGemstoneCssVars,
+  buildNativeThemeStyleSheet,
+  injectNativeThemeStyleSheet,
+  getNativeGemAccentClassName,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
+import {
+  borders,
+  palette,
+  surfaces,
+  bgCarbon,
+  typography,
+  themeConfig,
+  createTheme,
+  textGradient,
+  createClasses,
+  ThemeProvider,
+  PRIMARY_COLOR,
+  buildCarbonSvg,
+  typographyCssVars,
+  getCarbonTextureSx,
+  carbonTextureVariants,
+  updateCoreWithSettings,
+} from 'src/theme';
 
 import { FormHead } from 'src/modules/authentication/presentation/components/form-head';
 import { FormSocials } from 'src/modules/authentication/presentation/components/form-socials';
@@ -464,10 +470,10 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(htmlLight).toContain('--borders-institutional:rgba(240, 185, 11, 0.34)');
       expect(htmlLight).toContain('*:where([data-color-scheme="dark"])');
 
-      // 2. Verifica gradiente Gold Bullion e contrastText Carbon (#1E2329 / #0B0E11) nos componentes MUI
+      // 2. Verifica gradiente Gold Bullion e contrastText reativo via CSS Variables nos componentes MUI
       expect(htmlLight).toContain('linear-gradient(180deg, #FFE066 0%, #FCD535 46%, #E8AF06 100%)');
-      expect(htmlLight).toContain('color:#1E2329');
-      expect(htmlLight).toContain('color:#0B0E11');
+      expect(htmlLight).toContain('color:var(--palette-primary-contrastText)');
+      expect(htmlLight).toContain('color:var(--palette-info-contrastText)');
       expect(htmlLight).toContain('background-color:transparent');
 
       // 3. Renderização com override Dark Mode
@@ -1577,7 +1583,6 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
 
       const allowedHexPaths = [
         'src/theme/theme-config.ts',
-        'src/theme/with-settings/color-presets.ts',
         'src/shared/components/iconify/icon-sets.ts',
         'src/shared/components/abnt-document/',
         'src/modules/documents/',
@@ -1610,8 +1615,8 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
 
         const isAllowedHexFile = allowedHexPaths.some((prefix) => relFile.startsWith(prefix));
 
-        // Zero ocorrências da paleta legada Navy/Cyan em qualquer módulo de produção (exceto presets legados documentados)
-        if (!relFile.startsWith('src/test/') && relFile !== 'src/theme/with-settings/color-presets.ts') {
+        // Zero ocorrências da paleta legada Navy/Cyan em qualquer módulo de produção
+        if (!relFile.startsWith('src/test/')) {
           expect(content, `Cor legada #0b0f19 em ${relFile}`).not.toMatch(/#0b0f19/i);
           expect(content, `Cor legada #0c68e9 em ${relFile}`).not.toMatch(/#0c68e9/i);
           expect(content, `Cor legada #00e5ff em ${relFile}`).not.toMatch(/#00e5ff/i);
@@ -1860,7 +1865,7 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
 
       // Dry Carbon Fosco reduz o gloss em 10% (0.10 * gloss)
       const dryMatte = bgCarbon({ variant: 'dry-carbon-matte', gloss: 0.2, scheme: 'dark' });
-      expect(String(dryMatte.backgroundImage)).toContain('rgba(255 255 255 / 0.02)');
+      expect(String(dryMatte.backgroundImage)).toContain('rgb(255 255 255 / 0.02)');
 
       // Com gloss <= 0, backgroundImage deve conter exclusivamente url("data:image/svg+xml,...") sem linear-gradient
       const noGloss = bgCarbon({ variant: 'twill-2x2', weaveSize: 10, gloss: 0, scheme: 'dark' });
@@ -1934,7 +1939,7 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(lightVars['--borders-focus']).toBeDefined();
       expect(lightVars['--gradients-primary']).toContain('linear-gradient');
       expect(lightVars['--liquidGlass-blur']).toContain('blur(');
-      expect(lightVars['--shadows-24']).toContain('rgba(');
+      expect(lightVars['--shadows-24']).toContain('rgb(');
       expect(lightVars['--customShadows-warning']).toContain('245 158 11');
 
       expect(fullCss).toContain('--font-primary: "Public Sans Variable"');
@@ -2551,6 +2556,167 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(screensHtml).toContain('devos-liquid-glass--recessed');
       expect(screensHtml).toContain('devos-gem-accent-tag');
       expect(screensHtml).toContain('devos-gem-accent-rule');
+    });
+
+    it('V1.5: deve validar revisão cirúrgica de src/theme/ (zero minimal-shared, presets 100% SSOT, sync de settingsState, rimGap em getLiquidGlassSx e textGradient seguro)', () => {
+      const rootDir = process.cwd();
+      const themeDir = path.join(rootDir, 'src/theme');
+
+      function walkThemeTsFiles(dir: string): string[] {
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        const out: string[] = [];
+        for (const entry of entries) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            out.push(...walkThemeTsFiles(full));
+          } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) {
+            out.push(full);
+          }
+        }
+        return out;
+      }
+
+      // 1. Zero imports de minimal-shared em todo src/theme/**
+      const allThemeFiles = walkThemeTsFiles(themeDir);
+      expect(allThemeFiles.length).toBeGreaterThanOrEqual(20);
+      for (const absPath of allThemeFiles) {
+        const relPath = path.relative(rootDir, absPath).replace(/\\/g, '/');
+        const content = fs.readFileSync(absPath, 'utf-8');
+        expect(content, `minimal-shared proibido em ${relPath}`).not.toContain('minimal-shared');
+      }
+
+      // 2. Zero hexadecimais em color-presets.ts + WCAG AA >= 4.5:1 nos 6 presets + zero rgba() literal e zero transition em core/components/index.ts
+      const colorPresetsSrc = fs.readFileSync(
+        path.join(rootDir, 'src/theme/with-settings/color-presets.ts'),
+        'utf-8'
+      );
+      expect(colorPresetsSrc).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      for (const presetKey of [
+        'default',
+        'preset1',
+        'preset2',
+        'preset3',
+        'preset4',
+        'preset5',
+      ] as const) {
+        const preset = PRIMARY_COLOR[presetKey];
+        expect(
+          getContrastRatio(preset.contrastText, preset.main),
+          `Contraste WCAG AA falhou no preset ${presetKey}`
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+
+      const componentsIndexSrc = fs.readFileSync(
+        path.join(rootDir, 'src/theme/core/components/index.ts'),
+        'utf-8'
+      );
+      expect(componentsIndexSrc).not.toMatch(/rgba\s*\(/);
+      expect(componentsIndexSrc).not.toContain('theme.transitions.create');
+
+      // 3. Sincronização de buildNativeThemeStyleSheet(settingsState) e injectNativeThemeStyleSheet(doc, settingsState)
+      const syncedCss = buildNativeThemeStyleSheet({
+        primaryColor: 'preset1',
+        contrast: 'high',
+        fontFamily: 'Barlow',
+      });
+      expect(syncedCss).toContain('--font-primary: "Barlow"');
+      expect(syncedCss).toContain(`--palette-primary-main: ${themeConfig.gemstones.paraiba.main};`);
+      expect(syncedCss).toContain('--palette-primary-mainChannel: 0 212 198;');
+      expect(syncedCss).toContain(`--palette-background-default: ${themeConfig.palette.grey['200']};`);
+      expect(syncedCss).toContain(`--palette-background-default: ${themeConfig.palette.common.black};`);
+      expect(syncedCss).toContain('--palette-background-defaultChannel: 0 0 0;');
+      expect(syncedCss).toContain('text-transform: unset;');
+
+      // Re-sincronização dinâmica do mesmo elemento <style id="devos-native-theme-vars">
+      const headChildren: Array<{ id: string; textContent: string; attrs: Record<string, string> }> =
+        [];
+      const mockDoc = {
+        createElement: () => ({
+          id: '',
+          textContent: '',
+          attrs: {} as Record<string, string>,
+          setAttribute(k: string, v: string) {
+            this.attrs[k] = v;
+          },
+        }),
+        getElementById: (id: string) => headChildren.find((el) => el.id === id) ?? null,
+        head: {
+          prepend(el: { id: string; textContent: string; attrs: Record<string, string> }) {
+            headChildren.unshift(el);
+          },
+          appendChild(el: { id: string; textContent: string; attrs: Record<string, string> }) {
+            headChildren.push(el);
+          },
+        },
+      } as unknown as Document;
+
+      injectNativeThemeStyleSheet(mockDoc);
+      expect(headChildren[0].textContent).toContain('--palette-primary-main: #F0B90B;');
+      injectNativeThemeStyleSheet(mockDoc, {
+        primaryColor: 'preset2',
+        contrast: 'high',
+        fontFamily: 'Orbitron',
+      });
+      expect(headChildren).toHaveLength(1);
+      expect(headChildren[0].textContent).toContain(
+        `--palette-primary-main: ${themeConfig.gemstones.ametista.main};`
+      );
+      expect(headChildren[0].textContent).toContain('--font-primary: "Orbitron"');
+
+      // Guarda segura e alto contraste Light + Dark em updateCoreWithSettings
+      const minimalUpdated = updateCoreWithSettings(
+        {
+          colorSchemes: {
+            light: { palette: {} as never },
+            dark: { palette: {} as never },
+          },
+        },
+        {
+          colorScheme: 'dark',
+          contrast: 'high',
+          direction: 'ltr',
+          fontSize: 16,
+          navColor: 'integrate',
+          navLayout: 'vertical',
+          primaryColor: 'preset3',
+          compactLayout: true,
+          fontFamily: 'Barlow',
+        }
+      );
+      expect(minimalUpdated.colorSchemes?.light?.palette?.background?.default).toBe(
+        themeConfig.palette.grey['200']
+      );
+      expect(minimalUpdated.colorSchemes?.dark?.palette?.background?.default).toBe(
+        themeConfig.palette.common.black
+      );
+
+      // 4. Respeito a rimGap em getLiquidGlassSx (numérico e string CSS)
+      const customGapNumeric = getLiquidGlassSx({ borderRadius: 20, rimGap: 6 });
+      const beforeNumeric = customGapNumeric['&::before'] as Record<string, unknown>;
+      expect(beforeNumeric.inset).toBe('6px');
+      expect(beforeNumeric.borderRadius).toBe('14px');
+
+      const customGapString = getLiquidGlassSx({ borderRadius: '2rem', rimGap: 5 });
+      const beforeString = customGapString['&::before'] as Record<string, unknown>;
+      expect(beforeString.inset).toBe('5px');
+      expect(beforeString.borderRadius).toBe('max(0px, calc(2rem - 5px))');
+
+      // 5. textGradient() sem undefined e sem textFillColor + paridade action/overline
+      const defaultGrad = textGradient();
+      const emptyGrad = textGradient('   ');
+      expect(String(defaultGrad.background)).toBe(
+        'linear-gradient(90deg, var(--palette-primary-light), var(--palette-primary-main))'
+      );
+      expect(String(defaultGrad.background)).not.toContain('undefined');
+      expect(String(emptyGrad.background)).not.toContain('undefined');
+      expect('textFillColor' in defaultGrad).toBe(false);
+
+      expect((typography.overline as { letterSpacing?: string })?.letterSpacing).toBe(
+        themeConfig.typography.letterSpacing.institutional
+      );
+      expect(palette.light?.action?.selectedOpacity).toBe(0.16);
+      expect(palette.light?.action?.focusOpacity).toBe(0.24);
+      expect(palette.light?.action?.disabledOpacity).toBe(0.48);
     });
   });
 });
