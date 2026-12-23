@@ -1,106 +1,63 @@
 import type { CSSObject } from '@mui/material/styles';
+import type {
+  NativeGemAccentKind,
+  NativeLiquidGlassOptions,
+  ResolvedLiquidGlassValues,
+} from 'src/theme/native/native-liquid-glass';
 
-import { themeConfig } from 'src/theme/theme-config';
+import {
+  GEMSTONE_KEYS,
+  LIQUID_GLASS_VARIANTS,
+  resolveLiquidGlassValues,
+  getNativeLiquidGlassStyle,
+  getNativeGemAccentClassName,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native/native-liquid-glass';
 
 // ----------------------------------------------------------------------
-// Preset oficial — Efeito Vidro Refrativo (Liquid Glass)
+// Preset oficial — Efeito Vidro Refrativo V1 (Liquid Glass + Gemas Brasileiras)
 // Zero animações, zero @property, compatível com WebKitGTK (Tauri Linux)
-// Fonte única de tokens: themeConfig.liquidGlass e CSS Variables (--liquidGlass-*)
+// Fonte única de tokens: themeConfig.liquidGlass / themeConfig.gemstones e CSS Variables
 // ----------------------------------------------------------------------
 
-export interface LiquidGlassOptions {
-  /**
-   * Quando omitido (`undefined`), utiliza CSS Variables reativas (`var(--liquidGlass-*)`)
-   * que respondem automaticamente a `[data-color-scheme="light" | "dark"]`.
-   * Quando booleano explícito (`true | false`), retorna os valores estáticos do esquema solicitado.
-   */
-  isDark?: boolean;
-  /** Raio da borda em px ou string CSS (ex.: 20 ou '999px') */
-  borderRadius?: number | string;
-  /** Espessura do aro refrativo em px (padrão: 1.5) */
-  borderWidth?: number;
-  /** Ativa backdrop-filter leve (2px). Desligar em listas longas com scroll. */
-  enableBlur?: boolean;
-  /** Desativa o aro refrativo em pseudo-elemento ::after quando necessário. */
-  disableRim?: boolean;
-}
+export type {
+  NativeGemAccentKind,
+  NativeLiquidGlassOptions,
+  ResolvedLiquidGlassValues,
+};
 
-export function getNativeLiquidGlassStyle({
-  isDark,
-  borderRadius = themeConfig.liquidGlass.defaults.borderRadius,
-  enableBlur = true,
-}: LiquidGlassOptions = {}): Record<string, string> {
-  const radiusValue = typeof borderRadius === 'number' ? `${borderRadius}px` : borderRadius;
-  const useReactiveCssVars = typeof isDark !== 'boolean';
-  const schemeTokens = isDark ? themeConfig.liquidGlass.dark : themeConfig.liquidGlass.light;
+export type LiquidGlassOptions = NativeLiquidGlassOptions;
 
-  const backgroundValue = useReactiveCssVars
-    ? 'var(--liquidGlass-background)'
-    : schemeTokens.background;
-  const boxShadowValue = useReactiveCssVars
-    ? 'var(--liquidGlass-boxShadow)'
-    : schemeTokens.boxShadow;
-  const blurValue = useReactiveCssVars ? 'var(--liquidGlass-blur)' : themeConfig.liquidGlass.blur;
+export {
+  GEMSTONE_KEYS,
+  LIQUID_GLASS_VARIANTS,
+  resolveLiquidGlassValues,
+  getNativeLiquidGlassStyle,
+  getNativeGemAccentClassName,
+  getNativeLiquidGlassClassName,
+};
+
+export function getLiquidGlassSx(options: LiquidGlassOptions = {}): CSSObject {
+  const {
+    enableBlur = true,
+    singleRim = false,
+    disableRim = false,
+  } = options;
+  const resolved = resolveLiquidGlassValues(options);
 
   return {
     position: 'relative',
-    borderRadius: radiusValue,
+    isolation: 'isolate',
+    borderRadius: resolved.borderRadiusValue,
     border: 'none',
-    background: backgroundValue,
-    boxShadow: boxShadowValue,
+    background: resolved.background,
+    boxShadow: resolved.boxShadow,
     ...(enableBlur && {
-      backdropFilter: blurValue,
-      WebkitBackdropFilter: blurValue,
-    }),
-  };
-}
-
-export function getLiquidGlassSx({
-  isDark,
-  borderRadius = themeConfig.liquidGlass.defaults.borderRadius,
-  borderWidth = themeConfig.liquidGlass.defaults.borderWidth,
-  enableBlur = true,
-  disableRim = false,
-}: LiquidGlassOptions = {}): CSSObject {
-  const radiusValue = typeof borderRadius === 'number' ? `${borderRadius}px` : borderRadius;
-  const bw = `${borderWidth}px`;
-  const useReactiveCssVars = typeof isDark !== 'boolean';
-  const schemeTokens = isDark ? themeConfig.liquidGlass.dark : themeConfig.liquidGlass.light;
-
-  const backgroundValue = useReactiveCssVars
-    ? 'var(--liquidGlass-background)'
-    : schemeTokens.background;
-  const boxShadowValue = useReactiveCssVars
-    ? 'var(--liquidGlass-boxShadow)'
-    : schemeTokens.boxShadow;
-  const blurValue = useReactiveCssVars ? 'var(--liquidGlass-blur)' : themeConfig.liquidGlass.blur;
-  const rimBackgroundValue = useReactiveCssVars
-    ? 'var(--liquidGlass-rimBackground)'
-    : schemeTokens.rimBackground;
-  const rimBoxShadowValue = useReactiveCssVars
-    ? 'var(--liquidGlass-rimBoxShadow)'
-    : schemeTokens.rimBoxShadow;
-  const innerRimBackgroundValue = useReactiveCssVars
-    ? 'var(--liquidGlass-innerRimBackground)'
-    : schemeTokens.innerRimBackground;
-
-  const innerRadiusValue =
-    typeof borderRadius === 'number'
-      ? `${Math.max(0, borderRadius - 3)}px`
-      : `calc(${borderRadius} - 3px)`;
-
-  return {
-    position: 'relative',
-    borderRadius: radiusValue,
-    border: 'none',
-    background: backgroundValue,
-    boxShadow: boxShadowValue,
-    ...(enableBlur && {
-      backdropFilter: blurValue,
-      WebkitBackdropFilter: blurValue,
+      backdropFilter: resolved.blur,
+      WebkitBackdropFilter: resolved.blur,
     }),
 
-    // Aro refrativo duplo (::before = segunda borda interna 3D, ::after = anel cônico externo -75deg)
+    // Aro refrativo duplo V1 (::before = canaleta interna 3px, ::after = anel cônico externo -65deg)
     ...(disableRim
       ? {
           '&::before': {
@@ -111,36 +68,40 @@ export function getLiquidGlassSx({
           },
         }
       : {
-          '&::before': {
-            content: '""',
-            position: 'absolute',
-            inset: '3px',
-            borderRadius: innerRadiusValue,
-            padding: bw,
-            boxSizing: 'border-box',
-            pointerEvents: 'none',
-            background: innerRimBackgroundValue,
-            WebkitMask:
-              'linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0)',
-            WebkitMaskComposite: 'xor',
-            mask: 'linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0)',
-            maskComposite: 'exclude',
-          },
+          '&::before': singleRim
+            ? {
+                display: 'none',
+              }
+            : {
+                content: '""',
+                position: 'absolute',
+                inset: resolved.rimGapValue,
+                borderRadius: resolved.innerRadiusValue,
+                padding: resolved.borderWidthValue,
+                boxSizing: 'border-box',
+                pointerEvents: 'none',
+                background: resolved.innerRimBackground,
+                WebkitMask:
+                  'linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0)',
+                WebkitMaskComposite: 'xor',
+                mask: 'linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0)',
+                maskComposite: 'exclude',
+              },
           '&::after': {
             content: '""',
             position: 'absolute',
             inset: 0,
             borderRadius: 'inherit',
-            padding: bw,
+            padding: resolved.borderWidthValue,
             boxSizing: 'border-box',
             pointerEvents: 'none',
-            background: rimBackgroundValue,
+            background: resolved.rimBackground,
             WebkitMask:
               'linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0)',
             WebkitMaskComposite: 'xor',
             mask: 'linear-gradient(rgb(0 0 0) 0 0) content-box, linear-gradient(rgb(0 0 0) 0 0)',
             maskComposite: 'exclude',
-            boxShadow: rimBoxShadowValue,
+            boxShadow: resolved.rimBoxShadow,
           },
         }),
   };
