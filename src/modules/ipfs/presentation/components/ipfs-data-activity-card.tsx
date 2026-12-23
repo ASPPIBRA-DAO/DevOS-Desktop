@@ -9,7 +9,11 @@ import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { Iconify } from 'src/shared/components/iconify';
-import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
+
+import {
+  getNativeLiquidGlassStyle,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
 
 // ----------------------------------------------------------------------
 // Tipos públicos do gráfico de Atividade de Dados
@@ -80,7 +84,6 @@ export function IpfsDataActivityCard({
   initialPeriod = 'Anual',
 }: IpfsDataActivityCardProps) {
   const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
 
   const [period, setPeriod] = useState<DataActivityPeriod>(initialPeriod);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -133,15 +136,25 @@ export function IpfsDataActivityCard({
 
   return (
     <Box
-      sx={[
-        getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
-        {
-          p: 3,
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-        },
-      ]}
+      className={getNativeLiquidGlassClassName({
+        variant: 'crystal',
+        relief: 'elevated',
+        polished: true,
+      })}
+      style={getNativeLiquidGlassStyle({
+        variant: 'crystal',
+        relief: 'elevated',
+        polished: true,
+        borderRadius: 20,
+        borderWidth: 1.5,
+        rimGap: 3,
+      })}
+      sx={{
+        p: 3,
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
     >
       {/* Cabeçalho: Título + Seletor de Período */}
       <Stack
@@ -165,12 +178,10 @@ export function IpfsDataActivityCard({
             px: 1.5,
             py: 0.5,
             color: 'text.primary',
-            borderColor: isDark
-              ? 'rgba(255, 255, 255, 0.14)'
-              : 'rgba(145, 158, 171, 0.32)',
+            borderColor: 'var(--borders-subtle)',
             '&:hover': {
               borderColor: 'text.secondary',
-              bgcolor: isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(145, 158, 171, 0.08)',
+              bgcolor: 'rgba(var(--palette-grey-500Channel) / 0.08)',
             },
           }}
         >
@@ -287,7 +298,7 @@ export function IpfsDataActivityCard({
                     width={barW + 12}
                     height={plotH}
                     rx={8}
-                    fill={isDark ? 'rgba(255,255,255,0.04)' : 'rgba(145,158,171,0.09)'}
+                    fill="rgba(var(--palette-grey-500Channel) / 0.1)"
                   />
                 )}
 
@@ -376,6 +387,19 @@ export function IpfsDataActivityCard({
         {/* Tooltip flutuante compacto ao passar o mouse em uma coluna */}
         {hoveredItem && hoveredIdx !== null && (
           <Box
+            className={getNativeLiquidGlassClassName({
+              variant: 'crystal',
+              relief: 'elevated',
+              polished: true,
+            })}
+            style={getNativeLiquidGlassStyle({
+              variant: 'crystal',
+              relief: 'elevated',
+              polished: true,
+              borderRadius: 12,
+              borderWidth: 1.25,
+              rimGap: 3,
+            })}
             sx={{
               pointerEvents: 'none',
               position: 'absolute',
@@ -385,12 +409,6 @@ export function IpfsDataActivityCard({
               minWidth: 152,
               px: 1.5,
               py: 1,
-              borderRadius: 1.5,
-              border: isDark
-                ? '1px solid rgba(255,255,255,0.12)'
-                : '1px solid rgba(15,23,42,0.1)',
-              bgcolor: isDark ? 'rgba(15, 20, 28, 0.92)' : 'rgba(255, 255, 255, 0.95)',
-              boxShadow: '0 10px 24px -6px rgba(15, 23, 42, 0.18)',
               zIndex: 2,
             }}
           >
