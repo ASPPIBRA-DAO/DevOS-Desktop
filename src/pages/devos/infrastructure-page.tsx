@@ -1,4 +1,3 @@
-import { varAlpha } from 'minimal-shared/utils';
 import React, { useMemo, useState, useEffect } from 'react';
 
 import Box from '@mui/material/Box';
@@ -6,14 +5,15 @@ import Chip from '@mui/material/Chip';
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
+import { useTheme } from '@mui/material/styles';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
-import { alpha, useTheme } from '@mui/material/styles';
 
 import { PowerButton } from 'src/shared/components/power-button';
 
 import { CONFIG } from 'src/global-config';
 import { Iconify } from 'src/components/iconify';
+import { getNativeGemAccentClassName } from 'src/theme/native';
 
 import {
   useIpfsDaemon,
@@ -117,11 +117,6 @@ export function InfrastructurePage() {
         ? 'Desligar nó local gerenciado pelo DevOS'
         : 'Ligar nó local gerenciado pelo DevOS';
 
-  const primaryTint = (opacity: number) =>
-    theme.vars
-      ? varAlpha(theme.vars.palette.primary.mainChannel, opacity)
-      : alpha(theme.palette.primary.main, opacity);
-
   const powerControl = (
     <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
       <Typography
@@ -195,15 +190,13 @@ export function InfrastructurePage() {
             <Chip
               label="TELEMETRIA DO SISTEMA & REDE"
               size="small"
+              className={getNativeGemAccentClassName('ouro', 'tag')}
               sx={{
                 height: 22,
                 fontSize: '0.68rem',
                 fontWeight: 800,
                 letterSpacing: '0.06em',
-                bgcolor: primaryTint(0.14),
-                color: 'primary.dark',
                 borderRadius: 1,
-                ...theme.applyStyles('dark', { color: 'primary.light' }),
               }}
             />
 
@@ -256,15 +249,13 @@ export function InfrastructurePage() {
             <Chip
               label="ENXAME LIBP2P & CONEXÕES"
               size="small"
+              className={getNativeGemAccentClassName('skyblue', 'tag')}
               sx={{
                 height: 22,
                 fontSize: '0.68rem',
                 fontWeight: 800,
                 letterSpacing: '0.06em',
-                bgcolor: primaryTint(0.14),
-                color: 'primary.dark',
                 borderRadius: 1,
-                ...theme.applyStyles('dark', { color: 'primary.light' }),
               }}
             />
           </Box>
