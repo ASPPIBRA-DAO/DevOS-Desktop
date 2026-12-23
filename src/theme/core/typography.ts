@@ -44,7 +44,8 @@ function responsiveFontSizes(sizes: FontSizesInput): FontSizesResult {
 
 // ----------------------------------------------------------------------
 
-const { fontFamilies, fontWeights, lineHeights, responsiveScales } = themeConfig.typography;
+const { fontFamilies, fontWeights, lineHeights, letterSpacing, responsiveScales } =
+  themeConfig.typography;
 
 const primaryFont = nativeSetFont(fontFamilies.primary);
 const secondaryFont = nativeSetFont(fontFamilies.secondary);
@@ -158,6 +159,7 @@ export const typography: TypographyVariantsOptions = {
     fontWeight: baseTypography.fontWeightBold,
     lineHeight: lineHeights.overline,
     fontSize: nativePxToRem(responsiveScales.overline.basePx),
+    letterSpacing: letterSpacing.institutional,
     textTransform: 'uppercase',
   },
   button: {
