@@ -248,7 +248,6 @@ export function getNativeLiquidGlassStyle(
     '--glass-radius': resolved.borderRadiusValue,
     '--glass-border-width': resolved.borderWidthValue,
     '--glass-rim-gap': resolved.rimGapValue,
-    position: 'relative',
     isolation: 'isolate',
     borderRadius: resolved.borderRadiusValue,
     border: 'none',
