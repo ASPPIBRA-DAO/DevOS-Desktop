@@ -25,9 +25,12 @@ import { Iconify } from 'src/shared/components/iconify';
 import { Scrollbar } from 'src/shared/components/scrollbar';
 import { AnimateBorder } from 'src/shared/components/animate';
 import { UserAvatar } from 'src/shared/components/user-avatar';
-import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
 import { useAccountFacade, deriveDefaultUserNumber } from 'src/sections/account/use-account';
+import {
+  getNativeLiquidGlassStyle,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
 
 import { AccountButton } from './account-button';
 
@@ -194,13 +197,25 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
         slotProps={{
           backdrop: {
             sx: {
-              bgcolor: 'rgba(11, 14, 17, 0.28)',
+              bgcolor: 'rgba(var(--palette-grey-900Channel) / 0.28)',
               backdropFilter: 'blur(3px)',
             },
           },
           paper: {
+            className: getNativeLiquidGlassClassName({
+              variant: 'crystal',
+              relief: 'elevated',
+              polished: true,
+            }),
+            style: getNativeLiquidGlassStyle({
+              variant: 'crystal',
+              relief: 'elevated',
+              polished: true,
+              borderRadius: 0,
+              borderWidth: 1.5,
+              rimGap: 3,
+            }),
             sx: {
-              ...getLiquidGlassSx({ borderRadius: 0, borderWidth: 1.5, enableBlur: true }),
               position: 'fixed',
               width: { xs: '100%', sm: 344 },
               maxWidth: '100vw',
@@ -219,13 +234,8 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
             py: 1.25,
             alignItems: 'center',
             justifyContent: 'space-between',
-            background:
-              'linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 100%)',
+            background: theme.vars.surfaces.glassHeader,
             borderBottom: `1px solid ${theme.vars.borders.subtle}`,
-            ...theme.applyStyles('dark', {
-              background:
-                'linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.008) 100%)',
-            }),
           })}
         >
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -236,8 +246,8 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                 borderRadius: '50%',
                 bgcolor: isCredentialActive ? 'success.main' : 'primary.main',
                 boxShadow: isCredentialActive
-                  ? '0 0 8px rgba(14, 203, 129, 0.7)'
-                  : '0 0 8px rgba(240, 185, 11, 0.65)',
+                  ? '0 0 8px rgba(var(--palette-success-mainChannel) / 0.7)'
+                  : '0 0 8px rgba(var(--palette-primary-mainChannel) / 0.65)',
               }}
             />
             <Typography
@@ -333,23 +343,26 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
             </Typography>
           </Box>
 
-          {/* Mini-Placa Metálica do Cofre Local */}
+          {/* Mini-Placa Obsidiana & Ouro do Cofre Local (Camada 2 Recessed V1) */}
           <Box sx={{ px: 2.25, pb: 1.75 }}>
             <Box
-              sx={(theme) => ({
-                position: 'relative',
-                p: 1.35,
-                borderRadius: '12px',
-                overflow: 'hidden',
-                backgroundImage: [
-                  'repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.018) 0px, rgba(255, 255, 255, 0.018) 1px, transparent 1px, transparent 8px)',
-                  'radial-gradient(circle at 92% 8%, rgba(240, 185, 11, 0.18) 0%, transparent 58%)',
-                  theme.vars.gradients.carbonCapsule,
-                ].join(', '),
-                border: `1px solid ${theme.vars.borders.institutional}`,
-                boxShadow:
-                  '0 10px 22px -10px rgba(9, 12, 16, 0.48), inset 0 1px 0 rgba(252, 213, 53, 0.24)',
+              className={getNativeLiquidGlassClassName({
+                variant: 'obsidian-gold',
+                relief: 'recessed',
+                polished: true,
               })}
+              style={getNativeLiquidGlassStyle({
+                variant: 'obsidian-gold',
+                relief: 'recessed',
+                polished: true,
+                borderRadius: 12,
+                borderWidth: 1.25,
+                rimGap: 3,
+              })}
+              sx={{
+                p: 1.5,
+                overflow: 'hidden',
+              }}
             >
               <Stack
                 direction="row"
@@ -393,8 +406,8 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                     px: 1.1,
                     py: 0.55,
                     borderRadius: '8px',
-                    bgcolor: 'rgba(255, 255, 255, 0.045)',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    bgcolor: 'rgba(var(--palette-common-whiteChannel) / 0.045)',
+                    border: '1px solid rgba(var(--palette-common-whiteChannel) / 0.08)',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 1,
@@ -444,8 +457,8 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                     px: 1.1,
                     py: 0.55,
                     borderRadius: '8px',
-                    bgcolor: 'rgba(255, 255, 255, 0.045)',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    bgcolor: 'rgba(var(--palette-common-whiteChannel) / 0.045)',
+                    border: '1px solid rgba(var(--palette-common-whiteChannel) / 0.08)',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 1,
@@ -506,10 +519,10 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                     fontSize: '0.72rem',
                     fontWeight: 700,
                     color: 'primary.light',
-                    bgcolor: 'rgba(240, 185, 11, 0.12)',
-                    border: '1px solid rgba(240, 185, 11, 0.32)',
+                    bgcolor: 'rgba(var(--palette-primary-mainChannel) / 0.12)',
+                    border: '1px solid rgba(var(--palette-primary-mainChannel) / 0.32)',
                     '&:hover': {
-                      bgcolor: 'rgba(240, 185, 11, 0.22)',
+                      bgcolor: 'rgba(var(--palette-primary-mainChannel) / 0.22)',
                       borderColor: 'primary.light',
                     },
                   }}
@@ -563,7 +576,6 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
                       border: active
                         ? `1px solid ${varAlpha(theme.vars.palette.primary.mainChannel, 0.36)}`
                         : '1px solid transparent',
-                      transition: 'all 180ms ease',
                       '&:hover': {
                         color: 'text.primary',
                         bgcolor: active
@@ -639,7 +651,6 @@ export function AccountDrawer({ items = DEFAULT_ACCOUNT_ITEMS, sx, ...other }: A
               color: 'error.main',
               bgcolor: varAlpha(theme.vars.palette.error.mainChannel, 0.14),
               border: `1px solid ${varAlpha(theme.vars.palette.error.mainChannel, 0.34)}`,
-              transition: 'all 180ms ease',
               '&:hover': {
                 bgcolor: varAlpha(theme.vars.palette.error.mainChannel, 0.22),
                 borderColor: 'error.main',
