@@ -1,13 +1,21 @@
 import type { ReactNode, CSSProperties, HTMLAttributes } from 'react';
+import type { ThemeGemstoneKey, ThemeLiquidGlassVariant } from 'src/theme/native';
 
 import React from 'react';
 
 import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
 
+import {
+  getNativeLiquidGlassStyle,
+  getNativeGemAccentClassName,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
+
 // ----------------------------------------------------------------------
 // #04 — DividerSurfaceCard (variant: 'divider-surface')
-// 100% Código Nativo HTML5 (<article>, <div>, <hr>) + CSS Variables (Zero @mui/material):
+// 100% Código Nativo HTML5 (<article>, <div>, <hr>) + CSS Variables (Zero frameworks externos):
 // 1 Único Card (20px -> p: 16px -> gap: 14px): Superfície contínua segmentada por <hr> + Callout + Lista
+// Hierarquia Tema V1: Camada 1 (elevated) na casca, Camada 2 (recessed) no callout, Camada 3 na régua gemológica
 // ----------------------------------------------------------------------
 
 export interface DividerSurfaceCardProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
@@ -16,6 +24,10 @@ export interface DividerSurfaceCardProps extends Omit<HTMLAttributes<HTMLElement
   subtitle?: ReactNode;
   headerAction?: ReactNode;
   callout?: ReactNode;
+  glassVariant?: ThemeLiquidGlassVariant;
+  calloutVariant?: ThemeLiquidGlassVariant;
+  gem?: ThemeGemstoneKey;
+  polished?: boolean;
   headerStyle?: CSSProperties;
   calloutStyle?: CSSProperties;
   bodyStyle?: CSSProperties;
@@ -28,6 +40,10 @@ export function DividerSurfaceCard({
   subtitle,
   headerAction,
   callout,
+  glassVariant = 'crystal',
+  calloutVariant = 'smoked-gold',
+  gem = 'ouro',
+  polished = true,
   headerStyle,
   calloutStyle,
   bodyStyle,
@@ -36,9 +52,36 @@ export function DividerSurfaceCard({
   className,
   ...other
 }: DividerSurfaceCardProps) {
-  const outerClass = ['devos-native-card', 'devos-liquid-glass', className ?? '']
-    .filter(Boolean)
-    .join(' ');
+  const outerClass = getNativeLiquidGlassClassName({
+    variant: glassVariant,
+    relief: 'elevated',
+    polished,
+    className: ['devos-native-card', className ?? ''].filter(Boolean).join(' '),
+  });
+
+  const outerGlassStyle = getNativeLiquidGlassStyle({
+    variant: glassVariant,
+    relief: 'elevated',
+    polished,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    rimGap: 3,
+  }) as CSSProperties;
+
+  const calloutClass = getNativeLiquidGlassClassName({
+    variant: calloutVariant,
+    relief: 'recessed',
+    polished,
+  });
+
+  const calloutGlassStyle = getNativeLiquidGlassStyle({
+    variant: calloutVariant,
+    relief: 'recessed',
+    polished,
+    borderRadius: 12,
+    borderWidth: 1.25,
+    rimGap: 3,
+  }) as CSSProperties;
 
   const dividerStyle: CSSProperties = {
     border: 'none',
@@ -53,7 +96,7 @@ export function DividerSurfaceCard({
       data-card-frame-variant="divider-surface"
       className={outerClass}
       style={{
-        ['--glass-radius' as string]: '20px',
+        ...outerGlassStyle,
         padding: '16px',
         borderRadius: '20px',
         height: '100%',
@@ -77,18 +120,16 @@ export function DividerSurfaceCard({
         />
       </div>
 
-      <hr style={dividerStyle} />
+      <div className={getNativeGemAccentClassName(gem, 'rule')} aria-hidden="true" />
 
-      {/* Divisão 2: Callout / Bio Slot (R = 12px) */}
+      {/* Divisão 2: Callout / Bio Slot Rebaixado (Camada 2 · R = 12px) */}
       {callout && (
         <>
           <div
+            className={calloutClass}
             style={{
+              ...calloutGlassStyle,
               padding: '12px 14px',
-              borderRadius: '12px',
-              backgroundColor: 'var(--surfaces-glassOverlay)',
-              border: '1px solid var(--borders-subtle)',
-              borderLeft: '4px solid var(--palette-primary-main)',
               ...calloutStyle,
             }}
           >
