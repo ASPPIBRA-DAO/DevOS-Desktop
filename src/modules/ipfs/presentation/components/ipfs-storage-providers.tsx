@@ -11,7 +11,11 @@ import { alpha, useTheme } from '@mui/material/styles';
 import LinearProgress from '@mui/material/LinearProgress';
 
 import { Iconify } from 'src/shared/components/iconify';
-import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
+
+import {
+  getNativeLiquidGlassStyle,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
 
 // ----------------------------------------------------------------------
 // Tipos públicos dos cards de armazenamento
@@ -257,13 +261,23 @@ export function IpfsStorageProviders({
                   onSelectProvider(item.id);
                 }
               }}
-              sx={[
-                getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
-                {
-                  p: 3,
-                  cursor: onSelectProvider ? 'pointer' : 'default',
-                },
-              ]}
+              className={getNativeLiquidGlassClassName({
+                variant: 'crystal',
+                relief: 'elevated',
+                polished: true,
+              })}
+              style={getNativeLiquidGlassStyle({
+                variant: 'crystal',
+                relief: 'elevated',
+                polished: true,
+                borderRadius: 20,
+                borderWidth: 1.5,
+                rimGap: 3,
+              })}
+              sx={{
+                p: 3,
+                cursor: onSelectProvider ? 'pointer' : 'default',
+              }}
             >
               {/* Topo: Logo original à esquerda + Menu ⋮ à direita */}
               <Stack
