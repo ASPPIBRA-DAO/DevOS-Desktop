@@ -7,6 +7,7 @@ import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
 import { themeConfig } from '../../theme-config';
 import { typographyCssVars } from '../typography';
+import { buildNativeGemstoneCssVars } from '../../native/native-theme-vars';
 
 // ----------------------------------------------------------------------
 
@@ -34,7 +35,10 @@ export const components: Components<Theme> = {
   // =========================================================================
   MuiCssBaseline: {
     styleOverrides: {
-      ':root': typographyCssVars,
+      ':root': {
+        ...typographyCssVars,
+        ...buildNativeGemstoneCssVars(),
+      },
       '*:focus-visible': {
         outline: '2px solid var(--borders-focus)',
         outlineOffset: '2px',
@@ -68,7 +72,7 @@ export const components: Components<Theme> = {
           WebkitBackdropFilter: 'none',
           border: `1px solid ${theme.vars?.borders?.subtle ?? themeConfig.borders.light.subtle}`,
           boxShadow:
-            '0 4px 14px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
+            '0 4px 14px -6px rgba(var(--palette-grey-900Channel) / 0.08), inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.9)',
           '&::before, &::after': {
             display: 'none',
           },
@@ -77,7 +81,7 @@ export const components: Components<Theme> = {
             backgroundImage: 'none',
             border: `1px solid ${themeConfig.borders.dark.subtle}`,
             boxShadow:
-              '0 6px 18px -8px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
+              '0 6px 18px -8px rgba(var(--palette-common-blackChannel) / 0.52), inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.08)',
           }),
         },
         '@media print': {
@@ -169,14 +173,14 @@ export const components: Components<Theme> = {
             backgroundColor: themeConfig.palette.primary.main,
             color: themeConfig.palette.primary.contrastText,
             fontWeight: 800,
-            border: '1px solid rgba(180, 134, 11, 0.45)',
+            border: '1px solid rgba(var(--palette-primary-darkChannel) / 0.45)',
             boxShadow:
-              '0 6px 16px -6px rgba(240, 185, 11, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.72), inset 0 -1px 0 rgba(161, 98, 7, 0.22)',
+              '0 6px 16px -6px rgba(var(--palette-primary-mainChannel) / 0.48), inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.72), inset 0 -1px 0 rgba(var(--palette-primary-darkerChannel) / 0.22)',
             '&:hover': {
               background: theme.vars?.gradients?.primaryHover ?? themeConfig.gradients.primaryHover,
               backgroundColor: themeConfig.palette.primary.light,
               boxShadow:
-                '0 10px 22px -6px rgba(240, 185, 11, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.85)',
+                '0 10px 22px -6px rgba(var(--palette-primary-mainChannel) / 0.62), inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.85)',
             },
           }),
           '&.Mui-disabled': {
@@ -226,7 +230,7 @@ export const components: Components<Theme> = {
             background: theme.vars?.gradients?.primary ?? themeConfig.gradients.primary,
             backgroundColor: themeConfig.palette.primary.main,
             color: themeConfig.palette.primary.contrastText,
-            boxShadow: '0 8px 18px -4px rgba(240, 185, 11, 0.48)',
+            boxShadow: '0 8px 18px -4px rgba(var(--palette-primary-mainChannel) / 0.48)',
             '&:hover': {
               background: theme.vars?.gradients?.primaryHover ?? themeConfig.gradients.primaryHover,
               backgroundColor: themeConfig.palette.primary.light,
