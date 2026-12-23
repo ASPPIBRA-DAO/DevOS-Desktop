@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import React from 'react';
 import path from 'node:path';
+import { MemoryRouter } from 'react-router';
 import { varAlpha } from 'minimal-shared/utils';
 import { renderToString } from 'react-dom/server';
 import { it, expect, describe, afterEach, beforeEach } from 'vitest';
@@ -21,6 +22,7 @@ import OutlinedInput from '@mui/material/OutlinedInput';
 
 import { SettingsButton } from 'src/app/layouts/components/settings-button';
 import { ErrorBoundary, GlobalErrorBoundary } from 'src/app/providers/error-boundary';
+import { CockpitDashboardPage } from 'src/app/editions/cockpit/cockpit-dashboard-page';
 import { AuthCenteredContent } from 'src/app/layouts/authentication/auth-centered/content';
 import { AuthGlobeBackground } from 'src/app/layouts/authentication/auth-centered/globe-background';
 
@@ -37,6 +39,11 @@ import { SurfaceCardHeader } from 'src/shared/components/surface-card-header';
 import { ConfirmDialog } from 'src/shared/components/custom-dialog/confirm-dialog';
 import { FiltersResult } from 'src/shared/components/filters-result/filters-result';
 import {
+  DoubleSlotCard,
+  HeaderSlotCard,
+  DividerSurfaceCard,
+} from 'src/shared/components/cards';
+import {
   TableHeadCustom,
   TableSelectedAction,
   TablePaginationCustom,
@@ -50,6 +57,8 @@ import {
 
 import { Label } from 'src/components/label';
 import * as ThemePublicExports from 'src/theme';
+import { ChatPage } from 'src/pages/devos/chat-page';
+import { UserWalletPage } from 'src/pages/user/wallet';
 import {
   softStyles,
   paperStyles,
@@ -70,6 +79,15 @@ import {
   getCarbonTextureSx,
   carbonTextureVariants,
 } from 'src/theme';
+import {
+  GEMSTONE_KEYS,
+  LIQUID_GLASS_VARIANTS,
+  resolveLiquidGlassValues,
+  getNativeLiquidGlassStyle,
+  buildNativeGemstoneCssVars,
+  getNativeGemAccentClassName,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
 import {
   useSettingsContext,
   SETTINGS_STORAGE_KEY,
@@ -1887,10 +1905,12 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       // theme-config.ts e src/theme/native/* devem ter ZERO referências a @mui (nem mesmo import type)
       for (const strictPurePath of [
         'src/theme/theme-config.ts',
+        'src/theme/native/index.ts',
         'src/theme/native/native-types.ts',
         'src/theme/native/native-carbon.ts',
         'src/theme/native/native-theme-utils.ts',
         'src/theme/native/native-theme-vars.ts',
+        'src/theme/native/native-liquid-glass.ts',
       ]) {
         const source = fs.readFileSync(path.join(rootDir, strictPurePath), 'utf-8');
         expect(source).not.toContain('@mui/');
@@ -2198,6 +2218,339 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
           expect(htmlIconBtn).toContain('devos-skeuo-ib__spinner');
         }
       });
+    });
+  });
+
+  // =========================================================================
+  // 14. TEMA V1 — Vidro Cristal + Gemas Brasileiras (11 Acabamentos Aro Duplo 3px)
+  // =========================================================================
+  describe('14. TEMA V1 — Vidro Cristal + Gemas Brasileiras (11 Acabamentos Aro Duplo 3px, Polaridade Adaptativa, Relevos e Pureza Nativa)', () => {
+    it('V1.1: deve definir as 5 gemas brasileiras no SSOT (themeConfig.gemstones) e emitir todos os canais RGB --gem-* com contraste acessível em Light e Dark', () => {
+      expect(GEMSTONE_KEYS).toEqual(['ouro', 'paraiba', 'skyblue', 'indicolita', 'ametista']);
+
+      expect(themeConfig.gemstones.ouro).toEqual({
+        lighter: '#FFF8D6',
+        light: '#FCD535',
+        main: '#F0B90B',
+        dark: '#C99400',
+        darker: '#7A5900',
+      });
+      expect(themeConfig.gemstones.paraiba).toEqual({
+        lighter: '#CCFFFA',
+        light: '#48F5E8',
+        main: '#00D4C6',
+        dark: '#008482',
+        darker: '#004A4E',
+      });
+      expect(themeConfig.gemstones.skyblue).toEqual({
+        lighter: '#E0F6FF',
+        light: '#7AD4FF',
+        main: '#2EA8EE',
+        dark: '#0E6CAC',
+        darker: '#083E6C',
+      });
+      expect(themeConfig.gemstones.indicolita).toEqual({
+        lighter: '#CCE0FF',
+        light: '#609AFF',
+        main: '#205EDA',
+        dark: '#103898',
+        darker: '#081C58',
+      });
+      expect(themeConfig.gemstones.ametista).toEqual({
+        lighter: '#EFD6FF',
+        light: '#C684FF',
+        main: '#8E33FF',
+        dark: '#5E22BA',
+        darker: '#341070',
+      });
+
+      const gemVars = buildNativeGemstoneCssVars();
+      expect(gemVars['--gem-ouro-main']).toBe('240 185 11');
+      expect(gemVars['--gem-paraiba-lighter']).toBe('204 255 250');
+      expect(gemVars['--gem-paraiba-light']).toBe('72 245 232');
+      expect(gemVars['--gem-paraiba-main']).toBe('0 212 198');
+      expect(gemVars['--gem-paraiba-dark']).toBe('0 132 130');
+      expect(gemVars['--gem-paraiba-darker']).toBe('0 74 78');
+      expect(gemVars['--gem-skyblue-main']).toBe('46 168 238');
+      expect(gemVars['--gem-skyblue-darker']).toBe('8 62 108');
+      expect(gemVars['--gem-indicolita-main']).toBe('32 94 218');
+      expect(gemVars['--gem-indicolita-darker']).toBe('8 28 88');
+      expect(gemVars['--gem-ametista-dark']).toBe('94 34 186');
+      expect(gemVars['--gem-ametista-darker']).toBe('52 16 112');
+      expect(gemVars['--gem-main']).toBe('240 185 11');
+
+      const lightVars = ThemePublicExports.buildNativeSchemeCssVars('light');
+      const darkVars = ThemePublicExports.buildNativeSchemeCssVars('dark');
+      for (const gem of GEMSTONE_KEYS) {
+        for (const shade of ['lighter', 'light', 'main', 'dark', 'darker'] as const) {
+          expect(lightVars[`--gem-${gem}-${shade}`]).toBeDefined();
+          expect(darkVars[`--gem-${gem}-${shade}`]).toBe(lightVars[`--gem-${gem}-${shade}`]);
+        }
+
+        // Contraste acessível dos acentos gemológicos: light sobre fundo escuro (#0B0E11) e darker sobre branco (#FFFFFF)
+        expect(
+          getContrastRatio(themeConfig.gemstones[gem].light, themeConfig.palette.background.dark.default),
+          `Contraste Dark insuficiente para gema ${gem}`
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          getContrastRatio(themeConfig.gemstones[gem].darker, themeConfig.palette.common.white),
+          `Contraste Light insuficiente para gema ${gem}`
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('V1.2: deve resolver os 11 acabamentos oficiais de vidro V1 com Aro Duplo 3px, Polimento Safira + Bisel 3D e relevos elevated/recessed', () => {
+      expect(LIQUID_GLASS_VARIANTS).toEqual([
+        'crystal',
+        'smoked-gold',
+        'obsidian',
+        'obsidian-gold',
+        'inner-gold',
+        'bicolor',
+        'paraiba',
+        'skyblue',
+        'indicolita',
+        'ametista',
+        'alexandrita',
+      ]);
+      expect(LIQUID_GLASS_VARIANTS).toHaveLength(11);
+
+      expect(themeConfig.liquidGlass.defaults).toEqual({
+        borderRadius: 20,
+        borderWidth: 1.5,
+        rimGap: 3,
+      });
+
+      const expectedClassTokens: Record<(typeof LIQUID_GLASS_VARIANTS)[number], string[]> = {
+        crystal: ['devos-liquid-glass', 'devos-liquid-glass--crystal', 'devos-liquid-glass--polished'],
+        'smoked-gold': ['devos-liquid-glass', 'devos-liquid-glass--smoked-gold', 'devos-liquid-glass--polished'],
+        obsidian: [
+          'devos-liquid-glass',
+          'devos-liquid-glass--obsidian',
+          'devos-liquid-glass--dark-surface',
+          'devos-liquid-glass--polished',
+        ],
+        'obsidian-gold': [
+          'devos-liquid-glass',
+          'devos-liquid-glass--obsidian-gold',
+          'devos-gem--ouro',
+          'devos-liquid-glass--dark-surface',
+          'devos-liquid-glass--polished',
+        ],
+        'inner-gold': ['devos-liquid-glass', 'devos-liquid-glass--inner-gold', 'devos-liquid-glass--polished'],
+        bicolor: ['devos-liquid-glass', 'devos-liquid-glass--bicolor', 'devos-liquid-glass--polished'],
+        paraiba: ['devos-liquid-glass', 'devos-liquid-glass--gem', 'devos-gem--paraiba', 'devos-liquid-glass--polished'],
+        skyblue: ['devos-liquid-glass', 'devos-liquid-glass--gem', 'devos-gem--skyblue', 'devos-liquid-glass--polished'],
+        indicolita: [
+          'devos-liquid-glass',
+          'devos-liquid-glass--gem',
+          'devos-gem--indicolita',
+          'devos-liquid-glass--polished',
+        ],
+        ametista: ['devos-liquid-glass', 'devos-liquid-glass--gem', 'devos-gem--ametista', 'devos-liquid-glass--polished'],
+        alexandrita: [
+          'devos-liquid-glass',
+          'devos-liquid-glass--alexandrita',
+          'devos-gem--paraiba',
+          'devos-liquid-glass--polished',
+        ],
+      };
+
+      for (const variant of LIQUID_GLASS_VARIANTS) {
+        const elevatedClass = getNativeLiquidGlassClassName({ variant, relief: 'elevated' });
+        for (const token of expectedClassTokens[variant]) {
+          expect(elevatedClass).toContain(token);
+        }
+        expect(elevatedClass).not.toContain('devos-liquid-glass--recessed');
+
+        const recessedClass = getNativeLiquidGlassClassName({
+          variant,
+          relief: 'recessed',
+          polished: false,
+          enableBlur: false,
+          singleRim: true,
+        });
+        expect(recessedClass).toContain('devos-liquid-glass--recessed');
+        expect(recessedClass).toContain('devos-liquid-glass--no-blur');
+        expect(recessedClass).toContain('devos-liquid-glass--single-rim');
+        expect(recessedClass).not.toContain('devos-liquid-glass--polished');
+
+        const noRimClass = getNativeLiquidGlassClassName({ variant, disableRim: true });
+        expect(noRimClass).toContain('devos-liquid-glass--no-rim');
+
+        const styleObj = getNativeLiquidGlassStyle({ variant, borderRadius: 20, borderWidth: 1.5, rimGap: 3 });
+        expect(styleObj['--glass-radius']).toBe('20px');
+        expect(styleObj['--glass-border-width']).toBe('1.5px');
+        expect(styleObj['--glass-rim-gap']).toBe('3px');
+        expect(styleObj.position).toBe('relative');
+        expect(styleObj.isolation).toBe('isolate');
+        expect(styleObj.border).toBe('none');
+
+        const resolved = resolveLiquidGlassValues({ variant });
+        expect(resolved.variant).toBe(variant);
+        expect(resolved.rimGapValue).toBe('3px');
+        expect(resolved.innerRadiusValue).toBe('17px');
+        expect(resolved.isDarkSurface).toBe(variant === 'obsidian' || variant === 'obsidian-gold');
+      }
+
+      expect(getNativeGemAccentClassName('paraiba', 'text')).toBe(
+        'devos-gem--paraiba devos-gem-accent-text'
+      );
+      expect(getNativeGemAccentClassName('ametista', 'tag')).toBe(
+        'devos-gem--ametista devos-gem-accent-tag'
+      );
+      expect(getNativeGemAccentClassName('ouro', 'rule')).toBe(
+        'devos-gem--ouro devos-gem-accent-rule'
+      );
+    });
+
+    it('V1.3: deve comprovar polaridade adaptativa Light/Dark de crystal, ótica completa em src/global.css, zero hex literal e zero animações no vidro V1', () => {
+      // Polaridade adaptativa: Light luminoso vs Dark profundidade obsidiana sem névoa leitosa
+      expect(themeConfig.liquidGlass.light.background).toContain('--palette-common-whiteChannel');
+      expect(themeConfig.liquidGlass.dark.background).toContain('--palette-grey-900Channel');
+      expect(themeConfig.liquidGlass.dark.background).toContain('--palette-common-blackChannel');
+      expect(themeConfig.liquidGlass.light.background).not.toBe(
+        themeConfig.liquidGlass.dark.background
+      );
+      expect(themeConfig.liquidGlass.light.rimBackground).not.toBe(
+        themeConfig.liquidGlass.dark.rimBackground
+      );
+
+      const globalCss = fs.readFileSync(path.join(process.cwd(), 'src/global.css'), 'utf-8');
+
+      const requiredSelectors = [
+        '.devos-liquid-glass',
+        '.devos-liquid-glass--no-blur',
+        '.devos-liquid-glass--polished::before',
+        '.devos-liquid-glass--polished::after',
+        '.devos-liquid-glass--single-rim::before',
+        '.devos-liquid-glass--no-rim::before',
+        '.devos-gem--ouro',
+        '.devos-gem--paraiba',
+        '.devos-gem--skyblue',
+        '.devos-gem--indicolita',
+        '.devos-gem--ametista',
+        '.devos-gem-accent-text',
+        '.devos-gem-accent-tag',
+        '.devos-gem-accent-rule',
+        '.devos-liquid-glass--dark-surface',
+        '.devos-liquid-glass--crystal',
+        "[data-color-scheme='dark'] .devos-liquid-glass--crystal",
+        '.devos-liquid-glass--smoked-gold',
+        '.devos-liquid-glass--obsidian',
+        '.devos-liquid-glass--obsidian-gold',
+        '.devos-liquid-glass--inner-gold',
+        '.devos-liquid-glass--bicolor',
+        '.devos-liquid-glass--gem',
+        '.devos-liquid-glass--alexandrita',
+        '.devos-liquid-glass--recessed',
+        '@media (prefers-reduced-transparency: reduce)',
+      ];
+
+      for (const selector of requiredSelectors) {
+        expect(globalCss, `Seletor V1 ausente em src/global.css: ${selector}`).toContain(selector);
+      }
+
+      // Zero hexadecimais e zero animações no bloco de vidro V1 em src/global.css
+      expect(globalCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(globalCss).not.toContain('@keyframes');
+      const liquidGlassCssSection = globalCss.slice(globalCss.indexOf('.devos-liquid-glass'));
+      expect(liquidGlassCssSection).not.toMatch(/\btransition\s*:/);
+      expect(liquidGlassCssSection).not.toMatch(/\banimation\s*:/);
+    });
+
+    it('V1.4: deve comprovar 100% de pureza nativa (zero @mui/*, @emotion/*, minimal-shared e zero hex) em src/theme/native/*, cards nativos e páginas V1 de Node e Cockpit', () => {
+      const rootDir = process.cwd();
+      const nativeThemeDir = path.join(rootDir, 'src/theme/native');
+      const nativeThemeFiles = fs
+        .readdirSync(nativeThemeDir)
+        .filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'))
+        .map((f) => `src/theme/native/${f}`);
+
+      const v1NativeUiFiles = [
+        ...nativeThemeFiles,
+        'src/shared/components/cards/double-slot-card.tsx',
+        'src/shared/components/cards/header-slot-card.tsx',
+        'src/shared/components/cards/divider-surface-card.tsx',
+        'src/shared/components/cards/open-frame-card.tsx',
+        'src/pages/user/wallet.tsx',
+        'src/pages/devos/chat-page.tsx',
+        'src/app/editions/cockpit/cockpit-dashboard-page.tsx',
+        'src/app/editions/node/components/app-ecosystem-numbers.tsx',
+        'src/app/editions/node/components/app-governance-highlight.tsx',
+      ];
+
+      for (const relPath of v1NativeUiFiles) {
+        const src = fs.readFileSync(path.join(rootDir, relPath), 'utf-8');
+        expect(src, `@mui proibido em ${relPath}`).not.toContain('@mui/');
+        expect(src, `@emotion proibido em ${relPath}`).not.toContain('@emotion/');
+        expect(src, `minimal-shared proibido em ${relPath}`).not.toContain('minimal-shared');
+        expect(src, `Hex literal proibido em ${relPath}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      }
+
+      // Renderização real da hierarquia de 3 camadas nos cards e páginas Node & Cockpit
+      const cardsHtml = renderToString(
+        <div>
+          <DoubleSlotCard
+            icon="solar:shield-check-bold-duotone"
+            title="Casca Carbono + Slots Recessed"
+            surfaceScheme="carbon-frame"
+            slotGlassVariant="obsidian-gold"
+          >
+            <span>Corpo Slot</span>
+          </DoubleSlotCard>
+          <DoubleSlotCard
+            icon="solar:shield-check-bold-duotone"
+            title="Casca Vidro Paraíba"
+            surfaceScheme="glass-frame"
+            glassVariant="paraiba"
+          >
+            <span>Corpo Carbono</span>
+          </DoubleSlotCard>
+          <HeaderSlotCard
+            icon="solar:shield-check-bold-duotone"
+            title="Header Slot Alexandrita"
+            glassVariant="alexandrita"
+          >
+            <span>Conteúdo</span>
+          </HeaderSlotCard>
+          <DividerSurfaceCard
+            icon="solar:shield-check-bold-duotone"
+            title="Divider Indicolita"
+            glassVariant="indicolita"
+            calloutVariant="skyblue"
+            gem="indicolita"
+            callout={<span>Resumo</span>}
+          >
+            <span>Metadados</span>
+          </DividerSurfaceCard>
+        </div>
+      );
+
+      expect(cardsHtml).toContain('devos-liquid-glass--obsidian-gold');
+      expect(cardsHtml).toContain('devos-liquid-glass--recessed');
+      expect(cardsHtml).toContain('devos-gem--paraiba');
+      expect(cardsHtml).toContain('devos-liquid-glass--alexandrita');
+      expect(cardsHtml).toContain('devos-gem--indicolita');
+      expect(cardsHtml).toContain('devos-gem--skyblue');
+      expect(cardsHtml).toContain('devos-gem-accent-rule');
+
+      const screensHtml = renderToString(
+        <MemoryRouter>
+          <UserWalletPage />
+          <ChatPage />
+          <CockpitDashboardPage />
+        </MemoryRouter>
+      );
+
+      expect(screensHtml).toContain('Carteira');
+      expect(screensHtml).toContain('Chat');
+      expect(screensHtml).toContain('DevOS Admin');
+      expect(screensHtml).toContain('devos-liquid-glass--crystal');
+      expect(screensHtml).toContain('devos-liquid-glass--polished');
+      expect(screensHtml).toContain('devos-liquid-glass--recessed');
+      expect(screensHtml).toContain('devos-gem-accent-tag');
+      expect(screensHtml).toContain('devos-gem-accent-rule');
     });
   });
 });
