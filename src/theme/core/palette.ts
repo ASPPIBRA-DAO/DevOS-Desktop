@@ -146,21 +146,30 @@ export const gemstones = {
   ametista: createNativePaletteChannel(themeConfig.gemstones.ametista),
 };
 
+const ACTION_OPACITIES = {
+  hover: 0.08,
+  selected: 0.16,
+  focus: 0.24,
+  activated: 0.12,
+  disabled: 0.48,
+  disabledBackground: 0.24,
+} as const;
+
 /**
  * Action tokens
  */
 export const action = (mode: 'light' | 'dark'): Partial<TypeAction> => ({
   active: mode === 'light' ? grey[600] : grey[500],
-  hover: nativeVarAlpha(grey['500Channel'], 0.08),
-  selected: nativeVarAlpha(grey['500Channel'], 0.16),
-  focus: nativeVarAlpha(grey['500Channel'], 0.24),
-  disabled: nativeVarAlpha(grey['500Channel'], 0.8),
-  disabledBackground: nativeVarAlpha(grey['500Channel'], 0.24),
-  hoverOpacity: 0.08,
-  selectedOpacity: 0.08,
-  focusOpacity: 0.12,
-  activatedOpacity: 0.12,
-  disabledOpacity: 0.48,
+  hover: nativeVarAlpha(grey['500Channel'], ACTION_OPACITIES.hover),
+  selected: nativeVarAlpha(grey['500Channel'], ACTION_OPACITIES.selected),
+  focus: nativeVarAlpha(grey['500Channel'], ACTION_OPACITIES.focus),
+  disabled: nativeVarAlpha(grey['500Channel'], ACTION_OPACITIES.disabled),
+  disabledBackground: nativeVarAlpha(grey['500Channel'], ACTION_OPACITIES.disabledBackground),
+  hoverOpacity: ACTION_OPACITIES.hover,
+  selectedOpacity: ACTION_OPACITIES.selected,
+  focusOpacity: ACTION_OPACITIES.focus,
+  activatedOpacity: ACTION_OPACITIES.activated,
+  disabledOpacity: ACTION_OPACITIES.disabled,
 });
 
 /**
