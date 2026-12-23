@@ -1,12 +1,12 @@
-import type { ThemeColorScheme } from './native-types';
+import type { ThemeGemstoneKey, ThemeColorScheme, ThemeGemstoneScale } from './native-types';
 
 import { opacity } from '../core/opacity';
 import { shadows } from '../core/shadows';
 import { themeConfig } from '../theme-config';
 import { customShadows } from '../core/custom-shadows';
 import { typographyCssVars } from '../core/typography';
-import { nativePxToRem, nativeBreakpointUp } from './native-theme-utils';
 import { borders, palette, surfaces, gradients, liquidGlass } from '../core/palette';
+import { nativePxToRem, nativeBreakpointUp, nativeHexToRgbChannel } from './native-theme-utils';
 
 // ----------------------------------------------------------------------
 // DEVOS DESKTOP — 100% NATIVE CSS VARIABLES & TYPOGRAPHY ENGINE (ZERO MUI)
@@ -44,6 +44,38 @@ function flattenTokenRecord(
   });
 }
 
+const GEMSTONE_SHADES: ReadonlyArray<keyof ThemeGemstoneScale> = [
+  'lighter',
+  'light',
+  'main',
+  'dark',
+  'darker',
+];
+
+/**
+ * Emite os canais RGB gemológicos V1 (`--gem-<nome>-<tom>`) e o padrão institucional (`ouro`)
+ * para `--gem-lighter..darker`, derivados 100% do SSOT `themeConfig.gemstones`.
+ */
+export function buildNativeGemstoneCssVars(): Record<string, string> {
+  const gemVars: Record<string, string> = {};
+  const entries = Object.entries(themeConfig.gemstones) as Array<
+    [ThemeGemstoneKey, ThemeGemstoneScale]
+  >;
+
+  entries.forEach(([gemKey, scale]) => {
+    GEMSTONE_SHADES.forEach((shade) => {
+      gemVars[`--gem-${gemKey}-${shade}`] = nativeHexToRgbChannel(scale[shade]);
+    });
+  });
+
+  // Padrão institucional: Ouro 24k quando nenhum escopo .devos-gem--* explícito for aplicado
+  GEMSTONE_SHADES.forEach((shade) => {
+    gemVars[`--gem-${shade}`] = gemVars[`--gem-ouro-${shade}`];
+  });
+
+  return gemVars;
+}
+
 /**
  * Constrói o mapa completo de CSS Custom Properties canônicas para um esquema ('light' | 'dark'),
  * derivado 100% nativamente de `themeConfig` sem depender de `<ThemeVarsProvider>` ou Emotion.
@@ -62,6 +94,7 @@ export function buildNativeSchemeCssVars(scheme: ThemeColorScheme): Record<strin
   flattenTokenRecord('--borders', borders[scheme], vars);
   flattenTokenRecord('--gradients', gradients[scheme], vars);
   flattenTokenRecord('--liquidGlass', liquidGlass[scheme], vars);
+  Object.assign(vars, buildNativeGemstoneCssVars());
 
   if (schemeShadows) {
     schemeShadows.forEach((shadowValue, index) => {
