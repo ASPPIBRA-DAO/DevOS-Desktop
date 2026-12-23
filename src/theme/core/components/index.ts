@@ -1,12 +1,11 @@
 import type { Theme, Components } from '@mui/material/styles';
 import type { PaletteColorKey } from '../palette';
 
-import { varAlpha } from 'minimal-shared/utils';
-
 import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 
 import { themeConfig } from '../../theme-config';
 import { typographyCssVars } from '../typography';
+import { nativeVarAlpha } from '../../native/native-theme-utils';
 import { buildNativeGemstoneCssVars } from '../../native/native-theme-vars';
 
 // ----------------------------------------------------------------------
@@ -26,8 +25,8 @@ function isSemanticColor(color?: string): color is PaletteColorKey {
 
 /**
  * Agregador oficial de overrides de componentes do MUI.
- * Identidade Visual Oficial: Binance Gold & Carbon + Liquid Glass Estático.
- * Fonte única de verdade: `src/theme/theme-config.ts`.
+ * Identidade Visual Oficial: Tema V1 (Vidro Cristal + Gemas Brasileiras + Ouro 24k).
+ * Fonte única de verdade: `src/theme/theme-config.ts` (100% canais CSS nativos e zero animações).
  */
 export const components: Components<Theme> = {
   // =========================================================================
@@ -56,47 +55,60 @@ export const components: Components<Theme> = {
 
   MuiCard: {
     styleOverrides: {
-      root: ({ theme }) => ({
-        ...getLiquidGlassSx({
-          borderRadius: themeConfig.liquidGlass.defaults.borderRadius,
-          borderWidth: themeConfig.liquidGlass.defaults.borderWidth,
-          enableBlur: true,
-        }),
-        overflow: 'hidden',
-        backgroundColor: 'transparent',
-        '&.MuiPaper-outlined': {
-          backgroundColor:
-            theme.vars?.surfaces?.translucent ?? themeConfig.surfaces.light.translucent,
-          backgroundImage: 'none',
-          backdropFilter: 'none',
-          WebkitBackdropFilter: 'none',
-          border: `1px solid ${theme.vars?.borders?.subtle ?? themeConfig.borders.light.subtle}`,
-          boxShadow:
-            '0 4px 14px -6px rgba(var(--palette-grey-900Channel) / 0.08), inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.9)',
-          '&::before, &::after': {
-            display: 'none',
-          },
-          ...theme.applyStyles('dark', {
-            backgroundColor: themeConfig.surfaces.dark.translucent,
-            backgroundImage: 'none',
-            border: `1px solid ${themeConfig.borders.dark.subtle}`,
-            boxShadow:
-              '0 6px 18px -8px rgba(var(--palette-common-blackChannel) / 0.52), inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.08)',
+      root: ({ theme }) => {
+        const grey900Ch =
+          theme.vars?.palette.grey['900Channel'] ?? 'var(--palette-grey-900Channel)';
+        const whiteCh =
+          theme.vars?.palette.common.whiteChannel ?? 'var(--palette-common-whiteChannel)';
+        const blackCh =
+          theme.vars?.palette.common.blackChannel ?? 'var(--palette-common-blackChannel)';
+        const printWhite =
+          theme.vars?.palette.common.white ?? themeConfig.palette.common.white;
+        const printBorder =
+          theme.vars?.palette.grey[300] ?? themeConfig.palette.grey['300'];
+
+        return {
+          ...getLiquidGlassSx({
+            borderRadius: themeConfig.liquidGlass.defaults.borderRadius,
+            borderWidth: themeConfig.liquidGlass.defaults.borderWidth,
+            rimGap: themeConfig.liquidGlass.defaults.rimGap,
+            enableBlur: true,
           }),
-        },
-        '@media print': {
-          background: 'none !important',
-          backgroundImage: 'none !important',
-          backgroundColor: 'rgb(255 255 255) !important',
-          backdropFilter: 'none !important',
-          WebkitBackdropFilter: 'none !important',
-          boxShadow: 'none !important',
-          border: '1px solid rgb(203 213 225) !important',
-          '&::before, &::after': {
-            display: 'none !important',
+          overflow: 'hidden',
+          backgroundColor: 'transparent',
+          '&.MuiPaper-outlined': {
+            backgroundColor:
+              theme.vars?.surfaces?.translucent ?? themeConfig.surfaces.light.translucent,
+            backgroundImage: 'none',
+            backdropFilter: 'none',
+            WebkitBackdropFilter: 'none',
+            border: `1px solid ${theme.vars?.borders?.subtle ?? themeConfig.borders.light.subtle}`,
+            boxShadow: `0 4px 14px -6px ${nativeVarAlpha(grey900Ch, 0.08)}, inset 0 1px 0 ${nativeVarAlpha(whiteCh, 0.9)}`,
+            '&::before, &::after': {
+              display: 'none',
+            },
+            ...theme.applyStyles('dark', {
+              backgroundColor:
+                theme.vars?.surfaces?.translucent ?? themeConfig.surfaces.dark.translucent,
+              backgroundImage: 'none',
+              border: `1px solid ${theme.vars?.borders?.subtle ?? themeConfig.borders.dark.subtle}`,
+              boxShadow: `0 6px 18px -8px ${nativeVarAlpha(blackCh, 0.52)}, inset 0 1px 0 ${nativeVarAlpha(whiteCh, 0.08)}`,
+            }),
           },
-        },
-      }),
+          '@media print': {
+            background: 'none !important',
+            backgroundImage: 'none !important',
+            backgroundColor: `${printWhite} !important`,
+            backdropFilter: 'none !important',
+            WebkitBackdropFilter: 'none !important',
+            boxShadow: 'none !important',
+            border: `1px solid ${printBorder} !important`,
+            '&::before, &::after': {
+              display: 'none !important',
+            },
+          },
+        };
+      },
     },
   },
 
@@ -106,6 +118,7 @@ export const components: Components<Theme> = {
         ...getLiquidGlassSx({
           borderRadius: themeConfig.liquidGlass.defaults.borderRadius,
           borderWidth: themeConfig.liquidGlass.defaults.borderWidth,
+          rimGap: themeConfig.liquidGlass.defaults.rimGap,
           enableBlur: true,
         }),
         backgroundImage: 'none',
@@ -158,29 +171,40 @@ export const components: Components<Theme> = {
       contained: ({ theme, ownerState }) => {
         const colorKey = isSemanticColor(ownerState.color) ? ownerState.color : undefined;
         const isGoldBullion = colorKey === 'primary' || colorKey === 'warning';
+        const paletteVars = colorKey ? theme.vars?.palette[colorKey] : undefined;
+        const paletteStatic = colorKey ? theme.palette[colorKey] : undefined;
+
+        const primaryVars = theme.vars?.palette.primary;
+        const primaryMainCh =
+          primaryVars?.mainChannel ?? 'var(--palette-primary-mainChannel)';
+        const primaryDarkCh =
+          primaryVars?.darkChannel ?? 'var(--palette-primary-darkChannel)';
+        const primaryDarkerCh =
+          primaryVars?.darkerChannel ?? 'var(--palette-primary-darkerChannel)';
+        const whiteCh =
+          theme.vars?.palette.common.whiteChannel ?? 'var(--palette-common-whiteChannel)';
 
         return {
-          ...(colorKey && {
-            backgroundColor: theme.palette[colorKey].main,
-            color: theme.palette[colorKey].contrastText,
-            fontWeight: 700,
-            '&:hover': {
-              backgroundColor: theme.palette[colorKey].dark,
-            },
-          }),
+          ...(colorKey &&
+            paletteStatic && {
+              backgroundColor: paletteVars?.main ?? paletteStatic.main,
+              color: paletteVars?.contrastText ?? paletteStatic.contrastText,
+              fontWeight: 700,
+              '&:hover': {
+                backgroundColor: paletteVars?.dark ?? paletteStatic.dark,
+              },
+            }),
           ...(isGoldBullion && {
             background: theme.vars?.gradients?.primary ?? themeConfig.gradients.primary,
-            backgroundColor: themeConfig.palette.primary.main,
-            color: themeConfig.palette.primary.contrastText,
+            backgroundColor: primaryVars?.main ?? themeConfig.palette.primary.main,
+            color: primaryVars?.contrastText ?? themeConfig.palette.primary.contrastText,
             fontWeight: 800,
-            border: '1px solid rgba(var(--palette-primary-darkChannel) / 0.45)',
-            boxShadow:
-              '0 6px 16px -6px rgba(var(--palette-primary-mainChannel) / 0.48), inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.72), inset 0 -1px 0 rgba(var(--palette-primary-darkerChannel) / 0.22)',
+            border: `1px solid ${nativeVarAlpha(primaryDarkCh, 0.45)}`,
+            boxShadow: `0 6px 16px -6px ${nativeVarAlpha(primaryMainCh, 0.48)}, inset 0 1px 0 ${nativeVarAlpha(whiteCh, 0.72)}, inset 0 -1px 0 ${nativeVarAlpha(primaryDarkerCh, 0.22)}`,
             '&:hover': {
               background: theme.vars?.gradients?.primaryHover ?? themeConfig.gradients.primaryHover,
-              backgroundColor: themeConfig.palette.primary.light,
-              boxShadow:
-                '0 10px 22px -6px rgba(var(--palette-primary-mainChannel) / 0.62), inset 0 1px 0 rgba(var(--palette-common-whiteChannel) / 0.85)',
+              backgroundColor: primaryVars?.light ?? themeConfig.palette.primary.light,
+              boxShadow: `0 10px 22px -6px ${nativeVarAlpha(primaryMainCh, 0.62)}, inset 0 1px 0 ${nativeVarAlpha(whiteCh, 0.85)}`,
             },
           }),
           '&.Mui-disabled': {
@@ -199,15 +223,9 @@ export const components: Components<Theme> = {
 
   MuiIconButton: {
     styleOverrides: {
-      root: ({ theme }) => ({
+      root: {
         borderRadius: 10,
-        transition: theme.transitions.create([
-          'background-color',
-          'border-color',
-          'color',
-          'box-shadow',
-        ]),
-      }),
+      },
     },
   },
 
@@ -216,24 +234,30 @@ export const components: Components<Theme> = {
       root: ({ theme, ownerState }) => {
         const colorKey = isSemanticColor(ownerState.color) ? ownerState.color : undefined;
         const isGoldBullion = colorKey === 'primary' || colorKey === 'warning';
+        const paletteVars = colorKey ? theme.vars?.palette[colorKey] : undefined;
+        const paletteStatic = colorKey ? theme.palette[colorKey] : undefined;
+        const primaryVars = theme.vars?.palette.primary;
+        const primaryMainCh =
+          primaryVars?.mainChannel ?? 'var(--palette-primary-mainChannel)';
 
         return {
-          ...(colorKey && {
-            backgroundColor: theme.palette[colorKey].main,
-            color: theme.palette[colorKey].contrastText,
-            fontWeight: 700,
-            '&:hover': {
-              backgroundColor: theme.palette[colorKey].dark,
-            },
-          }),
+          ...(colorKey &&
+            paletteStatic && {
+              backgroundColor: paletteVars?.main ?? paletteStatic.main,
+              color: paletteVars?.contrastText ?? paletteStatic.contrastText,
+              fontWeight: 700,
+              '&:hover': {
+                backgroundColor: paletteVars?.dark ?? paletteStatic.dark,
+              },
+            }),
           ...(isGoldBullion && {
             background: theme.vars?.gradients?.primary ?? themeConfig.gradients.primary,
-            backgroundColor: themeConfig.palette.primary.main,
-            color: themeConfig.palette.primary.contrastText,
-            boxShadow: '0 8px 18px -4px rgba(var(--palette-primary-mainChannel) / 0.48)',
+            backgroundColor: primaryVars?.main ?? themeConfig.palette.primary.main,
+            color: primaryVars?.contrastText ?? themeConfig.palette.primary.contrastText,
+            boxShadow: `0 8px 18px -4px ${nativeVarAlpha(primaryMainCh, 0.48)}`,
             '&:hover': {
               background: theme.vars?.gradients?.primaryHover ?? themeConfig.gradients.primaryHover,
-              backgroundColor: themeConfig.palette.primary.light,
+              backgroundColor: primaryVars?.light ?? themeConfig.palette.primary.light,
             },
           }),
           '&.Mui-disabled': {
@@ -375,12 +399,12 @@ export const components: Components<Theme> = {
         fontWeight: 500,
         '&.Mui-selected': {
           backgroundColor: theme.vars
-            ? varAlpha(theme.vars.palette.primary.mainChannel, 0.14)
+            ? nativeVarAlpha(theme.vars.palette.primary.mainChannel, 0.14)
             : theme.palette.action.selected,
           fontWeight: 700,
           '&:hover': {
             backgroundColor: theme.vars
-              ? varAlpha(theme.vars.palette.primary.mainChannel, 0.22)
+              ? nativeVarAlpha(theme.vars.palette.primary.mainChannel, 0.22)
               : theme.palette.action.hover,
           },
         },
@@ -413,15 +437,18 @@ export const components: Components<Theme> = {
             ? severity
             : 'info';
         const variant = ownerState.variant ?? 'standard';
-        const paletteColor = theme.palette[colorKey];
+        const paletteVars = theme.vars?.palette[colorKey];
+        const paletteStatic = theme.palette[colorKey];
+        const mainToken = paletteVars?.main ?? paletteStatic.main;
+        const contrastToken = paletteVars?.contrastText ?? paletteStatic.contrastText;
 
         if (variant === 'filled') {
           return {
-            backgroundColor: paletteColor.main,
-            color: paletteColor.contrastText,
+            backgroundColor: mainToken,
+            color: contrastToken,
             fontWeight: 600,
             '& .MuiAlert-icon, & .MuiAlert-action': {
-              color: paletteColor.contrastText,
+              color: contrastToken,
             },
           };
         }
@@ -429,27 +456,29 @@ export const components: Components<Theme> = {
         if (variant === 'outlined') {
           return {
             backgroundColor: 'transparent',
-            borderColor: paletteColor.main,
+            borderColor: mainToken,
             color: theme.vars?.palette.text.primary ?? theme.palette.text.primary,
             '& .MuiAlert-icon': {
-              color: paletteColor.main,
+              color: mainToken,
             },
           };
         }
 
         // variant === 'standard'
         const channel =
-          theme.vars?.palette[colorKey]?.mainChannel ??
-          (paletteColor as unknown as { mainChannel?: string }).mainChannel;
+          paletteVars?.mainChannel ??
+          (paletteStatic as unknown as { mainChannel?: string }).mainChannel;
 
         return {
-          backgroundColor: channel ? varAlpha(channel, 0.14) : paletteColor.lighter,
+          backgroundColor: channel
+            ? nativeVarAlpha(channel, 0.14)
+            : (paletteVars?.lighter ?? paletteStatic.lighter),
           color: theme.vars?.palette.text.primary ?? theme.palette.text.primary,
-          border: `1px solid ${channel ? varAlpha(channel, 0.28) : paletteColor.light}`,
+          border: `1px solid ${channel ? nativeVarAlpha(channel, 0.28) : (paletteVars?.light ?? paletteStatic.light)}`,
           '& .MuiAlert-icon': {
-            color: paletteColor.dark,
+            color: paletteVars?.dark ?? paletteStatic.dark,
             ...theme.applyStyles('dark', {
-              color: paletteColor.light,
+              color: paletteVars?.light ?? paletteStatic.light,
             }),
           },
         };
@@ -483,11 +512,11 @@ export const components: Components<Theme> = {
       root: ({ theme }) => ({
         '&.Mui-selected': {
           backgroundColor: theme.vars
-            ? varAlpha(theme.vars.palette.primary.mainChannel, 0.08)
+            ? nativeVarAlpha(theme.vars.palette.primary.mainChannel, 0.08)
             : theme.palette.action.selected,
           '&:hover': {
             backgroundColor: theme.vars
-              ? varAlpha(theme.vars.palette.primary.mainChannel, 0.14)
+              ? nativeVarAlpha(theme.vars.palette.primary.mainChannel, 0.14)
               : theme.palette.action.hover,
           },
         },
@@ -519,13 +548,18 @@ export const components: Components<Theme> = {
           return {};
         }
 
+        const paletteVars = theme.vars?.palette[colorKey];
+        const paletteStatic = theme.palette[colorKey];
+        const mainToken = paletteVars?.main ?? paletteStatic.main;
+        const contrastToken = paletteVars?.contrastText ?? paletteStatic.contrastText;
+
         if (variant === 'outlined') {
           return {
             backgroundColor: 'transparent',
-            borderColor: theme.palette[colorKey].main,
-            color: theme.palette[colorKey].dark,
+            borderColor: mainToken,
+            color: paletteVars?.dark ?? paletteStatic.dark,
             ...theme.applyStyles('dark', {
-              color: theme.palette[colorKey].light,
+              color: paletteVars?.light ?? paletteStatic.light,
             }),
             '& .MuiChip-icon, & .MuiChip-deleteIcon': {
               color: 'inherit',
@@ -535,11 +569,11 @@ export const components: Components<Theme> = {
 
         // variant === 'filled'
         return {
-          backgroundColor: theme.palette[colorKey].main,
-          color: theme.palette[colorKey].contrastText,
+          backgroundColor: mainToken,
+          color: contrastToken,
           fontWeight: 700,
           '& .MuiChip-icon, & .MuiChip-deleteIcon': {
-            color: theme.palette[colorKey].contrastText,
+            color: contrastToken,
           },
         };
       },
@@ -554,9 +588,12 @@ export const components: Components<Theme> = {
           return {};
         }
 
+        const paletteVars = theme.vars?.palette[colorKey];
+        const paletteStatic = theme.palette[colorKey];
+
         return {
-          backgroundColor: theme.palette[colorKey].main,
-          color: theme.palette[colorKey].contrastText,
+          backgroundColor: paletteVars?.main ?? paletteStatic.main,
+          color: paletteVars?.contrastText ?? paletteStatic.contrastText,
           fontWeight: 700,
         };
       },
@@ -577,7 +614,7 @@ export const components: Components<Theme> = {
     styleOverrides: {
       root: ({ theme }) => ({
         backgroundColor: theme.vars
-          ? varAlpha(theme.vars.palette.grey['500Channel'], 0.14)
+          ? nativeVarAlpha(theme.vars.palette.grey['500Channel'], 0.14)
           : theme.palette.action.hover,
         borderRadius: 8,
       }),
@@ -590,7 +627,7 @@ export const components: Components<Theme> = {
         borderRadius: 6,
         overflow: 'hidden',
         backgroundColor: theme.vars
-          ? varAlpha(theme.vars.palette.grey['500Channel'], 0.2)
+          ? nativeVarAlpha(theme.vars.palette.grey['500Channel'], 0.2)
           : theme.palette.action.hover,
       }),
       bar: {
