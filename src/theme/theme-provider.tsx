@@ -3,7 +3,7 @@ import type {} from './extend-theme-types';
 import type { ThemeOptions } from './types';
 import type { SettingsState } from 'src/components/settings';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 
 import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider as ThemeVarsProvider } from '@mui/material/styles';
@@ -20,6 +20,7 @@ import {
 import { themeConfig } from './theme-config';
 import { createTheme } from './create-theme';
 import { Rtl } from './with-settings/right-to-left';
+import { injectNativeThemeStyleSheet } from './native/native-theme-vars';
 
 // ----------------------------------------------------------------------
 
@@ -45,17 +46,28 @@ export function ThemeProvider({ themeOverrides, children, ...other }: ThemeProvi
       ? outerSettings.state.colorScheme
       : themeConfig.defaultMode;
 
+  const mergedSettings = useMemo<SettingsState>(
+    () => ({
+      ...structuralState,
+      colorScheme: initialColorScheme,
+    }),
+    [structuralState, initialColorScheme]
+  );
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      injectNativeThemeStyleSheet(document, mergedSettings);
+    }
+  }, [mergedSettings]);
+
   const theme = useMemo(
     () =>
       createTheme({
-        settingsState: {
-          ...structuralState,
-          colorScheme: initialColorScheme,
-        },
+        settingsState: mergedSettings,
         localeComponents: currentLang?.systemValue,
         themeOverrides,
       }),
-    [structuralState, initialColorScheme, currentLang?.systemValue, themeOverrides]
+    [mergedSettings, currentLang?.systemValue, themeOverrides]
   );
 
   return (
