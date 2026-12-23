@@ -23,9 +23,11 @@ import InputAdornment from '@mui/material/InputAdornment';
 import TableContainer from '@mui/material/TableContainer';
 import CircularProgress from '@mui/material/CircularProgress';
 
-import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
-
 import { Iconify } from 'src/components/iconify';
+import {
+  getNativeLiquidGlassStyle,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
 
 // ----------------------------------------------------------------------
 
@@ -257,12 +259,22 @@ export function IpfsSwarmPeersPanel({
 
   return (
     <Box
-      sx={[
-        getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
-        {
-          p: { xs: 2.5, md: 3 },
-        },
-      ]}
+      className={getNativeLiquidGlassClassName({
+        variant: 'crystal',
+        relief: 'elevated',
+        polished: true,
+      })}
+      style={getNativeLiquidGlassStyle({
+        variant: 'crystal',
+        relief: 'elevated',
+        polished: true,
+        borderRadius: 20,
+        borderWidth: 1.5,
+        rimGap: 3,
+      })}
+      sx={{
+        p: { xs: 2.5, md: 3 },
+      }}
     >
       {/* Cabeçalho e KPIs inline */}
       <Stack
