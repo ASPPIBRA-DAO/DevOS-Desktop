@@ -1,9 +1,8 @@
 import type { Theme, CSSObject } from '@mui/material/styles';
 import type { PaletteColorKey } from '../palette';
 
-import { varAlpha } from 'minimal-shared/utils';
-
 import { themeConfig } from '../../theme-config';
+import { nativeVarAlpha } from '../../native/native-theme-utils';
 
 export type SoftStylesProps = {
   color?: PaletteColorKey | string;
@@ -36,11 +35,11 @@ export function softStyles(props?: SoftStylesProps): CSSObject {
     theme?.vars?.palette[colorKey]?.light ?? themeConfig.palette[colorKey].light;
 
   return {
-    backgroundColor: varAlpha(channel, 0.16),
+    backgroundColor: nativeVarAlpha(channel, 0.16),
     color: darkText,
     ...(props?.hover && {
       '&:hover': {
-        backgroundColor: varAlpha(channel, 0.28),
+        backgroundColor: nativeVarAlpha(channel, 0.28),
       },
     }),
     ...(theme
@@ -107,10 +106,10 @@ export function menuItemStyles(theme?: Theme): CSSObject {
       padding: theme.spacing(0.75, 1),
     }),
     '&.Mui-selected': {
-      backgroundColor: varAlpha(primaryChannel, 0.14),
+      backgroundColor: nativeVarAlpha(primaryChannel, 0.14),
       fontWeight: 700,
       '&:hover': {
-        backgroundColor: varAlpha(primaryChannel, 0.22),
+        backgroundColor: nativeVarAlpha(primaryChannel, 0.22),
       },
     },
   };
