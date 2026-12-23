@@ -1,15 +1,28 @@
-import type { ThemeGemstoneKey, ThemeColorScheme, ThemeGemstoneScale } from './native-types';
+import type {
+  ThemeGemstoneKey,
+  ThemeColorScheme,
+  ThemeColorPreset,
+  ThemeGemstoneScale,
+  NativeThemeSettingsInput,
+} from './native-types';
 
 import { opacity } from '../core/opacity';
 import { shadows } from '../core/shadows';
 import { themeConfig } from '../theme-config';
-import { customShadows } from '../core/custom-shadows';
 import { typographyCssVars } from '../core/typography';
+import { primaryColorPresets } from '../with-settings/color-presets';
+import { customShadows, createShadowColor } from '../core/custom-shadows';
 import { borders, palette, surfaces, gradients, liquidGlass } from '../core/palette';
-import { nativePxToRem, nativeBreakpointUp, nativeHexToRgbChannel } from './native-theme-utils';
+import {
+  nativeSetFont,
+  nativePxToRem,
+  nativeBreakpointUp,
+  nativeHexToRgbChannel,
+  createNativePaletteChannel,
+} from './native-theme-utils';
 
 // ----------------------------------------------------------------------
-// DEVOS DESKTOP — 100% NATIVE CSS VARIABLES & TYPOGRAPHY ENGINE (ZERO MUI)
+// DEVOS DESKTOP — 100% NATIVE CSS VARIABLES & TYPOGRAPHY ENGINE (ZERO EXTERNAL DEPS)
 // ----------------------------------------------------------------------
 
 export const NATIVE_THEME_STYLE_ID = 'devos-native-theme-vars';
@@ -78,9 +91,12 @@ export function buildNativeGemstoneCssVars(): Record<string, string> {
 
 /**
  * Constrói o mapa completo de CSS Custom Properties canônicas para um esquema ('light' | 'dark'),
- * derivado 100% nativamente de `themeConfig` sem depender de `<ThemeVarsProvider>` ou Emotion.
+ * sincronizado opcionalmente com `settingsState` (`primaryColor`, `contrast === 'high'`).
  */
-export function buildNativeSchemeCssVars(scheme: ThemeColorScheme): Record<string, string> {
+export function buildNativeSchemeCssVars(
+  scheme: ThemeColorScheme,
+  settingsState?: NativeThemeSettingsInput
+): Record<string, string> {
   const vars: Record<string, string> = {};
   const schemePalette = palette[scheme];
   const schemeShadows = shadows[scheme];
@@ -108,6 +124,27 @@ export function buildNativeSchemeCssVars(scheme: ThemeColorScheme): Record<strin
 
   flattenTokenRecord('--opacity', opacity as unknown as Record<string, unknown>, vars);
 
+  if (settingsState) {
+    const rawPreset = settingsState.primaryColor;
+    const safePresetKey: ThemeColorPreset =
+      rawPreset && rawPreset in primaryColorPresets
+        ? (rawPreset as ThemeColorPreset)
+        : 'default';
+
+    if (safePresetKey !== 'default') {
+      const presetPalette = createNativePaletteChannel(primaryColorPresets[safePresetKey]);
+      flattenTokenRecord('--palette-primary', presetPalette as Record<string, unknown>, vars);
+      vars['--customShadows-primary'] = createShadowColor(presetPalette.mainChannel);
+    }
+
+    if (settingsState.contrast === 'high') {
+      const highContrastBg =
+        scheme === 'light' ? themeConfig.palette.grey['200'] : themeConfig.palette.common.black;
+      vars['--palette-background-default'] = highContrastBg;
+      vars['--palette-background-defaultChannel'] = nativeHexToRgbChannel(highContrastBg);
+    }
+  }
+
   return vars;
 }
 
@@ -123,9 +160,15 @@ function serializeCssVarsBlock(selector: string, vars: Record<string, string>): 
  * Gera as regras CSS nativas do Sistema Tipográfico (variáveis `--font-*` em `:root`,
  * fonte padrão do `body` e classes responsivas `.devos-typography-*` via `@media` nativas).
  */
-export function buildNativeTypographyCss(): string {
+export function buildNativeTypographyCss(settingsState?: NativeThemeSettingsInput): string {
   const { fontWeights, lineHeights, letterSpacing, responsiveScales } = themeConfig.typography;
-  const rootFontVars = serializeCssVarsBlock(':root', typographyCssVars);
+  const resolvedFontVars: Record<string, string> = {
+    ...typographyCssVars,
+    ...(settingsState?.fontFamily && {
+      '--font-primary': nativeSetFont(settingsState.fontFamily),
+    }),
+  };
+  const rootFontVars = serializeCssVarsBlock(':root', resolvedFontVars);
 
   const scaleEntries: Array<{
     name: keyof typeof responsiveScales;
@@ -150,7 +193,12 @@ export function buildNativeTypographyCss(): string {
       weight: fontWeights.bold,
       extra: `  text-transform: uppercase;\n  letter-spacing: ${letterSpacing.institutional};`,
     },
-    { name: 'button', familyVar: 'var(--font-primary)', weight: fontWeights.bold },
+    {
+      name: 'button',
+      familyVar: 'var(--font-primary)',
+      weight: fontWeights.bold,
+      extra: '  text-transform: unset;',
+    },
   ];
 
   const blocks: string[] = [
@@ -189,28 +237,29 @@ export function buildNativeTypographyCss(): string {
 }
 
 /**
- * Gera a folha de estilo completa e autossuficiente da Fundação Nativa (Light + Dark + Tipografia).
+ * Gera a folha de estilo completa e autossuficiente da Fundação Nativa (Light + Dark + Tipografia),
+ * opcionalmente sincronizada com `settingsState`.
  */
-export function buildNativeThemeStyleSheet(): string {
+export function buildNativeThemeStyleSheet(settingsState?: NativeThemeSettingsInput): string {
   const selectorAttr = themeConfig.cssVariables.colorSchemeSelector || 'data-color-scheme';
-  const lightVars = buildNativeSchemeCssVars('light');
-  const darkVars = buildNativeSchemeCssVars('dark');
+  const lightVars = buildNativeSchemeCssVars('light', settingsState);
+  const darkVars = buildNativeSchemeCssVars('dark', settingsState);
 
   return [
-    buildNativeTypographyCss(),
+    buildNativeTypographyCss(settingsState),
     serializeCssVarsBlock(`:root, [${selectorAttr}="light"]`, lightVars),
     serializeCssVarsBlock(`[${selectorAttr}="dark"]`, darkVars),
   ].join('\n\n');
 }
 
 /**
- * Injeta de forma idempotente `<style id="devos-native-theme-vars">` no `<head>` do documento,
+ * Injeta ou re-sincroniza de forma idempotente `<style id="devos-native-theme-vars">` no `<head>` do documento,
  * garantindo que todas as variáveis `--palette-*`, `--surfaces-*`, `--borders-*`, `--gradients-*`,
- * `--liquidGlass-*`, `--shadows-*`, `--customShadows-*` e `--font-*` existam nativamente no DOM
- * sem depender do runtime do MUI.
+ * `--liquidGlass-*`, `--gem-*`, `--shadows-*`, `--customShadows-*` e `--font-*` reflitam o estado atual.
  */
 export function injectNativeThemeStyleSheet(
-  targetDoc: Document | undefined = typeof document !== 'undefined' ? document : undefined
+  targetDoc: Document | undefined = typeof document !== 'undefined' ? document : undefined,
+  settingsState?: NativeThemeSettingsInput
 ): HTMLStyleElement | null {
   if (
     !targetDoc ||
@@ -221,7 +270,7 @@ export function injectNativeThemeStyleSheet(
     return null;
   }
 
-  const cssText = buildNativeThemeStyleSheet();
+  const cssText = buildNativeThemeStyleSheet(settingsState);
   const existing =
     typeof targetDoc.getElementById === 'function'
       ? (targetDoc.getElementById(NATIVE_THEME_STYLE_ID) as HTMLStyleElement | null)
