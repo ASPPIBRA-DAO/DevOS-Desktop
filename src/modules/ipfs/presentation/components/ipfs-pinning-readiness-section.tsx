@@ -11,9 +11,12 @@ import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 
-import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
-
 import { Iconify } from 'src/components/iconify';
+import {
+  getNativeLiquidGlassStyle,
+  getNativeGemAccentClassName,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
 
 // ----------------------------------------------------------------------
 
@@ -250,12 +253,11 @@ export function IpfsPinningReadinessSection({
           <Chip
             size="small"
             label="NÓ LOCAL & REDE DE PINNING"
+            className={getNativeGemAccentClassName('paraiba', 'tag')}
             sx={{
               fontWeight: 800,
               fontSize: '0.68rem',
               letterSpacing: '0.06em',
-              bgcolor: toneTint('warning', 0.14),
-              color: 'warning.main',
               borderRadius: 1,
             }}
           />
@@ -288,12 +290,22 @@ export function IpfsPinningReadinessSection({
           gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' },
         }}
       >
-        {/* Bloco Esquerdo: Seu Nó Local */}
+        {/* Bloco Esquerdo: Seu Nó Local (Camada 1 Crystal V1) */}
         <Box
-          sx={[
-            getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
-            { p: { xs: 2.25, md: 2.75 }, display: 'flex', flexDirection: 'column', gap: 2 },
-          ]}
+          className={getNativeLiquidGlassClassName({
+            variant: 'crystal',
+            relief: 'elevated',
+            polished: true,
+          })}
+          style={getNativeLiquidGlassStyle({
+            variant: 'crystal',
+            relief: 'elevated',
+            polished: true,
+            borderRadius: 20,
+            borderWidth: 1.5,
+            rimGap: 3,
+          })}
+          sx={{ p: { xs: 2.25, md: 2.75 }, display: 'flex', flexDirection: 'column', gap: 2 }}
         >
           <Stack
             direction="row"
@@ -352,14 +364,24 @@ export function IpfsPinningReadinessSection({
             />
           </Stack>
 
-          {/* Faixa de Peer ID e Endereços */}
+          {/* Faixa de Peer ID e Endereços (Camada 2 Recessed Crystal) */}
           <Box
+            className={getNativeLiquidGlassClassName({
+              variant: 'crystal',
+              relief: 'recessed',
+              polished: true,
+            })}
+            style={getNativeLiquidGlassStyle({
+              variant: 'crystal',
+              relief: 'recessed',
+              polished: true,
+              borderRadius: 14,
+              borderWidth: 1.25,
+              rimGap: 3,
+            })}
             sx={{
               px: 1.5,
               py: 1,
-              borderRadius: 1.75,
-              bgcolor: greyTint(0.06),
-              border: `1px solid ${greyTint(0.14)}`,
             }}
           >
             <Stack
@@ -419,7 +441,6 @@ export function IpfsPinningReadinessSection({
                     width={15}
                     sx={{
                       transform: showAddresses ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.2s ease',
                     }}
                   />
                 }
@@ -459,7 +480,7 @@ export function IpfsPinningReadinessSection({
             </Collapse>
           </Box>
 
-          {/* 3 KPIs em grade responsiva */}
+          {/* 3 KPIs em grade responsiva (Camada 2 Recessed V1) */}
           <Box
             sx={{
               display: 'grid',
@@ -468,12 +489,20 @@ export function IpfsPinningReadinessSection({
             }}
           >
             <Box
-              sx={{
-                p: 1.5,
-                borderRadius: 1.75,
-                bgcolor: greyTint(0.04),
-                border: `1px solid ${greyTint(0.12)}`,
-              }}
+              className={getNativeLiquidGlassClassName({
+                variant: 'smoked-gold',
+                relief: 'recessed',
+                polished: true,
+              })}
+              style={getNativeLiquidGlassStyle({
+                variant: 'smoked-gold',
+                relief: 'recessed',
+                polished: true,
+                borderRadius: 14,
+                borderWidth: 1.25,
+                rimGap: 3,
+              })}
+              sx={{ p: 1.5 }}
             >
               <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                 Custódia DevOS
@@ -490,12 +519,20 @@ export function IpfsPinningReadinessSection({
             </Box>
 
             <Box
-              sx={{
-                p: 1.5,
-                borderRadius: 1.75,
-                bgcolor: greyTint(0.04),
-                border: `1px solid ${greyTint(0.12)}`,
-              }}
+              className={getNativeLiquidGlassClassName({
+                variant: 'skyblue',
+                relief: 'recessed',
+                polished: true,
+              })}
+              style={getNativeLiquidGlassStyle({
+                variant: 'skyblue',
+                relief: 'recessed',
+                polished: true,
+                borderRadius: 14,
+                borderWidth: 1.25,
+                rimGap: 3,
+              })}
+              sx={{ p: 1.5 }}
             >
               <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                 Capacidade Livre
@@ -512,12 +549,20 @@ export function IpfsPinningReadinessSection({
             </Box>
 
             <Box
-              sx={{
-                p: 1.5,
-                borderRadius: 1.75,
-                bgcolor: greyTint(0.04),
-                border: `1px solid ${greyTint(0.12)}`,
-              }}
+              className={getNativeLiquidGlassClassName({
+                variant: 'paraiba',
+                relief: 'recessed',
+                polished: true,
+              })}
+              style={getNativeLiquidGlassStyle({
+                variant: 'paraiba',
+                relief: 'recessed',
+                polished: true,
+                borderRadius: 14,
+                borderWidth: 1.25,
+                rimGap: 3,
+              })}
+              sx={{ p: 1.5 }}
             >
               <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                 Alcançabilidade
@@ -578,19 +623,28 @@ export function IpfsPinningReadinessSection({
                   width: `${hasQuotaLimit ? rawQuotaPercent : 0}%`,
                   borderRadius: 3,
                   bgcolor: `${progressBarTone}.main`,
-                  transition: 'width 0.3s ease',
                 }}
               />
             </Box>
           </Box>
         </Box>
 
-        {/* Bloco Direito: Rede de Pinning Dedicada · Fase 2 */}
+        {/* Bloco Direito: Rede de Pinning Dedicada · Fase 2 (Camada 1 Crystal V1) */}
         <Box
-          sx={[
-            getLiquidGlassSx({ borderRadius: 20, borderWidth: 1.5, enableBlur: true }),
-            { p: { xs: 2.25, md: 2.75 }, display: 'flex', flexDirection: 'column', gap: 2 },
-          ]}
+          className={getNativeLiquidGlassClassName({
+            variant: 'crystal',
+            relief: 'elevated',
+            polished: true,
+          })}
+          style={getNativeLiquidGlassStyle({
+            variant: 'crystal',
+            relief: 'elevated',
+            polished: true,
+            borderRadius: 20,
+            borderWidth: 1.5,
+            rimGap: 3,
+          })}
+          sx={{ p: { xs: 2.25, md: 2.75 }, display: 'flex', flexDirection: 'column', gap: 2 }}
         >
           <Stack
             direction="row"
@@ -676,12 +730,22 @@ export function IpfsPinningReadinessSection({
                   key={item.label}
                   direction="row"
                   spacing={1}
+                  className={getNativeLiquidGlassClassName({
+                    variant: 'crystal',
+                    relief: 'recessed',
+                    polished: true,
+                  })}
+                  style={getNativeLiquidGlassStyle({
+                    variant: 'crystal',
+                    relief: 'recessed',
+                    polished: true,
+                    borderRadius: 12,
+                    borderWidth: 1.25,
+                    rimGap: 3,
+                  })}
                   sx={{
                     px: 1.5,
                     py: 1,
-                    borderRadius: 1.5,
-                    bgcolor: greyTint(0.04),
-                    border: `1px solid ${greyTint(0.1)}`,
                     justifyContent: 'space-between',
                     alignItems: 'center',
                   }}
