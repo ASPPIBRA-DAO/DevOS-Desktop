@@ -117,5 +117,5 @@ export function nativeVarAlpha(colorChannel: string, alpha: number | string = 1)
     return `color-mix(in srgb, currentColor ${pct}, transparent)`;
   }
 
-  return `rgba(${trimmed} / ${pct})`;
+  return `rgb(${trimmed} / ${pct})`;
 }
