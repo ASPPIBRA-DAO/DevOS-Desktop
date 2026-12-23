@@ -6,6 +6,33 @@ export type ThemeDirection = 'ltr' | 'rtl';
 export type ThemeColorScheme = 'light' | 'dark';
 export type PaletteColorKey = 'primary' | 'secondary' | 'info' | 'success' | 'warning' | 'error';
 
+export type ThemeGemstoneKey = 'ouro' | 'paraiba' | 'skyblue' | 'indicolita' | 'ametista';
+
+export type ThemeGemstoneScale = {
+  lighter: string;
+  light: string;
+  main: string;
+  dark: string;
+  darker: string;
+};
+
+export type ThemeGemstonesTokens = Record<ThemeGemstoneKey, ThemeGemstoneScale>;
+
+export type ThemeLiquidGlassVariant =
+  | 'crystal'
+  | 'smoked-gold'
+  | 'obsidian'
+  | 'obsidian-gold'
+  | 'inner-gold'
+  | 'bicolor'
+  | 'paraiba'
+  | 'skyblue'
+  | 'indicolita'
+  | 'ametista'
+  | 'alexandrita';
+
+export type ThemeLiquidGlassRelief = 'elevated' | 'recessed';
+
 export type ThemeCommonColors = {
   black: string;
   white: string;
@@ -147,7 +174,13 @@ export type ThemeLiquidGlassSchemeTokens = {
   boxShadow: string;
   rimBackground: string;
   rimBoxShadow: string;
-  innerRimBackground?: string;
+  innerRimBackground: string;
+  goldBackground: string;
+  goldBoxShadow: string;
+  goldRimBackground: string;
+  goldRimBoxShadow: string;
+  goldInnerRimBackground: string;
+  fallbackBackground: string;
 };
 
 export type ThemeLiquidGlassCssVarsTokens = ThemeLiquidGlassSchemeTokens & {
@@ -159,6 +192,7 @@ export type ThemeLiquidGlassTokens = {
   defaults: {
     borderRadius: number;
     borderWidth: number;
+    rimGap: number;
   };
   light: ThemeLiquidGlassSchemeTokens;
   dark: ThemeLiquidGlassSchemeTokens;
