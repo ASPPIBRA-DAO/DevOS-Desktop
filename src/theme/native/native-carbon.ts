@@ -5,6 +5,7 @@ import type {
 } from './native-types';
 
 import { themeConfig } from '../theme-config';
+import { nativeHexToRgbChannel } from './native-theme-utils';
 
 // ----------------------------------------------------------------------
 // Carbon Fiber Textures — Gold Carbon Glass
@@ -554,11 +555,13 @@ export function getNativeCarbonStyle(options: CarbonTextureOptions = {}): Record
   const texture = getCarbonDataUri(variant, scheme);
   const tileSize = `${r2(width)}px ${r2(height)}px`;
 
+  const carbonPalette = resolveCarbonPalette(scheme);
+  const highlightChannel = nativeHexToRgbChannel(carbonPalette.highlight);
   const hasGloss = glossAlpha > 0;
-  const glossLayer = `linear-gradient(135deg, rgba(255 255 255 / ${glossAlpha}) 0%, rgba(255 255 255 / 0) 42%, rgba(255 255 255 / 0) 62%, rgba(255 255 255 / ${r2(glossAlpha * 0.45)}) 100%)`;
+  const glossLayer = `linear-gradient(135deg, rgb(${highlightChannel} / ${glossAlpha}) 0%, rgb(${highlightChannel} / 0) 42%, rgb(${highlightChannel} / 0) 62%, rgb(${highlightChannel} / ${r2(glossAlpha * 0.45)}) 100%)`;
 
   return {
-    backgroundColor: resolveCarbonPalette(scheme).deep,
+    backgroundColor: carbonPalette.deep,
     backgroundImage: hasGloss ? `${glossLayer}, ${texture}` : texture,
     backgroundSize: hasGloss ? `100% 100%, ${tileSize}` : tileSize,
     backgroundRepeat: hasGloss ? 'no-repeat, repeat' : 'repeat',
