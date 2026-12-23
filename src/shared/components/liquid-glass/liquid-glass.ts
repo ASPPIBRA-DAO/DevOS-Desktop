@@ -5,6 +5,7 @@ import type {
   ResolvedLiquidGlassValues,
 } from 'src/theme/native/native-liquid-glass';
 
+import { themeConfig } from 'src/theme/theme-config';
 import {
   GEMSTONE_KEYS,
   LIQUID_GLASS_VARIANTS,
@@ -39,11 +40,25 @@ export {
 
 export function getLiquidGlassSx(options: LiquidGlassOptions = {}): CSSObject {
   const {
+    borderRadius = themeConfig.liquidGlass.defaults.borderRadius,
+    borderWidth = themeConfig.liquidGlass.defaults.borderWidth,
+    rimGap = themeConfig.liquidGlass.defaults.rimGap ?? 3,
     enableBlur = true,
     singleRim = false,
     disableRim = false,
   } = options;
-  const resolved = resolveLiquidGlassValues(options);
+
+  const resolved = resolveLiquidGlassValues({
+    ...options,
+    borderRadius,
+    borderWidth,
+    rimGap,
+  });
+
+  const innerRadiusValue =
+    typeof borderRadius === 'number'
+      ? `${Math.max(0, borderRadius - rimGap)}px`
+      : `max(0px, calc(${borderRadius} - ${rimGap}px))`;
 
   return {
     position: 'relative',
@@ -57,7 +72,7 @@ export function getLiquidGlassSx(options: LiquidGlassOptions = {}): CSSObject {
       WebkitBackdropFilter: resolved.blur,
     }),
 
-    // Aro refrativo duplo V1 (::before = canaleta interna 3px, ::after = anel cônico externo -65deg)
+    // Aro refrativo duplo V1 (::before = canaleta interna configurável via rimGap, ::after = anel cônico externo -65deg)
     ...(disableRim
       ? {
           '&::before': {
@@ -75,8 +90,8 @@ export function getLiquidGlassSx(options: LiquidGlassOptions = {}): CSSObject {
             : {
                 content: '""',
                 position: 'absolute',
-                inset: resolved.rimGapValue,
-                borderRadius: resolved.innerRadiusValue,
+                inset: `${rimGap}px`,
+                borderRadius: innerRadiusValue,
                 padding: resolved.borderWidthValue,
                 boxSizing: 'border-box',
                 pointerEvents: 'none',
