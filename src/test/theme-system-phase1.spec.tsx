@@ -2387,7 +2387,7 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
         expect(styleObj['--glass-radius']).toBe('20px');
         expect(styleObj['--glass-border-width']).toBe('1.5px');
         expect(styleObj['--glass-rim-gap']).toBe('3px');
-        expect(styleObj.position).toBe('relative');
+        expect(styleObj.position).toBeUndefined();
         expect(styleObj.isolation).toBe('isolate');
         expect(styleObj.border).toBe('none');
 
@@ -2424,6 +2424,7 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       const globalCss = fs.readFileSync(path.join(process.cwd(), 'src/global.css'), 'utf-8');
 
       const requiredSelectors = [
+        ':where(.devos-liquid-glass)',
         '.devos-liquid-glass',
         '.devos-liquid-glass--no-blur',
         '.devos-liquid-glass--polished::before',
@@ -2455,6 +2456,10 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       for (const selector of requiredSelectors) {
         expect(globalCss, `Seletor V1 ausente em src/global.css: ${selector}`).toContain(selector);
       }
+
+      // Garante position: relative em seletor :where(.devos-liquid-glass) de especificidade zero (sem sobrescrever fixed/sticky)
+      expect(globalCss).toMatch(/:where\(\.devos-liquid-glass\)\s*\{\s*position:\s*relative;\s*\}/);
+      expect(globalCss).not.toMatch(/(?<!:where\()\.devos-liquid-glass\s*\{[^}]*\bposition:\s*relative;/);
 
       // Zero hexadecimais e zero animações no bloco de vidro V1 em src/global.css
       expect(globalCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
