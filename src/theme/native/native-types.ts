@@ -294,3 +294,18 @@ export type ThemeCssVariablesBase = {
   colorSchemeSelector?: string;
   disableCssColorScheme?: boolean;
 };
+
+export type ThemeColorPreset =
+  | 'default'
+  | 'preset1'
+  | 'preset2'
+  | 'preset3'
+  | 'preset4'
+  | 'preset5';
+
+export type NativeThemeSettingsInput = {
+  colorScheme?: ThemeColorScheme;
+  contrast?: 'default' | 'high';
+  primaryColor?: ThemeColorPreset | string;
+  fontFamily?: string;
+};
