@@ -2,10 +2,14 @@ import type { ColorSystem } from '@mui/material/styles';
 import type { SettingsState } from 'src/components/settings';
 import type { ThemeOptions, ThemeColorScheme } from '../types';
 
-import { setFont, hexToRgbChannel, createPaletteChannel } from 'minimal-shared/utils';
-
+import { themeConfig } from '../theme-config';
 import { primaryColorPresets } from './color-presets';
 import { createShadowColor } from '../core/custom-shadows';
+import {
+  nativeSetFont,
+  nativeHexToRgbChannel,
+  createNativePaletteChannel,
+} from '../native/native-theme-utils';
 
 // ----------------------------------------------------------------------
 
@@ -21,12 +25,15 @@ export function applySettingsToTheme(
     primaryColor = 'default',
   } = settingsState ?? {};
 
-  const isHighContrast = contrast === 'high' || (contrast as string) === 'hight';
+  const isHighContrast = contrast === 'high';
   const safePresetKey = primaryColor in primaryColorPresets ? primaryColor : 'default';
   const isDefaultPrimaryColor = safePresetKey === 'default';
 
-  const lightPalette = theme.colorSchemes?.light?.palette as ColorSystem['palette'];
-  const primaryColorPalette = createPaletteChannel(primaryColorPresets[safePresetKey]);
+  const lightPalette = theme.colorSchemes?.light?.palette as ColorSystem['palette'] | undefined;
+  const darkPalette = theme.colorSchemes?.dark?.palette as ColorSystem['palette'] | undefined;
+  const lightHighContrastBg = lightPalette?.grey?.[200] ?? themeConfig.palette.grey['200'];
+  const darkHighContrastBg = themeConfig.palette.common.black;
+  const primaryColorPalette = createNativePaletteChannel(primaryColorPresets[safePresetKey]);
 
   const updateColorScheme = (schemeName: ThemeColorScheme) => {
     const currentScheme = theme.colorSchemes?.[schemeName];
@@ -44,8 +51,17 @@ export function applySettingsToTheme(
         background: {
           ...(lightPalette?.background || {}),
           ...(isHighContrast && {
-            default: lightPalette.grey[200],
-            defaultChannel: hexToRgbChannel(lightPalette.grey[200]),
+            default: lightHighContrastBg,
+            defaultChannel: nativeHexToRgbChannel(lightHighContrastBg),
+          }),
+        },
+      }),
+      ...(schemeName === 'dark' && {
+        background: {
+          ...(darkPalette?.background || {}),
+          ...(isHighContrast && {
+            default: darkHighContrastBg,
+            defaultChannel: nativeHexToRgbChannel(darkHighContrastBg),
           }),
         },
       }),
@@ -80,10 +96,9 @@ export function applySettingsToTheme(
     },
     typography: {
       ...(theme.typography || {}),
-      ...(fontFamily && { fontFamily: setFont(fontFamily) }),
+      ...(fontFamily && { fontFamily: nativeSetFont(fontFamily) }),
     },
   };
 }
 
 export const updateCoreWithSettings = applySettingsToTheme;
-
