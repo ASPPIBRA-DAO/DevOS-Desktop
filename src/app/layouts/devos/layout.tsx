@@ -19,12 +19,16 @@ import { paths } from 'src/app/router/paths';
 import { useBootstrap } from 'src/app/bootstrap';
 import { usePathname } from 'src/app/router/hooks';
 
-import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 import { WindowModeToggle } from 'src/shared/components/window-mode-toggle';
 
 import { Logo } from 'src/components/logo';
 import { Iconify } from 'src/components/iconify';
 import { NavSectionMini, NavSectionVertical } from 'src/components/nav-section';
+import {
+  getNativeLiquidGlassStyle,
+  getNativeGemAccentClassName,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
 
 import { MenuButton } from '../components/menu-button';
 import { AccountDrawer } from '../components/account-drawer';
@@ -111,7 +115,6 @@ type NavRootProps = {
 const NavRoot = styled('div', {
   shouldForwardProp: (prop: string) => !['isNavMini', 'layoutQuery', 'sx'].includes(prop),
 })<NavRootProps>(({ isNavMini, layoutQuery = 'md', theme }) => ({
-  ...getLiquidGlassSx({ borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
   top: 10,
   left: 10,
   height: 'calc(100vh - 20px)',
@@ -122,14 +125,6 @@ const NavRoot = styled('div', {
   width: isNavMini ? 'var(--layout-nav-mini-width)' : 'var(--layout-nav-vertical-width)',
   borderRadius: 14,
   overflow: 'visible',
-
-  transition: theme.transitions.create(
-    ['width', 'box-shadow', 'background-color', 'top', 'left', 'height'],
-    {
-      easing: 'var(--layout-transition-easing)',
-      duration: 'var(--layout-transition-duration)',
-    }
-  ),
   [theme.breakpoints.up(layoutQuery)]: { display: 'flex' },
 }));
 
@@ -164,7 +159,20 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
   // --------------------------------------------------------------------
   const renderHeader = () => (
     <HeaderSection
-      className="no-print"
+      className={getNativeLiquidGlassClassName({
+        variant: 'crystal',
+        relief: 'elevated',
+        polished: true,
+        className: 'no-print',
+      })}
+      style={getNativeLiquidGlassStyle({
+        variant: 'crystal',
+        relief: 'elevated',
+        polished: true,
+        borderRadius: 14,
+        borderWidth: 1.5,
+        rimGap: 3,
+      })}
       layoutQuery={layoutQuery}
       disableOffset
       disableElevation
@@ -194,17 +202,9 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
               size="small"
               onClick={() => void lock()}
               title="Trancar Cofre"
+              className={getNativeGemAccentClassName('ouro', 'tag')}
               sx={{
-                color: theme.vars.palette.primary.dark,
-                border: `1px solid ${theme.vars.borders.institutional}`,
-                bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.1),
-                ...theme.applyStyles('dark', {
-                  color: theme.vars.palette.primary.light,
-                }),
-                '&:hover': {
-                  bgcolor: varAlpha(theme.vars.palette.primary.mainChannel, 0.18),
-                  borderColor: theme.vars.palette.primary.main,
-                },
+                borderRadius: '10px',
               }}
             >
               <Iconify icon="solar:lock-keyhole-bold-duotone" width={18} />
@@ -237,7 +237,6 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
       }}
       sx={[
         {
-          ...getLiquidGlassSx({ borderRadius: 14, borderWidth: 1.5, enableBlur: true }),
           '--layout-header-desktop-height': '50px',
           '--layout-header-mobile-height': '46px',
           position: 'sticky',
@@ -248,14 +247,9 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
           right: 0,
           mx: 'auto',
           width: { xs: 'calc(100% - 20px)', [layoutQuery]: 'calc(100% - 28px)' },
-          borderRadius: { xs: 1.5, [layoutQuery]: '14px' },
+          borderRadius: { xs: '12px', [layoutQuery]: '14px' },
           overflow: 'hidden',
           isolation: 'isolate',
-          transform: 'translateZ(0)',
-          WebkitTransform: 'translateZ(0)',
-          backfaceVisibility: 'hidden',
-          WebkitBackfaceVisibility: 'hidden',
-          willChange: 'transform',
           zIndex: 'var(--layout-header-zIndex)',
         },
       ]}
@@ -263,13 +257,26 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
   );
 
   // --------------------------------------------------------------------
-  // 2. BARRA LATERAL VERTICAL (DESKTOP) — AUTOCONTIDA
+  // 2. BARRA LATERAL VERTICAL (DESKTOP) — AUTOCONTIDA (CAMADA 1 CRYSTAL V1)
   // --------------------------------------------------------------------
   const renderSidebar = () => (
     <NavRoot
       isNavMini={isNavMini.value}
       layoutQuery={layoutQuery}
-      className={mergeClasses([layoutClasses.nav.root, layoutClasses.nav.vertical, 'no-print'])}
+      className={getNativeLiquidGlassClassName({
+        variant: 'crystal',
+        relief: 'elevated',
+        polished: true,
+        className: mergeClasses([layoutClasses.nav.root, layoutClasses.nav.vertical, 'no-print']),
+      })}
+      style={getNativeLiquidGlassStyle({
+        variant: 'crystal',
+        relief: 'elevated',
+        polished: true,
+        borderRadius: 14,
+        borderWidth: 1.5,
+        rimGap: 3,
+      })}
       sx={{
         '@media print': {
           display: 'none !important',
@@ -378,7 +385,6 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
                 borderRadius: '6px',
                 minHeight: '40px',
                 cursor: 'pointer',
-                transition: 'background-color 0.2s ease',
                 '&:hover': {
                   backgroundColor: varAlpha(theme.vars.palette.primary.mainChannel, 0.8),
                 },
@@ -569,10 +575,6 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
               pl: isNavMini.value
                 ? 'calc(var(--layout-nav-mini-width) + 20px)'
                 : 'calc(var(--layout-nav-vertical-width) + 20px)',
-              transition: theme.transitions.create(['padding-left'], {
-                easing: 'var(--layout-transition-easing)',
-                duration: 'var(--layout-transition-duration)',
-              }),
             },
           },
         },
