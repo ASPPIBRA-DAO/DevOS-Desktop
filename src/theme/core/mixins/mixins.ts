@@ -1,15 +1,9 @@
 import type { Theme, CSSObject, MixinsOptions } from '@mui/material/styles';
 
-import { borderGradient } from './border';
-import { maxLine, textGradient } from './text';
-import { bgBlur, bgCarbon, bgGradient } from './background';
+import { bgBlur, bgCarbon } from './background';
 import { nativeVarAlpha } from '../../native/native-theme-utils';
-import { softStyles, paperStyles, filledStyles, menuItemStyles } from './global-styles-components';
 
-export type * from './text';
-export type * from './border';
 export type * from './background';
-export type * from './global-styles-components';
 
 export type MixinsExtend = {
   hideScrollX: CSSObject;
@@ -17,14 +11,6 @@ export type MixinsExtend = {
   scrollbarStyles: (theme: Theme) => CSSObject;
   bgBlur: typeof bgBlur;
   bgCarbon: typeof bgCarbon;
-  maxLine: typeof maxLine;
-  bgGradient: typeof bgGradient;
-  softStyles: typeof softStyles;
-  paperStyles: typeof paperStyles;
-  textGradient: typeof textGradient;
-  filledStyles: typeof filledStyles;
-  borderGradient: typeof borderGradient;
-  menuItemStyles: typeof menuItemStyles;
 };
 
 export const mixins: MixinsOptions = {
@@ -46,12 +32,4 @@ export const mixins: MixinsOptions = {
   }),
   bgBlur,
   bgCarbon,
-  maxLine,
-  bgGradient,
-  softStyles,
-  paperStyles,
-  textGradient,
-  filledStyles,
-  borderGradient,
-  menuItemStyles,
 };
