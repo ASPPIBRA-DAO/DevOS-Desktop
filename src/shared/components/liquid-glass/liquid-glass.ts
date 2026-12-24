@@ -55,11 +55,6 @@ export function getLiquidGlassSx(options: LiquidGlassOptions = {}): CSSObject {
     rimGap,
   });
 
-  const innerRadiusValue =
-    typeof borderRadius === 'number'
-      ? `${Math.max(0, borderRadius - rimGap)}px`
-      : `max(0px, calc(${borderRadius} - ${rimGap}px))`;
-
   return {
     position: 'relative',
     isolation: 'isolate',
@@ -90,8 +85,8 @@ export function getLiquidGlassSx(options: LiquidGlassOptions = {}): CSSObject {
             : {
                 content: '""',
                 position: 'absolute',
-                inset: `${rimGap}px`,
-                borderRadius: innerRadiusValue,
+                inset: resolved.rimGapValue,
+                borderRadius: resolved.innerRadiusValue,
                 padding: resolved.borderWidthValue,
                 boxSizing: 'border-box',
                 pointerEvents: 'none',
