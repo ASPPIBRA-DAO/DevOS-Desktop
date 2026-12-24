@@ -2,18 +2,17 @@ import type { Theme, Breakpoint } from '@mui/material/styles';
 import type { NavSectionProps } from 'src/components/nav-section';
 import type { RouteConfig, EditionNavigationGroup } from 'src/app/editions/types';
 
+import { useEffect } from 'react';
 import { Outlet } from 'react-router';
-import { useMemo, useEffect } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 import { useBoolean } from 'minimal-shared/hooks';
-import { varAlpha, mergeClasses } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
-import Drawer from '@mui/material/Drawer';
+import { useTheme } from '@mui/material/styles';
 import Container from '@mui/material/Container';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
-import { styled, useTheme } from '@mui/material/styles';
 
 import { paths } from 'src/app/router/paths';
 import { useBootstrap } from 'src/app/bootstrap';
@@ -21,9 +20,7 @@ import { usePathname } from 'src/app/router/hooks';
 
 import { WindowModeToggle } from 'src/shared/components/window-mode-toggle';
 
-import { Logo } from 'src/components/logo';
 import { Iconify } from 'src/components/iconify';
-import { NavSectionMini, NavSectionVertical } from 'src/components/nav-section';
 import {
   getNativeLiquidGlassStyle,
   getNativeGemAccentClassName,
@@ -33,13 +30,14 @@ import {
 import { MenuButton } from '../components/menu-button';
 import { AccountDrawer } from '../components/account-drawer';
 import { SettingsButton } from '../components/settings-button';
-import { NavToggleButton } from '../components/nav-toggle-button';
 import {
   DevOSFooter,
   MainSection,
+  DevOSSidebar,
   layoutClasses,
   HeaderSection,
   LayoutSection,
+  DevOSSidebarMobile,
 } from '../core';
 
 // ----------------------------------------------------------------------
@@ -113,34 +111,10 @@ function devosLayoutVars(theme: Theme) {
 
 // ----------------------------------------------------------------------
 
-type NavRootProps = {
-  isNavMini: boolean;
-  layoutQuery?: Breakpoint;
-};
-
-const NavRoot = styled('div', {
-  shouldForwardProp: (prop: string) => !['isNavMini', 'layoutQuery', 'sx'].includes(prop),
-})<NavRootProps>(({ isNavMini, layoutQuery = 'md', theme }) => ({
-  top: 10,
-  left: 10,
-  height: 'calc(100vh - 20px)',
-  display: 'none',
-  position: 'fixed',
-  flexDirection: 'column',
-  zIndex: 'var(--layout-nav-zIndex)',
-  width: isNavMini ? 'var(--layout-nav-mini-width)' : 'var(--layout-nav-vertical-width)',
-  borderRadius: 14,
-  overflow: 'visible',
-  [theme.breakpoints.up(layoutQuery)]: { display: 'flex' },
-}));
-
-// ----------------------------------------------------------------------
-
 export function DevOSLayout({ children, navigation, productName, routes }: Props) {
   const theme = useTheme();
   const pathname = usePathname();
   const { lock } = useBootstrap();
-  const navData = useMemo(() => toNavSectionData(navigation), [navigation]);
 
   const isNavMini = useBoolean(false);
   const mobileNav = useBoolean(false);
@@ -263,223 +237,7 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
   );
 
   // --------------------------------------------------------------------
-  // 2. BARRA LATERAL VERTICAL (DESKTOP) — AUTOCONTIDA (CAMADA 1 CRYSTAL V1)
-  // --------------------------------------------------------------------
-  const renderSidebar = () => (
-    <NavRoot
-      isNavMini={isNavMini.value}
-      layoutQuery={layoutQuery}
-      className={getNativeLiquidGlassClassName({
-        variant: 'crystal',
-        relief: 'elevated',
-        polished: true,
-        className: mergeClasses([layoutClasses.nav.root, layoutClasses.nav.vertical, 'no-print']),
-      })}
-      style={getNativeLiquidGlassStyle({
-        variant: 'crystal',
-        relief: 'elevated',
-        polished: true,
-        borderRadius: 14,
-        borderWidth: 1.5,
-        rimGap: 3,
-      })}
-      sx={{
-        '@media print': {
-          display: 'none !important',
-        },
-      }}
-    >
-      <NavToggleButton
-        isNavMini={isNavMini.value}
-        onClick={isNavMini.onToggle}
-        sx={[
-          {
-            display: 'none',
-            [theme.breakpoints.up(layoutQuery)]: { display: 'inline-flex' },
-          },
-        ]}
-      />
-
-      {isNavMini.value ? (
-        <>
-          <Box
-            sx={{
-              height: 54,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              borderBottom: `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.14)}`,
-              ...theme.applyStyles('dark', {
-                borderBottom: `1px solid ${varAlpha(theme.vars.palette.common.whiteChannel, 0.08)}`,
-              }),
-            }}
-          >
-            <Logo href={paths.dashboard.root} sx={{ width: 30, height: 30 }} />
-          </Box>
-
-          <NavSectionMini
-            data={navData}
-            sx={[
-              {
-                ...theme.mixins.hideScrollY,
-                pt: 1.25,
-                pb: 2,
-                px: 0.75,
-                flex: '1 1 auto',
-                overflowY: 'auto',
-                borderRadius: 'inherit',
-              },
-            ]}
-          />
-        </>
-      ) : (
-        <>
-          <Box
-            sx={{
-              height: 54,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.25,
-              px: 2,
-              flexShrink: 0,
-              borderBottom: `1px solid ${varAlpha(theme.vars.palette.grey['500Channel'], 0.14)}`,
-              ...theme.applyStyles('dark', {
-                borderBottom: `1px solid ${varAlpha(theme.vars.palette.common.whiteChannel, 0.08)}`,
-              }),
-            }}
-          >
-            <Logo href={paths.dashboard.root} sx={{ width: 32, height: 32 }} />
-            <Box sx={{ minWidth: 0 }}>
-              <Typography variant="subtitle2" noWrap sx={{ fontWeight: 800, fontSize: '0.85rem', lineHeight: 1.2 }}>
-                ASPPIBRA - DAO
-              </Typography>
-              <Typography variant="caption" noWrap sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.2 }}>
-                {productName}
-              </Typography>
-            </Box>
-          </Box>
-
-          <Box
-            sx={{
-              minHeight: 0,
-              flex: '1 1 0',
-              display: 'flex',
-              flexDirection: 'column',
-              overflowY: 'auto',
-              overflowX: 'hidden',
-              scrollBehavior: 'smooth',
-              overscrollBehavior: 'contain',
-              borderRadius: 'inherit',
-              pr: '3px',
-
-              // 🎚️ BARRA DE ROLAGEM FINA 6PX COM TOKENS DO TEMA
-              scrollbarWidth: 'thin',
-              scrollbarColor: `${varAlpha(theme.vars.palette.primary.mainChannel, 0.65)} transparent`,
-
-              '&::-webkit-scrollbar': {
-                width: '6px',
-                display: 'block !important',
-              },
-              '&::-webkit-scrollbar-track': {
-                background: 'transparent',
-                borderRadius: '6px',
-                margin: '8px 0',
-              },
-              '&::-webkit-scrollbar-thumb': {
-                backgroundColor: varAlpha(theme.vars.palette.primary.mainChannel, 0.45),
-                borderRadius: '6px',
-                minHeight: '40px',
-                cursor: 'pointer',
-                '&:hover': {
-                  backgroundColor: varAlpha(theme.vars.palette.primary.mainChannel, 0.8),
-                },
-              },
-            }}
-          >
-            <NavSectionVertical
-              data={navData}
-              sx={{ px: 1.25, pt: 0.75, pb: 1.5, flex: '1 0 auto' }}
-            />
-          </Box>
-        </>
-      )}
-    </NavRoot>
-  );
-
-  // --------------------------------------------------------------------
-  // 3. BARRA LATERAL MOBILE (DRAWER RESPONSIVO)
-  // --------------------------------------------------------------------
-  const renderMobileNav = () => (
-    <Drawer
-      open={mobileNav.value}
-      onClose={mobileNav.onFalse}
-      slotProps={{
-        paper: {
-          className: mergeClasses([layoutClasses.nav.root, layoutClasses.nav.vertical]),
-          sx: {
-            overflow: 'unset',
-            bgcolor: 'var(--layout-nav-bg)',
-            width: 'var(--layout-nav-vertical-width)',
-            p: 2,
-            display: 'flex',
-            flexDirection: 'column',
-          },
-        },
-      }}
-    >
-      <Box sx={{ pl: 1.5, pt: 1, pb: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
-        <Logo href={paths.dashboard.root} />
-        <Box>
-          <Typography variant="subtitle2" sx={{ fontWeight: 800, lineHeight: 1.2 }}>
-            ASPPIBRA DevOS
-          </Typography>
-          <Typography variant="caption" sx={{ color: 'primary.main', fontWeight: 700 }}>
-            {productName}
-          </Typography>
-        </Box>
-      </Box>
-
-      <Box
-        sx={{
-          minHeight: 0,
-          flex: '1 1 0',
-          display: 'flex',
-          flexDirection: 'column',
-          overflowY: 'auto',
-          overflowX: 'hidden',
-          scrollBehavior: 'smooth',
-          overscrollBehavior: 'contain',
-          my: 1,
-          scrollbarWidth: 'thin',
-          scrollbarColor: `${varAlpha(theme.vars.palette.primary.mainChannel, 0.65)} transparent`,
-          '&::-webkit-scrollbar': {
-            width: '6px',
-            display: 'block !important',
-          },
-          '&::-webkit-scrollbar-track': {
-            background: 'transparent',
-            borderRadius: '6px',
-          },
-          '&::-webkit-scrollbar-thumb': {
-            backgroundColor: varAlpha(theme.vars.palette.primary.mainChannel, 0.45),
-            borderRadius: '6px',
-            '&:hover': {
-              backgroundColor: varAlpha(theme.vars.palette.primary.mainChannel, 0.8),
-            },
-          },
-        }}
-      >
-        <NavSectionVertical
-          data={navData}
-          sx={{ px: 1, flex: '1 0 auto' }}
-        />
-      </Box>
-    </Drawer>
-  );
-
-  // --------------------------------------------------------------------
-  // 4. ÁREA PRINCIPAL
+  // 2. ÁREA PRINCIPAL
   // --------------------------------------------------------------------
   const renderMain = () => (
     <MainSection
@@ -526,7 +284,16 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
   return (
     <LayoutSection
       headerSection={renderHeader()}
-      sidebarSection={renderSidebar()}
+      sidebarSection={
+        <DevOSSidebar
+          navigation={navigation}
+          productName={productName}
+          pathname={pathname}
+          isMini={isNavMini.value}
+          onToggleMini={isNavMini.onToggle}
+          brandHref={paths.dashboard.root}
+        />
+      }
       footerSection={<DevOSFooter productName={productName} version="1.0.0" />}
       cssVars={devosLayoutVars(theme)}
       sx={[
@@ -556,7 +323,14 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
         },
       ]}
     >
-      {renderMobileNav()}
+      <DevOSSidebarMobile
+        open={mobileNav.value}
+        onClose={mobileNav.onFalse}
+        navigation={navigation}
+        productName={productName}
+        pathname={pathname}
+        brandHref={paths.dashboard.root}
+      />
       {renderMain()}
     </LayoutSection>
   );
