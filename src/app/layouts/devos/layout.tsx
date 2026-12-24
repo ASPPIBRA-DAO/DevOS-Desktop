@@ -7,12 +7,8 @@ import { Outlet } from 'react-router';
 import { varAlpha } from 'minimal-shared/utils';
 import { useBoolean } from 'minimal-shared/hooks';
 
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import { useTheme } from '@mui/material/styles';
 import Container from '@mui/material/Container';
-import Typography from '@mui/material/Typography';
-import IconButton from '@mui/material/IconButton';
+import { useTheme, useColorScheme } from '@mui/material/styles';
 
 import { paths } from 'src/app/router/paths';
 import { useBootstrap } from 'src/app/bootstrap';
@@ -20,22 +16,15 @@ import { usePathname } from 'src/app/router/hooks';
 
 import { WindowModeToggle } from 'src/shared/components/window-mode-toggle';
 
-import { Iconify } from 'src/components/iconify';
-import {
-  getNativeLiquidGlassStyle,
-  getNativeGemAccentClassName,
-  getNativeLiquidGlassClassName,
-} from 'src/theme/native';
+import { useSettingsContext } from 'src/components/settings';
 
-import { MenuButton } from '../components/menu-button';
 import { AccountDrawer } from '../components/account-drawer';
-import { SettingsButton } from '../components/settings-button';
 import {
   DevOSFooter,
+  DevOSHeader,
   MainSection,
   DevOSSidebar,
   layoutClasses,
-  HeaderSection,
   LayoutSection,
   DevOSSidebarMobile,
 } from '../core';
@@ -55,7 +44,7 @@ export function toNavSectionData(groups: EditionNavigationGroup[]): NavSectionPr
     items: group.items.map((item) => ({
       title: item.title,
       path: item.path,
-      icon: <Iconify icon={item.icon as any} />,
+      icon: item.icon,
     })),
   }));
 }
@@ -113,131 +102,36 @@ function devosLayoutVars(theme: Theme) {
 
 export function DevOSLayout({ children, navigation, productName, routes }: Props) {
   const theme = useTheme();
+  const { mode } = useColorScheme();
+  const { state: settingsState, onToggleColorScheme } = useSettingsContext();
   const pathname = usePathname();
   const { lock } = useBootstrap();
 
   const isNavMini = useBoolean(false);
-  const mobileNav = useBoolean(false);
+  const { value: mobileOpen, onTrue: onOpen, onFalse: onClose } = useBoolean(false);
 
   const layoutQuery: Breakpoint = 'md';
+
+  const activeColorScheme: 'light' | 'dark' =
+    (mode === 'dark' || mode === 'light' ? mode : settingsState.colorScheme) === 'dark'
+      ? 'dark'
+      : 'light';
 
   useEffect(() => {
     document.title = productName;
   }, [productName]);
 
   useEffect(() => {
-    if (mobileNav.value) {
-      mobileNav.onFalse();
+    if (mobileOpen) {
+      onClose();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
-  const currentSection = getSectionTitle(pathname, routes, productName);
+  const sectionTitle = getSectionTitle(pathname, routes, productName);
 
   // --------------------------------------------------------------------
-  // 1. CABEÇALHO SUPERIOR (GLASSMORPHIC FLOATING CARD)
-  // --------------------------------------------------------------------
-  const renderHeader = () => (
-    <HeaderSection
-      className={getNativeLiquidGlassClassName({
-        variant: 'crystal',
-        relief: 'elevated',
-        polished: true,
-        className: 'no-print',
-      })}
-      style={getNativeLiquidGlassStyle({
-        variant: 'crystal',
-        relief: 'elevated',
-        polished: true,
-        borderRadius: 14,
-        borderWidth: 1.5,
-        rimGap: 3,
-      })}
-      layoutQuery={layoutQuery}
-      disableOffset
-      disableElevation
-      slots={{
-        leftArea: (
-          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-            <MenuButton
-              onClick={mobileNav.onTrue}
-              sx={{ mr: 1, ml: -1, [theme.breakpoints.up(layoutQuery)]: { display: 'none' } }}
-            />
-
-            <Typography
-              variant="subtitle1"
-              sx={{
-                fontWeight: 800,
-                letterSpacing: -0.2,
-                color: 'text.primary',
-              }}
-            >
-              {currentSection}
-            </Typography>
-          </Stack>
-        ),
-        rightArea: (
-          <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
-            <IconButton
-              size="small"
-              onClick={() => void lock()}
-              title="Trancar Cofre"
-              className={getNativeGemAccentClassName('ouro', 'tag')}
-              sx={{
-                borderRadius: '10px',
-              }}
-            >
-              <Iconify icon="solar:lock-keyhole-bold-duotone" width={18} />
-            </IconButton>
-
-            <SettingsButton />
-
-            <WindowModeToggle />
-
-            <Box
-              sx={{
-                width: '1px',
-                height: 22,
-                bgcolor: theme.vars.borders.subtle,
-              }}
-            />
-
-            <AccountDrawer />
-          </Stack>
-        ),
-      }}
-      slotProps={{
-        container: {
-          maxWidth: false,
-          sx: {
-            height: { xs: 46, [layoutQuery]: 50 },
-            px: { xs: 1.5, [layoutQuery]: 2 },
-          },
-        },
-      }}
-      sx={[
-        {
-          '--layout-header-desktop-height': '50px',
-          '--layout-header-mobile-height': '46px',
-          position: 'sticky',
-          top: { xs: 6, [layoutQuery]: 10 },
-          mt: 0,
-          mb: { xs: 1, [layoutQuery]: 1.5 },
-          left: 0,
-          right: 0,
-          mx: 'auto',
-          width: { xs: 'calc(100% - 20px)', [layoutQuery]: 'calc(100% - 28px)' },
-          borderRadius: { xs: '12px', [layoutQuery]: '14px' },
-          overflow: 'hidden',
-          isolation: 'isolate',
-          zIndex: 'var(--layout-header-zIndex)',
-        },
-      ]}
-    />
-  );
-
-  // --------------------------------------------------------------------
-  // 2. ÁREA PRINCIPAL
+  // ÁREA PRINCIPAL
   // --------------------------------------------------------------------
   const renderMain = () => (
     <MainSection
@@ -283,7 +177,17 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
 
   return (
     <LayoutSection
-      headerSection={renderHeader()}
+      headerSection={
+        <DevOSHeader
+          title={sectionTitle}
+          colorScheme={activeColorScheme}
+          onToggleColorScheme={onToggleColorScheme}
+          onLockVault={() => void lock()}
+          onOpenMobileMenu={onOpen}
+          windowControlSlot={<WindowModeToggle />}
+          accountSlot={<AccountDrawer />}
+        />
+      }
       sidebarSection={
         <DevOSSidebar
           navigation={navigation}
@@ -324,8 +228,8 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
       ]}
     >
       <DevOSSidebarMobile
-        open={mobileNav.value}
-        onClose={mobileNav.onFalse}
+        open={mobileOpen}
+        onClose={onClose}
         navigation={navigation}
         productName={productName}
         pathname={pathname}
