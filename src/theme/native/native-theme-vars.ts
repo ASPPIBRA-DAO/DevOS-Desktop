@@ -10,8 +10,8 @@ import { opacity } from '../core/opacity';
 import { shadows } from '../core/shadows';
 import { themeConfig } from '../theme-config';
 import { typographyCssVars } from '../core/typography';
-import { primaryColorPresets } from '../with-settings/color-presets';
 import { customShadows, createShadowColor } from '../core/custom-shadows';
+import { PRESET_GEMSTONE_MAP, primaryColorPresets } from './native-color-presets';
 import { borders, palette, surfaces, gradients, liquidGlass } from '../core/palette';
 import {
   nativeSetFont,
@@ -66,10 +66,12 @@ const GEMSTONE_SHADES: ReadonlyArray<keyof ThemeGemstoneScale> = [
 ];
 
 /**
- * Emite os canais RGB gemológicos V1 (`--gem-<nome>-<tom>`) e o padrão institucional (`ouro`)
- * para `--gem-lighter..darker`, derivados 100% do SSOT `themeConfig.gemstones`.
+ * Emite os canais RGB gemológicos V1 (`--gem-<nome>-<tom>`) e sincroniza `--gem-lighter..darker`
+ * com a gema ativa (padrão institucional: `'ouro'`), derivados 100% do SSOT `themeConfig.gemstones`.
  */
-export function buildNativeGemstoneCssVars(): Record<string, string> {
+export function buildNativeGemstoneCssVars(
+  activeGem: ThemeGemstoneKey = 'ouro'
+): Record<string, string> {
   const gemVars: Record<string, string> = {};
   const entries = Object.entries(themeConfig.gemstones) as Array<
     [ThemeGemstoneKey, ThemeGemstoneScale]
@@ -81,9 +83,11 @@ export function buildNativeGemstoneCssVars(): Record<string, string> {
     });
   });
 
-  // Padrão institucional: Ouro 24k quando nenhum escopo .devos-gem--* explícito for aplicado
+  const resolvedGem: ThemeGemstoneKey =
+    activeGem in themeConfig.gemstones ? activeGem : 'ouro';
+
   GEMSTONE_SHADES.forEach((shade) => {
-    gemVars[`--gem-${shade}`] = gemVars[`--gem-ouro-${shade}`];
+    gemVars[`--gem-${shade}`] = gemVars[`--gem-${resolvedGem}-${shade}`];
   });
 
   return gemVars;
@@ -102,6 +106,13 @@ export function buildNativeSchemeCssVars(
   const schemeShadows = shadows[scheme];
   const schemeCustomShadows = customShadows[scheme];
 
+  const rawPreset = settingsState?.primaryColor;
+  const safePresetKey: ThemeColorPreset =
+    rawPreset && rawPreset in primaryColorPresets
+      ? (rawPreset as ThemeColorPreset)
+      : 'default';
+  const activeGem: ThemeGemstoneKey = PRESET_GEMSTONE_MAP[safePresetKey] ?? 'ouro';
+
   if (schemePalette) {
     flattenTokenRecord('--palette', schemePalette as Record<string, unknown>, vars);
   }
@@ -110,7 +121,7 @@ export function buildNativeSchemeCssVars(
   flattenTokenRecord('--borders', borders[scheme], vars);
   flattenTokenRecord('--gradients', gradients[scheme], vars);
   flattenTokenRecord('--liquidGlass', liquidGlass[scheme], vars);
-  Object.assign(vars, buildNativeGemstoneCssVars());
+  Object.assign(vars, buildNativeGemstoneCssVars(activeGem));
 
   if (schemeShadows) {
     schemeShadows.forEach((shadowValue, index) => {
@@ -125,12 +136,6 @@ export function buildNativeSchemeCssVars(
   flattenTokenRecord('--opacity', opacity as unknown as Record<string, unknown>, vars);
 
   if (settingsState) {
-    const rawPreset = settingsState.primaryColor;
-    const safePresetKey: ThemeColorPreset =
-      rawPreset && rawPreset in primaryColorPresets
-        ? (rawPreset as ThemeColorPreset)
-        : 'default';
-
     if (safePresetKey !== 'default') {
       const presetPalette = createNativePaletteChannel(primaryColorPresets[safePresetKey]);
       flattenTokenRecord('--palette-primary', presetPalette as Record<string, unknown>, vars);
@@ -158,7 +163,7 @@ function serializeCssVarsBlock(selector: string, vars: Record<string, string>): 
 
 /**
  * Gera as regras CSS nativas do Sistema Tipográfico (variáveis `--font-*` em `:root`,
- * fonte padrão do `body` e classes responsivas `.devos-typography-*` via `@media` nativas).
+ * escala base opcional de `html`, fonte padrão do `body` e classes `.devos-typography-*`).
  */
 export function buildNativeTypographyCss(settingsState?: NativeThemeSettingsInput): string {
   const { fontWeights, lineHeights, letterSpacing, responsiveScales } = themeConfig.typography;
@@ -201,12 +206,22 @@ export function buildNativeTypographyCss(settingsState?: NativeThemeSettingsInpu
     },
   ];
 
-  const blocks: string[] = [
-    rootFontVars,
+  const blocks: string[] = [rootFontVars];
+
+  if (
+    typeof settingsState?.fontSize === 'number' &&
+    Number.isFinite(settingsState.fontSize) &&
+    settingsState.fontSize >= 12 &&
+    settingsState.fontSize <= 24
+  ) {
+    blocks.push(`html {\n  font-size: ${settingsState.fontSize}px;\n}`);
+  }
+
+  blocks.push(
     `body {\n  font-family: var(--font-primary);\n}`,
     `.devos-typography-display {\n  font-family: var(--font-display);\n  letter-spacing: ${letterSpacing.wide};\n}`,
-    `.devos-typography-mono {\n  font-family: var(--font-monospace);\n  font-variant-numeric: tabular-nums;\n}`,
-  ];
+    `.devos-typography-mono {\n  font-family: var(--font-monospace);\n  font-variant-numeric: tabular-nums;\n}`
+  );
 
   scaleEntries.forEach(({ name, familyVar, weight, extra }) => {
     const scale = responsiveScales[name];
@@ -237,19 +252,48 @@ export function buildNativeTypographyCss(settingsState?: NativeThemeSettingsInpu
 }
 
 /**
- * Gera a folha de estilo completa e autossuficiente da Fundação Nativa (Light + Dark + Tipografia),
- * opcionalmente sincronizada com `settingsState`.
+ * Gera a folha de estilo completa e deduplicada da Fundação Nativa:
+ * variáveis invariantes em `:root`, diferenças Light em `:root, [data-color-scheme="light"]`
+ * e diferenças Dark em `[data-color-scheme="dark"]`.
  */
 export function buildNativeThemeStyleSheet(settingsState?: NativeThemeSettingsInput): string {
   const selectorAttr = themeConfig.cssVariables.colorSchemeSelector || 'data-color-scheme';
   const lightVars = buildNativeSchemeCssVars('light', settingsState);
   const darkVars = buildNativeSchemeCssVars('dark', settingsState);
 
-  return [
-    buildNativeTypographyCss(settingsState),
-    serializeCssVarsBlock(`:root, [${selectorAttr}="light"]`, lightVars),
-    serializeCssVarsBlock(`[${selectorAttr}="dark"]`, darkVars),
-  ].join('\n\n');
+  const sharedVars: Record<string, string> = {};
+  const lightOnlyVars: Record<string, string> = {};
+  const darkOnlyVars: Record<string, string> = {};
+
+  Object.entries(lightVars).forEach(([key, lightVal]) => {
+    if (darkVars[key] === lightVal) {
+      sharedVars[key] = lightVal;
+    } else {
+      lightOnlyVars[key] = lightVal;
+    }
+  });
+
+  Object.entries(darkVars).forEach(([key, darkVal]) => {
+    if (lightVars[key] !== darkVal) {
+      darkOnlyVars[key] = darkVal;
+    }
+  });
+
+  const sections: string[] = [buildNativeTypographyCss(settingsState)];
+
+  if (Object.keys(sharedVars).length > 0) {
+    sections.push(serializeCssVarsBlock(':root', sharedVars));
+  }
+
+  if (Object.keys(lightOnlyVars).length > 0) {
+    sections.push(serializeCssVarsBlock(`:root, [${selectorAttr}="light"]`, lightOnlyVars));
+  }
+
+  if (Object.keys(darkOnlyVars).length > 0) {
+    sections.push(serializeCssVarsBlock(`[${selectorAttr}="dark"]`, darkOnlyVars));
+  }
+
+  return sections.join('\n\n');
 }
 
 /**
@@ -288,11 +332,7 @@ export function injectNativeThemeStyleSheet(
   styleEl.setAttribute('data-devos-theme-foundation', 'native');
   styleEl.textContent = cssText;
 
-  if (typeof targetDoc.head.prepend === 'function') {
-    targetDoc.head.prepend(styleEl);
-  } else {
-    targetDoc.head.appendChild(styleEl);
-  }
+  targetDoc.head.appendChild(styleEl);
 
   return styleEl;
 }
