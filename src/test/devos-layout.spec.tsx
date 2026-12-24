@@ -7,6 +7,7 @@ import { ThemeProvider } from '@mui/material/styles';
 
 import { createTheme } from 'src/theme/create-theme';
 
+import { DevOSSidebar, DevOSSidebarMobile } from '../app/layouts/core';
 import { currentEdition as nodeEdition } from '../app/editions/edition.node';
 import { currentEdition as cockpitEdition } from '../app/editions/edition.cockpit';
 import {
@@ -109,6 +110,11 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(html).toContain('Telemetria');
       expect(html).toContain('Conteúdo do Nó');
       expect(html).toContain(nodeEdition.name);
+      expect(html).toContain('devos-sidebar');
+      expect(html).toContain('devos-sidebar__toggle');
+      expect(html).toContain('aria-current="page"');
+      expect(html).toContain('aria-expanded="true"');
+      expect(html).toContain('ASPPIBRA - DAO');
       expect(html).toContain('role="contentinfo"');
       expect(html).toContain('devos-footer');
       expect(html).toContain('ASPPIBRA-DAO');
@@ -146,6 +152,11 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(html).toContain('Banco Imobiliário');
       expect(html).toContain('Tesouraria &amp; Livro-Razão');
       expect(html).toContain(cockpitEdition.name);
+      expect(html).toContain('devos-sidebar');
+      expect(html).toContain('devos-sidebar__toggle');
+      expect(html).toContain('aria-current="page"');
+      expect(html).toContain('aria-expanded="true"');
+      expect(html).toContain('ASPPIBRA - DAO');
       expect(html).toContain('role="contentinfo"');
       expect(html).toContain('devos-footer');
       expect(html).toContain('ASPPIBRA-DAO');
@@ -157,6 +168,59 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(html).not.toContain('Control Plane Sandbox');
       expect(html).not.toContain('Mocks Ativos');
       expect(html).not.toContain('In-Memory Mocks Active');
+    });
+
+    it('deve renderizar DevOSSidebar em modo mini com data-tooltip e DevOSSidebarMobile com role="dialog" e aria-modal="true"', () => {
+      const miniHtml = renderToString(
+        <MemoryRouter initialEntries={['/user/wallet']}>
+          <DevOSSidebar
+            navigation={nodeEdition.navigation}
+            productName={nodeEdition.name}
+            pathname="/user/wallet"
+            isMini
+            onToggleMini={vi.fn()}
+          />
+        </MemoryRouter>
+      );
+
+      expect(miniHtml).toContain('devos-sidebar--mini');
+      expect(miniHtml).toContain('devos-sidebar__toggle');
+      expect(miniHtml).toContain('Expandir barra lateral');
+      expect(miniHtml).toContain('data-tooltip="Carteira"');
+      expect(miniHtml).toContain('aria-current="page"');
+      expect(miniHtml).not.toContain('devos-sidebar__brand-title');
+      expect(miniHtml).not.toContain('devos-sidebar__item-label');
+
+      const mobileClosedHtml = renderToString(
+        <MemoryRouter initialEntries={['/']}>
+          <DevOSSidebarMobile
+            open={false}
+            onClose={vi.fn()}
+            navigation={cockpitEdition.navigation}
+            productName={cockpitEdition.name}
+            pathname="/"
+          />
+        </MemoryRouter>
+      );
+      expect(mobileClosedHtml).toBe('');
+
+      const mobileOpenHtml = renderToString(
+        <MemoryRouter initialEntries={['/']}>
+          <DevOSSidebarMobile
+            open
+            onClose={vi.fn()}
+            navigation={cockpitEdition.navigation}
+            productName={cockpitEdition.name}
+            pathname="/"
+          />
+        </MemoryRouter>
+      );
+      expect(mobileOpenHtml).toContain('role="dialog"');
+      expect(mobileOpenHtml).toContain('aria-modal="true"');
+      expect(mobileOpenHtml).toContain('devos-sidebar-mobile');
+      expect(mobileOpenHtml).toContain('ASPPIBRA - DAO');
+      expect(mobileOpenHtml).toContain('aria-current="page"');
+      expect(mobileOpenHtml).toContain('aria-expanded="true"');
     });
   });
 });
