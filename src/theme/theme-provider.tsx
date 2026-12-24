@@ -41,10 +41,11 @@ export function ThemeProvider({ themeOverrides, children, ...other }: ThemeProvi
     });
   });
 
-  const initialColorScheme =
+  const [initialColorScheme] = useState<'light' | 'dark'>(() =>
     outerSettings.state.colorScheme === 'dark' || outerSettings.state.colorScheme === 'light'
       ? outerSettings.state.colorScheme
-      : themeConfig.defaultMode;
+      : themeConfig.defaultMode
+  );
 
   const mergedSettings = useMemo<SettingsState>(
     () => ({
@@ -56,9 +57,9 @@ export function ThemeProvider({ themeOverrides, children, ...other }: ThemeProvi
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      injectNativeThemeStyleSheet(document, mergedSettings);
+      injectNativeThemeStyleSheet(document, structuralState);
     }
-  }, [mergedSettings]);
+  }, [structuralState]);
 
   const theme = useMemo(
     () =>
