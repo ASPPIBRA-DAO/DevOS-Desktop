@@ -13,10 +13,18 @@ type RtlProps = {
   children: React.ReactNode;
 };
 
-const cacheRtl = createCache({
-  key: 'rtl',
-  stylisPlugins: [rtlPlugin],
-});
+let rtlCacheInstance: ReturnType<typeof createCache> | null = null;
+
+function getRtlCache(): ReturnType<typeof createCache> {
+  if (!rtlCacheInstance) {
+    rtlCacheInstance = createCache({
+      key: 'rtl',
+      stylisPlugins: [rtlPlugin],
+    });
+  }
+
+  return rtlCacheInstance;
+}
 
 export function Rtl({ children, direction }: RtlProps) {
   useEffect(() => {
@@ -24,7 +32,7 @@ export function Rtl({ children, direction }: RtlProps) {
   }, [direction]);
 
   if (direction === 'rtl') {
-    return <CacheProvider value={cacheRtl}>{children}</CacheProvider>;
+    return <CacheProvider value={getRtlCache()}>{children}</CacheProvider>;
   }
 
   return <>{children}</>;
