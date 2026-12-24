@@ -7,9 +7,9 @@ import { ThemeProvider } from '@mui/material/styles';
 
 import { createTheme } from 'src/theme/create-theme';
 
-import { DevOSSidebar, DevOSSidebarMobile } from '../app/layouts/core';
 import { currentEdition as nodeEdition } from '../app/editions/edition.node';
 import { currentEdition as cockpitEdition } from '../app/editions/edition.cockpit';
+import { DevOSHeader, DevOSSidebar, DevOSSidebarMobile } from '../app/layouts/core';
 import {
   DevOSLayout,
   getSectionTitle,
@@ -110,6 +110,10 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(html).toContain('Telemetria');
       expect(html).toContain('Conteúdo do Nó');
       expect(html).toContain(nodeEdition.name);
+      expect(html).toContain('role="banner"');
+      expect(html).toContain('devos-header');
+      expect(html).toContain('Trancar Cofre');
+      expect(html).toContain('data-testid="theme-mode-toggle"');
       expect(html).toContain('devos-sidebar');
       expect(html).toContain('devos-sidebar__toggle');
       expect(html).toContain('aria-current="page"');
@@ -152,6 +156,10 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(html).toContain('Banco Imobiliário');
       expect(html).toContain('Tesouraria &amp; Livro-Razão');
       expect(html).toContain(cockpitEdition.name);
+      expect(html).toContain('role="banner"');
+      expect(html).toContain('devos-header');
+      expect(html).toContain('Trancar Cofre');
+      expect(html).toContain('data-testid="theme-mode-toggle"');
       expect(html).toContain('devos-sidebar');
       expect(html).toContain('devos-sidebar__toggle');
       expect(html).toContain('aria-current="page"');
@@ -221,6 +229,51 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(mobileOpenHtml).toContain('ASPPIBRA - DAO');
       expect(mobileOpenHtml).toContain('aria-current="page"');
       expect(mobileOpenHtml).toContain('aria-expanded="true"');
+    });
+
+    it('deve renderizar DevOSHeader 100% nativo em cápsula cristal nos modos Light e Dark com slots e acentos', () => {
+      const lightHeaderHtml = renderToString(
+        <DevOSHeader
+          title="Carteira"
+          colorScheme="light"
+          onToggleColorScheme={vi.fn()}
+          onLockVault={vi.fn()}
+          onOpenMobileMenu={vi.fn()}
+          windowControlSlot={<span data-testid="window-slot">Janela</span>}
+          accountSlot={<span data-testid="account-slot">Conta</span>}
+        />
+      );
+
+      expect(lightHeaderHtml).toContain('role="banner"');
+      expect(lightHeaderHtml).toContain('aria-label="Cabeçalho Carteira"');
+      expect(lightHeaderHtml).toContain('devos-header');
+      expect(lightHeaderHtml).toContain('devos-liquid-glass--crystal');
+      expect(lightHeaderHtml).toContain('devos-liquid-glass--polished');
+      expect(lightHeaderHtml).toContain('Abrir menu de navegação');
+      expect(lightHeaderHtml).toContain('Trancar Cofre');
+      expect(lightHeaderHtml).toContain('devos-gem--ouro');
+      expect(lightHeaderHtml).toContain('devos-gem-accent-tag');
+      expect(lightHeaderHtml).toContain('data-testid="theme-mode-toggle"');
+      expect(lightHeaderHtml).toContain('data-current-mode="light"');
+      expect(lightHeaderHtml).toContain('Ativar modo escuro');
+      expect(lightHeaderHtml).toContain('devos-header__divider');
+      expect(lightHeaderHtml).toContain('data-testid="window-slot"');
+      expect(lightHeaderHtml).toContain('data-testid="account-slot"');
+
+      const darkHeaderHtml = renderToString(
+        <DevOSHeader
+          title="Telemetria"
+          colorScheme="dark"
+          onToggleColorScheme={vi.fn()}
+          onLockVault={vi.fn()}
+        />
+      );
+
+      expect(darkHeaderHtml).toContain('aria-label="Cabeçalho Telemetria"');
+      expect(darkHeaderHtml).toContain('data-current-mode="dark"');
+      expect(darkHeaderHtml).toContain('Ativar modo claro');
+      expect(darkHeaderHtml).not.toContain('devos-header__menu-btn');
+      expect(darkHeaderHtml).not.toContain('devos-header__divider');
     });
   });
 });
