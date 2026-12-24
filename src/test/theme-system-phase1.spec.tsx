@@ -60,12 +60,6 @@ import * as ThemePublicExports from 'src/theme';
 import { ChatPage } from 'src/pages/devos/chat-page';
 import { UserWalletPage } from 'src/pages/user/wallet';
 import {
-  softStyles,
-  paperStyles,
-  filledStyles,
-  menuItemStyles,
-} from 'src/theme/core/mixins/global-styles-components';
-import {
   useSettingsContext,
   SETTINGS_STORAGE_KEY,
   readPersistedSettings,
@@ -77,17 +71,6 @@ import {
   initNativeSplashController,
 } from 'src/components/settings';
 import {
-  GEMSTONE_KEYS,
-  LIQUID_GLASS_VARIANTS,
-  resolveLiquidGlassValues,
-  getNativeLiquidGlassStyle,
-  buildNativeGemstoneCssVars,
-  buildNativeThemeStyleSheet,
-  injectNativeThemeStyleSheet,
-  getNativeGemAccentClassName,
-  getNativeLiquidGlassClassName,
-} from 'src/theme/native';
-import {
   borders,
   palette,
   surfaces,
@@ -95,7 +78,6 @@ import {
   typography,
   themeConfig,
   createTheme,
-  textGradient,
   createClasses,
   ThemeProvider,
   PRIMARY_COLOR,
@@ -105,6 +87,18 @@ import {
   carbonTextureVariants,
   updateCoreWithSettings,
 } from 'src/theme';
+import {
+  GEMSTONE_KEYS,
+  PRESET_GEMSTONE_MAP,
+  LIQUID_GLASS_VARIANTS,
+  resolveLiquidGlassValues,
+  getNativeLiquidGlassStyle,
+  buildNativeGemstoneCssVars,
+  buildNativeThemeStyleSheet,
+  injectNativeThemeStyleSheet,
+  getNativeGemAccentClassName,
+  getNativeLiquidGlassClassName,
+} from 'src/theme/native';
 
 import { FormHead } from 'src/modules/authentication/presentation/components/form-head';
 import { FormSocials } from 'src/modules/authentication/presentation/components/form-socials';
@@ -784,11 +778,10 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(theme.vars.liquidGlass.blur).toContain('--liquidGlass-blur');
       expect(theme.vars.opacity.filled).toBeDefined();
 
-      // Verifica eliminação de hexadecimais em liquid-glass.ts, core/mixins/border.ts, core/components/index.ts e global.css
+      // Verifica eliminação de hexadecimais em liquid-glass.ts, core/mixins/background.ts, core/components/index.ts e global.css
       const rootDir = process.cwd();
       for (const relFile of [
         'src/shared/components/liquid-glass/liquid-glass.ts',
-        'src/theme/core/mixins/border.ts',
         'src/theme/core/mixins/background.ts',
         'src/theme/core/components/index.ts',
         'src/global.css',
@@ -1369,19 +1362,30 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(miniNavItemSrc).toContain('theme.vars.palette.text.secondary');
     });
 
-    it('F.4 & G.15: deve implementar softStyles, paperStyles, filledStyles e menuItemStyles em global-styles-components.ts e ter eliminado hexadecimais e palette.mode === "dark" de cyber-*, edger-lights/*, data-display/* e gamer-intro-scene.ts', () => {
-      const theme = createTheme();
-      const soft = softStyles({ color: 'primary', theme, hover: true });
-      const paper = paperStyles(theme, { dropdown: true, blur: true });
-      const filled = filledStyles(theme, { color: 'success' });
-      const menuItem = menuItemStyles(theme);
-
-      expect(soft.backgroundColor).toContain('16%');
-      expect(paper.backdropFilter).toBe('var(--liquidGlass-blur)');
-      expect(filled.fontWeight).toBe(700);
-      expect(menuItem.borderRadius).toBe(8);
-
+    it('F.4 & G.15: deve comprovar remoção dos 3 mixins zumbis (border.ts, text.ts, global-styles-components.ts) e eliminação de hexadecimais e palette.mode === "dark" de cyber-*, edger-lights/*, data-display/* e gamer-intro-scene.ts', () => {
       const rootDir = process.cwd();
+      for (const removedZombieMixin of [
+        'src/theme/core/mixins/border.ts',
+        'src/theme/core/mixins/text.ts',
+        'src/theme/core/mixins/global-styles-components.ts',
+      ]) {
+        expect(
+          fs.existsSync(path.join(rootDir, removedZombieMixin)),
+          `Arquivo zumbi deveria ter sido removido: ${removedZombieMixin}`
+        ).toBe(false);
+      }
+
+      const theme = createTheme();
+      expect(theme.mixins.hideScrollX).toBeDefined();
+      expect(theme.mixins.hideScrollY).toBeDefined();
+      expect(typeof theme.mixins.scrollbarStyles).toBe('function');
+      expect(typeof theme.mixins.bgBlur).toBe('function');
+      expect(typeof theme.mixins.bgCarbon).toBe('function');
+      expect('softStyles' in theme.mixins).toBe(false);
+      expect('textGradient' in theme.mixins).toBe(false);
+      expect('borderGradient' in theme.mixins).toBe(false);
+      expect('bgGradient' in theme.mixins).toBe(false);
+
       const f4NoHexFiles = [
         'src/shared/components/cyber-card/cyber-card.tsx',
         'src/shared/components/cyber-button/cyber-button.tsx',
@@ -1916,6 +1920,7 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
         'src/theme/native/native-theme-utils.ts',
         'src/theme/native/native-theme-vars.ts',
         'src/theme/native/native-liquid-glass.ts',
+        'src/theme/native/native-color-presets.ts',
       ]) {
         const source = fs.readFileSync(path.join(rootDir, strictPurePath), 'utf-8');
         expect(source).not.toContain('@mui/');
@@ -2583,7 +2588,7 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
 
       // 1. Zero imports de minimal-shared em todo src/theme/**
       const allThemeFiles = walkThemeTsFiles(themeDir);
-      expect(allThemeFiles.length).toBeGreaterThanOrEqual(20);
+      expect(allThemeFiles.length).toBeGreaterThanOrEqual(18);
       for (const absPath of allThemeFiles) {
         const relPath = path.relative(rootDir, absPath).replace(/\\/g, '/');
         const content = fs.readFileSync(absPath, 'utf-8');
@@ -2706,22 +2711,157 @@ describe('FASE 1 — Consolidação da Infraestrutura Central do Theme System De
       expect(beforeString.inset).toBe('5px');
       expect(beforeString.borderRadius).toBe('max(0px, calc(2rem - 5px))');
 
-      // 5. textGradient() sem undefined e sem textFillColor + paridade action/overline
-      const defaultGrad = textGradient();
-      const emptyGrad = textGradient('   ');
-      expect(String(defaultGrad.background)).toBe(
-        'linear-gradient(90deg, var(--palette-primary-light), var(--palette-primary-main))'
-      );
-      expect(String(defaultGrad.background)).not.toContain('undefined');
-      expect(String(emptyGrad.background)).not.toContain('undefined');
-      expect('textFillColor' in defaultGrad).toBe(false);
-
+      // 5. Paridade tipográfica e de opacidades de action
       expect((typography.overline as { letterSpacing?: string })?.letterSpacing).toBe(
         themeConfig.typography.letterSpacing.institutional
       );
       expect(palette.light?.action?.selectedOpacity).toBe(0.16);
       expect(palette.light?.action?.focusOpacity).toBe(0.24);
       expect(palette.light?.action?.disabledOpacity).toBe(0.48);
+    });
+
+    it('V1.6: deve validar fechamento estrutural final de src/theme/ (MuiDialog glass, 11 variantes + recessed em resolveLiquidGlassValues, zero rgba(var(, ordem Obsidian Dark+Polished, deduplicação :root, sync --gem-main/fontSize, lazy RTL e augmentations limpas)', () => {
+      const rootDir = process.cwd();
+
+      // 1. MuiDialog preserva Vidro Cristal (backgroundColor: 'transparent', sem backgroundImage: 'none')
+      const theme = createTheme();
+      const dialogPaperOverride = theme.components?.MuiDialog?.styleOverrides?.paper as
+        | (() => Record<string, unknown>)
+        | undefined;
+      expect(typeof dialogPaperOverride).toBe('function');
+      const dialogPaperStyles = dialogPaperOverride!();
+      expect(dialogPaperStyles.backgroundColor).toBe('transparent');
+      expect(dialogPaperStyles.background).toBe('var(--liquidGlass-background)');
+      expect(dialogPaperStyles.boxShadow).toBe('var(--liquidGlass-boxShadow)');
+      expect(dialogPaperStyles.backgroundImage).toBeUndefined();
+
+      // 2. Cobertura integral das 11 variantes V1 + relevo recessed em resolveLiquidGlassValues
+      const lightBackgrounds = new Set<string>();
+      for (const variant of LIQUID_GLASS_VARIANTS) {
+        const resolvedLight = resolveLiquidGlassValues({ variant, isDark: false });
+        const resolvedDark = resolveLiquidGlassValues({ variant, isDark: true });
+        const resolvedRecessedLight = resolveLiquidGlassValues({
+          variant,
+          relief: 'recessed',
+          isDark: false,
+        });
+        const resolvedRecessedDark = resolveLiquidGlassValues({
+          variant,
+          relief: 'recessed',
+          isDark: true,
+        });
+
+        lightBackgrounds.add(`${variant}:${resolvedLight.background}:${resolvedLight.rimBackground}`);
+        expect(resolvedLight.background.length).toBeGreaterThan(0);
+        expect(resolvedDark.background.length).toBeGreaterThan(0);
+        expect(resolvedLight.rimBackground.length).toBeGreaterThan(0);
+        expect(resolvedDark.rimBackground.length).toBeGreaterThan(0);
+
+        if (variant === 'obsidian' || variant === 'obsidian-gold') {
+          expect(resolvedRecessedLight.boxShadow).toContain('inset 0 3.5px 8px');
+        } else {
+          expect(resolvedRecessedLight.boxShadow).toContain('inset 0 2.5px 6px');
+        }
+        expect(resolvedRecessedDark.boxShadow).toContain('inset 0 3.5px 8px');
+      }
+      expect(lightBackgrounds.size).toBe(11);
+      expect(resolveLiquidGlassValues({ variant: 'paraiba', isDark: false }).background).toContain(
+        '--gem-paraiba-main'
+      );
+      expect(resolveLiquidGlassValues({ variant: 'skyblue', isDark: false }).background).toContain(
+        '--gem-skyblue-main'
+      );
+      expect(
+        resolveLiquidGlassValues({ variant: 'indicolita', isDark: false }).background
+      ).toContain('--gem-indicolita-main');
+      expect(resolveLiquidGlassValues({ variant: 'ametista', isDark: false }).background).toContain(
+        '--gem-ametista-main'
+      );
+      expect(
+        resolveLiquidGlassValues({ variant: 'alexandrita', isDark: false }).rimBackground
+      ).toContain('--gem-paraiba-dark');
+      expect(
+        resolveLiquidGlassValues({ variant: 'alexandrita', isDark: false }).rimBackground
+      ).toContain('--gem-ametista-dark');
+
+      // 3. Zero rgba(var( em theme-config.ts, native-liquid-glass.ts e src/global.css + :where(.devos-liquid-glass)
+      const themeConfigSrc = fs.readFileSync(path.join(rootDir, 'src/theme/theme-config.ts'), 'utf-8');
+      const nativeGlassSrc = fs.readFileSync(
+        path.join(rootDir, 'src/theme/native/native-liquid-glass.ts'),
+        'utf-8'
+      );
+      const globalCssSrc = fs.readFileSync(path.join(rootDir, 'src/global.css'), 'utf-8');
+
+      expect(themeConfigSrc).not.toContain('rgba(var(');
+      expect(nativeGlassSrc).not.toContain('rgba(var(');
+      expect(globalCssSrc).not.toContain('rgba(var(');
+      expect(globalCssSrc).toMatch(/:where\(\.devos-liquid-glass\)\s*\{\s*position:\s*relative;\s*\}/);
+      expect(getNativeLiquidGlassStyle().position).toBeUndefined();
+
+      // 4. Ordem CSS de Obsidiana Dark + Polimento Safira preservado no Dark Mode
+      const idxObsidianDark = globalCssSrc.indexOf(
+        "[data-color-scheme='dark'] .devos-liquid-glass--obsidian {"
+      );
+      const idxObsidianPolished = globalCssSrc.indexOf(
+        '.devos-liquid-glass--obsidian.devos-liquid-glass--polished {'
+      );
+      const idxObsidianDarkPolished = globalCssSrc.indexOf(
+        "[data-color-scheme='dark'] .devos-liquid-glass--obsidian.devos-liquid-glass--polished {"
+      );
+      expect(idxObsidianDark).toBeGreaterThan(-1);
+      expect(idxObsidianPolished).toBeGreaterThan(idxObsidianDark);
+      expect(idxObsidianDarkPolished).toBeGreaterThan(idxObsidianPolished);
+
+      // 5. Zero dependência reversa ../with-settings/ em native-theme-vars.ts
+      const nativeThemeVarsSrc = fs.readFileSync(
+        path.join(rootDir, 'src/theme/native/native-theme-vars.ts'),
+        'utf-8'
+      );
+      const withSettingsPresetsSrc = fs.readFileSync(
+        path.join(rootDir, 'src/theme/with-settings/color-presets.ts'),
+        'utf-8'
+      );
+      expect(nativeThemeVarsSrc).not.toContain('../with-settings/');
+      expect(withSettingsPresetsSrc).toContain('../native/native-color-presets');
+
+      // 6. Deduplicação em :root (--gem-paraiba-main: emitido apenas 1 vez) + sync de --gem-main e fontSize
+      const defaultSheet = buildNativeThemeStyleSheet();
+      const paraibaMainMatches = defaultSheet.match(/--gem-paraiba-main:/g) ?? [];
+      expect(paraibaMainMatches).toHaveLength(1);
+      expect(defaultSheet).toContain('--gem-main: 240 185 11;');
+      expect(defaultSheet).not.toContain('html {\n  font-size:');
+
+      expect(PRESET_GEMSTONE_MAP).toEqual({
+        default: 'ouro',
+        preset1: 'paraiba',
+        preset2: 'ametista',
+        preset3: 'skyblue',
+        preset4: 'indicolita',
+      });
+
+      const preset1Sheet = buildNativeThemeStyleSheet({
+        primaryColor: 'preset1',
+        fontSize: 18,
+      });
+      expect(preset1Sheet).toContain('--gem-main: 0 212 198;');
+      expect(preset1Sheet).toContain('html {\n  font-size: 18px;\n}');
+
+      // 7. Cache RTL lazy (getRtlCache) e augmentations limpas em extend-theme-types.d.ts
+      const rtlSrc = fs.readFileSync(
+        path.join(rootDir, 'src/theme/with-settings/right-to-left.tsx'),
+        'utf-8'
+      );
+      expect(rtlSrc).toContain('function getRtlCache()');
+      expect(rtlSrc).not.toMatch(/^const\s+\w+\s*=\s*createCache\(/m);
+
+      const extendTypesSrc = fs.readFileSync(
+        path.join(rootDir, 'src/theme/extend-theme-types.d.ts'),
+        'utf-8'
+      );
+      expect(extendTypesSrc).not.toContain('@mui/lab');
+      expect(extendTypesSrc).not.toContain('@mui/x-data-grid');
+      expect(extendTypesSrc).toContain('@mui/x-date-pickers/themeAugmentation');
+      expect(extendTypesSrc).toContain('@mui/material/themeCssVarsAugmentation');
     });
   });
 });
