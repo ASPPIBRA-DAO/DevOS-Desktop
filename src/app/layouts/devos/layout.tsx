@@ -34,7 +34,13 @@ import { MenuButton } from '../components/menu-button';
 import { AccountDrawer } from '../components/account-drawer';
 import { SettingsButton } from '../components/settings-button';
 import { NavToggleButton } from '../components/nav-toggle-button';
-import { MainSection, layoutClasses, HeaderSection, LayoutSection } from '../core';
+import {
+  DevOSFooter,
+  MainSection,
+  layoutClasses,
+  HeaderSection,
+  LayoutSection,
+} from '../core';
 
 // ----------------------------------------------------------------------
 
@@ -517,41 +523,11 @@ export function DevOSLayout({ children, navigation, productName, routes }: Props
     </MainSection>
   );
 
-  // --------------------------------------------------------------------
-  // 5. RODAPÉ DE STATUS
-  // --------------------------------------------------------------------
-  const renderFooter = () => (
-    <Box
-      className="no-print"
-      sx={{
-        px: 3,
-        py: 1.5,
-        mt: 'auto',
-        borderTop: '1px solid',
-        borderColor: 'divider',
-        color: 'text.secondary',
-        '@media print': {
-          display: 'none !important',
-        },
-      }}
-    >
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={2}
-        sx={{ alignItems: 'center', justifyContent: 'space-between' }}
-      >
-        <Typography variant="caption" sx={{ fontFamily: 'var(--font-monospace)' }}>
-          ASPPIBRA DAO • {productName}
-        </Typography>
-      </Stack>
-    </Box>
-  );
-
   return (
     <LayoutSection
       headerSection={renderHeader()}
       sidebarSection={renderSidebar()}
-      footerSection={renderFooter()}
+      footerSection={<DevOSFooter productName={productName} version="1.0.0" />}
       cssVars={devosLayoutVars(theme)}
       sx={[
         {
