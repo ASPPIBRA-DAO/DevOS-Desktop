@@ -13,22 +13,6 @@ import {
 export { buildCarbonSvg, getNativeCarbonStyle, carbonTextureVariants };
 export type { CarbonColorScheme, CarbonTextureOptions };
 
-export type BgGradientProps = {
-  images: string[];
-  sizes?: string[];
-  positions?: string[];
-  repeats?: string[];
-};
-
-export function bgGradient({ sizes, repeats, images, positions }: BgGradientProps): CSSObject {
-  return {
-    backgroundImage: images?.join(', '),
-    backgroundSize: sizes?.join(', ') ?? 'cover',
-    backgroundRepeat: repeats?.join(', ') ?? 'no-repeat',
-    backgroundPosition: positions?.join(', ') ?? 'center',
-  };
-}
-
 export type BgBlurProps = {
   color: string;
   blur?: number;
