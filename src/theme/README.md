@@ -26,13 +26,15 @@ src/theme/
 ├── types.ts                          # Contratos TypeScript de Tokens, Carbono, Liquid Glass e Card Frames
 ├── theme-config.ts                   # FONTE ÚNICA DA VERDADE (SSOT) — Único arquivo autorizado a declarar hex (#RRGGBB)
 ├── create-theme.ts                   # Fábrica central do tema e injeção de CSS Variables (--palette-*, --liquidGlass-*, etc.)
-├── theme-provider.tsx                # Provedor React sincronizado com data-color-scheme e #devos-native-theme-vars
-├── extend-theme-types.d.ts           # Augmentations de tipos para coexistência legada MUI
+├── create-classes.ts                 # Prefixo institucional determinístico de classes CSS (devos__*)
+├── theme-provider.tsx                # Provedor React sincronizado com data-color-scheme (sem rebuild em toggle Light/Dark) e #devos-native-theme-vars
+├── extend-theme-types.d.ts           # Augmentations de tipos para coexistência legada MUI (@mui/x-date-pickers + themeCssVars)
 ├── native/                           # FUNDAÇÃO 100% NATIVA (ZERO @mui/*, ZERO @emotion/*, ZERO minimal-shared)
 │   ├── index.ts                      # Barrel puro para componentes 100% nativos (importar de 'src/theme/native')
-│   ├── native-types.ts               # Tipos canônicos (ThemeGemstoneKey, ThemeLiquidGlassVariant, Relief, Presets)
+│   ├── native-types.ts               # Tipos canônicos (ThemeGemstoneKey, ThemeLiquidGlassVariant, Relief, Presets, Settings)
+│   ├── native-color-presets.ts       # Catálogo nativo de presets cromáticos e PRESET_GEMSTONE_MAP derivados 100% do SSOT (zero hex)
 │   ├── native-theme-utils.ts         # Primitivos nativos (nativeVarAlpha -> rgb(r g b / a), nativeHexToRgbChannel, nativeSetFont)
-│   ├── native-theme-vars.ts          # Geração e sincronização de #devos-native-theme-vars (--palette-*, --gem-*, --liquidGlass-*, --font-*)
+│   ├── native-theme-vars.ts          # Geração deduplicada (:root) e sincronização de #devos-native-theme-vars (--palette-*, --gem-*, --liquidGlass-*, --font-*)
 │   ├── native-liquid-glass.ts        # Motor V1 dos 11 acabamentos de vidro, relevos elevated/recessed e 5 acentos gemológicos
 │   └── native-carbon.ts              # Fábrica pura das 21 texturas SVG de Fibra de Carbono (uso pontual de contraste)
 ├── core/
@@ -45,16 +47,13 @@ src/theme/
 │   ├── components/
 │   │   └── index.ts                  # Overrides transitórios para os 31 componentes MUI legados (100% via theme.vars + nativeVarAlpha)
 │   └── mixins/
-│       ├── index.ts                  # Exportação pública de mixins e fábricas
-│       ├── background.ts             # Ponte bgCarbon / getCarbonTextureSx + getCardFrameSx (ZERO hexadecimais)
-│       ├── border.ts                 # Mixins de bordas em gradiente
-│       ├── text.ts                   # Mixins de texto em gradiente (com default seguro) e line-clamp
-│       ├── global-styles-components.ts # Estilos globais compartilhados (softStyles, paperStyles, filledStyles, menuItemStyles)
-│       └── mixins.ts                 # Registro em theme.mixins
+│       ├── index.ts                  # Exportação pública enxuta de mixins ativos e fábricas
+│       ├── background.ts             # Ponte bgBlur / bgCarbon / getCarbonTextureSx + getCardFrameSx (ZERO hexadecimais)
+│       └── mixins.ts                 # Registro enxuto em theme.mixins (hideScrollX, hideScrollY, scrollbarStyles, bgBlur, bgCarbon)
 └── with-settings/
     ├── index.ts                      # Integração com persistência devos-settings-v1
-    ├── color-presets.ts              # Presets derivados 100% do SSOT (ouro, paraiba, ametista, skyblue, indicolita, error — zero hex)
-    ├── right-to-left.tsx             # Suporte direcional LTR/RTL
+    ├── color-presets.ts              # Reexportação retrocompatível do catálogo nativo native-color-presets.ts (zero hex)
+    ├── right-to-left.tsx             # Suporte direcional LTR/RTL com inicialização lazy sob demanda do cache Emotion RTL (getRtlCache)
     ├── update-core.ts                # Aplicação de settings (preset, alto contraste Light/Dark e fonte)
     └── update-components.ts          # Merge não-destrutivo de MuiCssBaseline
 ```
