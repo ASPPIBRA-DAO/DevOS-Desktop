@@ -6,7 +6,6 @@ import { getLiquidGlassSx } from 'src/shared/components/liquid-glass';
 import { themeConfig } from '../../theme-config';
 import { typographyCssVars } from '../typography';
 import { nativeVarAlpha } from '../../native/native-theme-utils';
-import { buildNativeGemstoneCssVars } from '../../native/native-theme-vars';
 
 // ----------------------------------------------------------------------
 
@@ -36,7 +35,6 @@ export const components: Components<Theme> = {
     styleOverrides: {
       ':root': {
         ...typographyCssVars,
-        ...buildNativeGemstoneCssVars(),
       },
       '*:focus-visible': {
         outline: '2px solid var(--borders-focus)',
@@ -121,7 +119,7 @@ export const components: Components<Theme> = {
           rimGap: themeConfig.liquidGlass.defaults.rimGap,
           enableBlur: true,
         }),
-        backgroundImage: 'none',
+        backgroundColor: 'transparent',
       }),
     },
   },
