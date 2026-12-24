@@ -308,4 +308,5 @@ export type NativeThemeSettingsInput = {
   contrast?: 'default' | 'high';
   primaryColor?: ThemeColorPreset | string;
   fontFamily?: string;
+  fontSize?: number;
 };
