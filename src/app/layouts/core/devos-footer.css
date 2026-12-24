@@ -1,0 +1,109 @@
+/* ==========================================================================
+ * DEVOS DESKTOP — RODAPÉ INSTITUCIONAL 100% NATIVO (CÁPSULA CRISTAL COMPACTA)
+ * Simétrico ao cabeçalho · Zero dependências externas · Zero animações
+ * ========================================================================== */
+
+.devos-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  width: calc(100% - 20px);
+  min-height: 34px;
+  margin: auto auto 10px;
+  padding: 4px 16px;
+  font-family: var(--font-primary);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--palette-text-secondary);
+}
+
+.devos-footer__zone {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.devos-footer__zone--left {
+  gap: 6px;
+  justify-content: flex-start;
+}
+
+.devos-footer__zone--center {
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.devos-footer__zone--right {
+  justify-content: flex-end;
+}
+
+.devos-footer__brand {
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--palette-text-primary);
+  white-space: nowrap;
+}
+
+.devos-footer__separator {
+  color: var(--palette-text-disabled);
+  user-select: none;
+}
+
+.devos-footer__product {
+  font-weight: 600;
+  color: var(--palette-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.devos-footer__copyright {
+  font-weight: 500;
+  color: var(--palette-text-secondary);
+}
+
+.devos-footer__version {
+  font-family: var(--font-monospace);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  color: var(--palette-text-primary);
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--borders-subtle);
+  background: rgb(var(--palette-grey-500Channel) / 0.1);
+  white-space: nowrap;
+}
+
+@media (min-width: 900px) {
+  .devos-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    width: calc(100% - 28px);
+    padding: 4px 20px;
+  }
+
+  .devos-footer__zone--left {
+    justify-self: start;
+  }
+
+  .devos-footer__zone--center {
+    justify-self: center;
+  }
+
+  .devos-footer__zone--right {
+    justify-self: end;
+  }
+}
+
+@media print {
+  .devos-footer {
+    display: none !important;
+  }
+}
