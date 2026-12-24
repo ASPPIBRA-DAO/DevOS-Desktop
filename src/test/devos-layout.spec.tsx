@@ -109,6 +109,11 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(html).toContain('Telemetria');
       expect(html).toContain('Conteúdo do Nó');
       expect(html).toContain(nodeEdition.name);
+      expect(html).toContain('role="contentinfo"');
+      expect(html).toContain('devos-footer');
+      expect(html).toContain('ASPPIBRA-DAO');
+      expect(html).toContain('v1.0.0');
+      expect(html).not.toContain('Voltar ao topo');
 
       // Termos que NUNCA devem aparecer no Node
       expect(html).not.toContain('FINANCEIRO');
@@ -141,6 +146,11 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(html).toContain('Banco Imobiliário');
       expect(html).toContain('Tesouraria &amp; Livro-Razão');
       expect(html).toContain(cockpitEdition.name);
+      expect(html).toContain('role="contentinfo"');
+      expect(html).toContain('devos-footer');
+      expect(html).toContain('ASPPIBRA-DAO');
+      expect(html).toContain('v1.0.0');
+      expect(html).not.toContain('Voltar ao topo');
 
       // Termos de mock eliminados
       expect(html).not.toContain('mock-node-alpha');
