@@ -1,38 +1,10 @@
-import type { ThemeColorPreset, PaletteColorNoChannels } from '../native/native-types';
-
-import { themeConfig } from '../theme-config';
-
 // ----------------------------------------------------------------------
-// Presets cromáticos derivados 100% do SSOT (themeConfig.palette & themeConfig.gemstones)
-// Zero literais hexadecimais fora de src/theme/theme-config.ts
+// Reexportação retrocompatível do catálogo nativo de presets cromáticos (SSOT)
 // ----------------------------------------------------------------------
 
-export type { ThemeColorPreset };
-
-export const primaryColorPresets: Record<ThemeColorPreset, PaletteColorNoChannels> = {
-  default: {
-    ...themeConfig.gemstones.ouro,
-    contrastText: themeConfig.palette.primary.contrastText,
-  },
-  preset1: {
-    ...themeConfig.gemstones.paraiba,
-    contrastText: themeConfig.palette.info.contrastText,
-  },
-  preset2: {
-    ...themeConfig.gemstones.ametista,
-    contrastText: themeConfig.palette.secondary.contrastText,
-  },
-  preset3: {
-    ...themeConfig.gemstones.skyblue,
-    contrastText: themeConfig.palette.info.contrastText,
-  },
-  preset4: {
-    ...themeConfig.gemstones.indicolita,
-    contrastText: themeConfig.palette.common.white,
-  },
-  preset5: {
-    ...themeConfig.palette.error,
-  },
-};
-
-export const PRIMARY_COLOR = primaryColorPresets;
+export {
+  PRIMARY_COLOR,
+  PRESET_GEMSTONE_MAP,
+  primaryColorPresets,
+} from '../native/native-color-presets';
+export type { ThemeColorPreset } from '../native/native-types';
