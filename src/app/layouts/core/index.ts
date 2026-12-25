@@ -6,3 +6,4 @@ export * from './main-section';
 export * from './devos-sidebar';
 export * from './header-section';
 export * from './layout-section';
+export * from './devos-account-drawer';
