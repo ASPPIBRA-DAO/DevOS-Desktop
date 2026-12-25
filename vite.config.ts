@@ -44,6 +44,7 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     resolve: {
+      dedupe: ['react', 'react-dom'],
       alias: [
         {
           find: '@edition',
@@ -65,6 +66,9 @@ export default defineConfig(({ mode }) => {
     },
     optimizeDeps: {
       include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
         'three',
         '@tauri-apps/api/core',
         '@tauri-apps/api/window',
