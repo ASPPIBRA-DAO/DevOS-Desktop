@@ -9,12 +9,18 @@ import { createTheme } from 'src/theme/create-theme';
 
 import { currentEdition as nodeEdition } from '../app/editions/edition.node';
 import { currentEdition as cockpitEdition } from '../app/editions/edition.cockpit';
-import { DevOSHeader, DevOSSidebar, DevOSSidebarMobile } from '../app/layouts/core';
 import {
   DevOSLayout,
   getSectionTitle,
   toNavSectionData,
 } from '../app/layouts/devos/layout';
+import {
+  DevOSHeader,
+  DevOSSidebar,
+  DevOSAccountButton,
+  DevOSAccountDrawer,
+  DevOSSidebarMobile,
+} from '../app/layouts/core';
 
 // Mock do bootstrap para isolamento de renderização
 vi.mock('src/app/bootstrap', () => ({
@@ -114,6 +120,7 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(html).toContain('devos-header');
       expect(html).toContain('Trancar Cofre');
       expect(html).toContain('data-testid="theme-mode-toggle"');
+      expect(html).toContain('devos-account-trigger');
       expect(html).toContain('devos-sidebar');
       expect(html).toContain('devos-sidebar__toggle');
       expect(html).toContain('aria-current="page"');
@@ -160,6 +167,7 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(html).toContain('devos-header');
       expect(html).toContain('Trancar Cofre');
       expect(html).toContain('data-testid="theme-mode-toggle"');
+      expect(html).toContain('devos-account-trigger');
       expect(html).toContain('devos-sidebar');
       expect(html).toContain('devos-sidebar__toggle');
       expect(html).toContain('aria-current="page"');
@@ -274,6 +282,115 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(darkHeaderHtml).toContain('Ativar modo claro');
       expect(darkHeaderHtml).not.toContain('devos-header__menu-btn');
       expect(darkHeaderHtml).not.toContain('devos-header__divider');
+    });
+
+    it('deve renderizar DevOSAccountButton e DevOSAccountDrawer 100% nativos nos estados fechado, pendente e verificado', () => {
+      const triggerHtml = renderToString(
+        <DevOSAccountButton
+          displayName="Operador Soberano"
+          isConfigured
+          open={false}
+        />
+      );
+
+      expect(triggerHtml).toContain('devos-account-trigger');
+      expect(triggerHtml).toContain('aria-label="Abrir menu da conta"');
+      expect(triggerHtml).toContain('aria-haspopup="dialog"');
+      expect(triggerHtml).toContain('aria-expanded="false"');
+      expect(triggerHtml).toContain('devos-account-trigger__status--active');
+
+      const sampleItems = [
+        {
+          id: 'home',
+          label: 'Painel Principal',
+          href: '/',
+          icon: 'solar:home-angle-bold-duotone',
+          matchPath: '/',
+        },
+        {
+          id: 'profile',
+          label: 'Visão Geral do Perfil',
+          href: '/user/profile',
+          icon: 'solar:user-circle-bold-duotone',
+          matchPath: '/user/profile',
+          matchTab: 'profile',
+        },
+      ];
+
+      const closedDrawerHtml = renderToString(
+        <MemoryRouter initialEntries={['/']}>
+          <DevOSAccountDrawer
+            open={false}
+            onClose={vi.fn()}
+            displayName="Perfil Não Configurado"
+            displayEmail="Identidade pendente de configuração"
+            items={sampleItems}
+            onLockVault={vi.fn()}
+          />
+        </MemoryRouter>
+      );
+      expect(closedDrawerHtml).toBe('');
+
+      const pendingDrawerHtml = renderToString(
+        <MemoryRouter initialEntries={['/']}>
+          <DevOSAccountDrawer
+            open
+            disablePortal
+            onClose={vi.fn()}
+            displayName="Perfil Não Configurado"
+            displayEmail="Identidade pendente de configuração"
+            isVerified={false}
+            isCredentialActive={false}
+            items={sampleItems}
+            pathname="/"
+            onLockVault={vi.fn()}
+          />
+        </MemoryRouter>
+      );
+
+      expect(pendingDrawerHtml).toContain('role="dialog"');
+      expect(pendingDrawerHtml).toContain('aria-modal="true"');
+      expect(pendingDrawerHtml).toContain('aria-label="Conta e Cofre"');
+      expect(pendingDrawerHtml).toContain('devos-account-drawer');
+      expect(pendingDrawerHtml).toContain('devos-liquid-glass--crystal');
+      expect(pendingDrawerHtml).toContain('devos-liquid-glass--obsidian-gold');
+      expect(pendingDrawerHtml).toContain('devos-liquid-glass--recessed');
+      expect(pendingDrawerHtml).toContain('Pendente');
+      expect(pendingDrawerHtml).toContain('Configurar Identidade');
+      expect(pendingDrawerHtml).toContain('aria-current="page"');
+      expect(pendingDrawerHtml).toContain('Trancar Cofre');
+
+      const verifiedDrawerHtml = renderToString(
+        <MemoryRouter initialEntries={['/user/profile']}>
+          <DevOSAccountDrawer
+            open
+            disablePortal
+            onClose={vi.fn()}
+            displayName="Sandro ASPPIBRA"
+            displayEmail="sandro@asppibra.org"
+            isVerified
+            isCredentialActive
+            userNumber="ASP-2026-000148"
+            walletAddress="0x7A9fE41234567890abcdef1234567890F3A8D1"
+            walletNetwork="BNB Chain"
+            items={sampleItems}
+            pathname="/user/profile"
+            activeTab="profile"
+            onCopyUserNumber={vi.fn()}
+            onCopyWalletAddress={vi.fn()}
+            onLockVault={vi.fn()}
+          />
+        </MemoryRouter>
+      );
+
+      expect(verifiedDrawerHtml).toContain('Sandro ASPPIBRA');
+      expect(verifiedDrawerHtml).toContain('ASP-2026-000148');
+      expect(verifiedDrawerHtml).toContain('0x7A9fE4...F3A8D1');
+      expect(verifiedDrawerHtml).toContain('BNB Chain');
+      expect(verifiedDrawerHtml).toContain('aria-label="Copiar ID"');
+      expect(verifiedDrawerHtml).toContain('aria-label="Copiar Carteira"');
+      expect(verifiedDrawerHtml).toContain('Trancar Cofre');
+      expect(verifiedDrawerHtml).not.toContain('Configurar Identidade');
     });
   });
 });
