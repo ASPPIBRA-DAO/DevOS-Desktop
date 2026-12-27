@@ -1,0 +1,452 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1236" viewBox="0 0 1280 1236" role="img" aria-label="Arquitetura do Sistema DevOS Desktop — ASPPIBRA DAO">
+  <defs>
+    <linearGradient id="canvasGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0B0E14" />
+      <stop offset="100%" stop-color="#101520" />
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#171E2E" />
+      <stop offset="100%" stop-color="#121826" />
+    </linearGradient>
+    <linearGradient id="actorGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A2033" />
+      <stop offset="100%" stop-color="#131726" />
+    </linearGradient>
+    
+    <linearGradient id="grp_ui" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#111B2E" />
+      <stop offset="100%" stop-color="#0E1626" />
+    </linearGradient>
+    <linearGradient id="grp_ipc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#221A0D" />
+      <stop offset="100%" stop-color="#1A140A" />
+    </linearGradient>
+    <linearGradient id="grp_domains" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0E2018" />
+      <stop offset="100%" stop-color="#0B1A13" />
+    </linearGradient>
+    <linearGradient id="grp_security" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#241118" />
+      <stop offset="100%" stop-color="#1C0D13" />
+    </linearGradient>
+    <linearGradient id="grp_persistence" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14152B" />
+      <stop offset="100%" stop-color="#101123" />
+    </linearGradient>
+    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#1E2738" opacity="0.55" />
+    </pattern>
+    <filter id="cardShadow" x="-8%" y="-12%" width="116%" height="138%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3.5" result="blur" />
+      <feOffset in="blur" dx="0" dy="3" result="offsetBlur" />
+      <feFlood flood-color="#000000" flood-opacity="0.45" result="shadowColor" />
+      <feComposite in="shadowColor" in2="offsetBlur" operator="in" result="coloredShadow" />
+      <feMerge>
+        <feMergeNode in="coloredShadow" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#8E9CB8" />
+    </marker>
+    <marker id="arrowMuted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#6D7A96" />
+    </marker>
+  </defs>
+
+  <!-- ==================== LAYER 1: BACKDROP & GROUP CONTAINERS ==================== -->
+  <rect x="0" y="0" width="1280" height="1236" rx="22" fill="url(#canvasGrad)" stroke="#232B3B" stroke-width="1.5" />
+  <rect x="1" y="1" width="1278" height="1234" rx="21" fill="url(#dotGrid)" />
+
+  <!-- Top Header -->
+  <g transform="translate(44, 34)">
+    <rect x="0" y="2" width="32" height="32" rx="9" fill="#2E230F" stroke="#75561E" stroke-width="1.2" />
+    <path d="M 16 9 L 23 13 L 23 23 L 16 27 L 9 23 L 9 13 Z" fill="none" stroke="#F0B90B" stroke-width="1.8" stroke-linejoin="round" />
+    <circle cx="16" cy="18" r="2.6" fill="#F0B90B" />
+    <text x="44" y="16" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="14" font-weight="750" letter-spacing="0.8" fill="#F3F5F9">DEVOS DESKTOP</text>
+    <text x="44" y="33" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="11.5" font-weight="500" fill="#94A3B8">Arquitetura do Sistema · ASPPIBRA DAO</text>
+  </g>
+
+  <!-- Top-Right Stack Chips -->
+  <g transform="translate(966, 38)">
+    <rect x="0" y="0" width="82" height="26" rx="13" fill="#151B28" stroke="#283348" stroke-width="1" />
+    <text x="41" y="16.5" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#CBD5E1">Tauri v2</text>
+    <rect x="90" y="0" width="88" height="26" rx="13" fill="#151B28" stroke="#283348" stroke-width="1" />
+    <text x="134" y="16.5" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#CBD5E1">Rust Core</text>
+    <rect x="186" y="0" width="84" height="26" rx="13" fill="#151B28" stroke="#283348" stroke-width="1" />
+    <text x="228" y="16.5" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#CBD5E1">React 19</text>
+  </g>
+
+  <!-- All 5 Architectural Layer Containers -->
+  
+    <g>
+      <rect x="44" y="124" width="1192" height="304" rx="18" fill="url(#grp_ui)" stroke="#274375" stroke-width="1.4" />
+      <text x="66" y="149" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="11" font-weight="700" letter-spacing="1.4" fill="#7DB2FF">INTERFACE DA APLICAÇÃO · REACT 19</text>
+      <text x="1214" y="149" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10.5" font-weight="500" fill="#7DB2FF" opacity="0.82">src/app · src/modules</text>
+    </g>
+  
+    <g>
+      <rect x="44" y="474" width="1192" height="132" rx="18" fill="url(#grp_ipc)" stroke="#75561E" stroke-width="1.4" />
+      <text x="66" y="499" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="11" font-weight="700" letter-spacing="1.4" fill="#F0B90B">FRONTEIRA TAURI IPC · TIPADA</text>
+      <text x="1214" y="499" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10.5" font-weight="500" fill="#F0B90B" opacity="0.82">TypeScript ↔ Rust · Isolamento de Permissões</text>
+    </g>
+  
+    <g>
+      <rect x="44" y="670" width="648" height="342" rx="18" fill="url(#grp_domains)" stroke="#22593E" stroke-width="1.4" />
+      <text x="66" y="695" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="11" font-weight="700" letter-spacing="1.4" fill="#4ADE80">SERVIÇOS DE DOMÍNIO · RUST CORE</text>
+      <text x="670" y="695" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10.5" font-weight="500" fill="#4ADE80" opacity="0.82">src-tauri/src/modules</text>
+    </g>
+  
+    <g>
+      <rect x="716" y="670" width="520" height="342" rx="18" fill="url(#grp_security)" stroke="#732940" stroke-width="1.4" />
+      <text x="738" y="695" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="11" font-weight="700" letter-spacing="1.4" fill="#FB7185">IDENTIDADE &amp; SEGURANÇA · ZERO-TRUST</text>
+      <text x="1214" y="695" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10.5" font-weight="500" fill="#FB7185" opacity="0.82">Argon2id · AES-256-GCM</text>
+    </g>
+  
+    <g>
+      <rect x="44" y="1058" width="1192" height="132" rx="18" fill="url(#grp_persistence)" stroke="#383C85" stroke-width="1.4" />
+      <text x="66" y="1083" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="11" font-weight="700" letter-spacing="1.4" fill="#A5B4FC">PERSISTÊNCIA LOCAL &amp; REDE DESCENTRALIZADA</text>
+      <text x="1214" y="1083" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10.5" font-weight="500" fill="#A5B4FC" opacity="0.82">src-tauri/src/storage · Kubo Sidecar</text>
+    </g>
+
+  <!-- ==================== LAYER 2: CONNECTORS & ARROWS ==================== -->
+  <path d="M 640 82 L 640 162" fill="none" stroke="#8E9CB8" stroke-width="1.7" marker-end="url(#arrow)" />
+
+  <path d="M 490 193 L 246 193 Q 234 193 234 205 L 234 252" fill="none" stroke="#8E9CB8" stroke-width="1.6" marker-end="url(#arrow)" />
+  <path d="M 640 222 L 640 252" fill="none" stroke="#8E9CB8" stroke-width="1.6" marker-end="url(#arrow)" />
+  <path d="M 790 193 L 1037 193 Q 1049 193 1049 205 L 1049 252" fill="none" stroke="#8E9CB8" stroke-width="1.6" marker-end="url(#arrow)" />
+  <path d="M 640 316 L 640 328 Q 640 334 634 334 L 469 334 Q 463 334 463 340 L 463 348" fill="none" stroke="#8E9CB8" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow)" />
+  <path d="M 640 316 L 640 328 Q 640 334 646 334 L 811 334 Q 817 334 817 340 L 817 348" fill="none" stroke="#8E9CB8" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow)" />
+
+  <path d="M 234 316 L 234 514" fill="none" stroke="#8E9CB8" stroke-width="1.7" marker-end="url(#arrow)" />
+  <path d="M 463 410 L 463 443 Q 463 451 455 451 L 234 451" fill="none" stroke="#6D7A96" stroke-width="1.5" />
+  <path d="M 817 410 L 817 443 Q 817 451 809 451 L 455 451" fill="none" stroke="#6D7A96" stroke-width="1.5" />
+  <path d="M 1049 316 L 1049 443 Q 1049 451 1041 451 L 809 451" fill="none" stroke="#8E9CB8" stroke-width="1.6" />
+  <circle cx="234" cy="451" r="3.2" fill="#8E9CB8" />
+
+  <path d="M 392 550 L 482 550" fill="none" stroke="#8E9CB8" stroke-width="1.7" marker-end="url(#arrow)" />
+  <path d="M 740 550 L 830 550" fill="none" stroke="#8E9CB8" stroke-width="1.7" marker-end="url(#arrow)" />
+
+  <path d="M 976 584 L 976 668" fill="none" stroke="#8E9CB8" stroke-width="1.7" marker-end="url(#arrow)" />
+  <path d="M 976 636 L 380 636 Q 368 636 368 648 L 368 668" fill="none" stroke="#8E9CB8" stroke-width="1.7" marker-end="url(#arrow)" />
+  <circle cx="976" cy="636" r="3.2" fill="#8E9CB8" />
+
+  <path d="M 368 670 L 368 944 Q 368 952 376 952 L 398 952" fill="none" stroke="#8E9CB8" stroke-width="1.5" marker-end="url(#arrow)" />
+  <path d="M 368 740 Q 368 748 360 748 L 338 748" fill="none" stroke="#8E9CB8" stroke-width="1.5" marker-end="url(#arrow)" />
+  <path d="M 368 740 Q 368 748 376 748 L 398 748" fill="none" stroke="#8E9CB8" stroke-width="1.5" marker-end="url(#arrow)" />
+  <path d="M 368 842 Q 368 850 360 850 L 338 850" fill="none" stroke="#8E9CB8" stroke-width="1.5" marker-end="url(#arrow)" />
+  <path d="M 368 842 Q 368 850 376 850 L 398 850" fill="none" stroke="#8E9CB8" stroke-width="1.5" marker-end="url(#arrow)" />
+  <circle cx="368" cy="748" r="2.8" fill="#8E9CB8" />
+  <circle cx="368" cy="850" r="2.8" fill="#8E9CB8" />
+
+  <path d="M 204 778 L 204 818" fill="none" stroke="#8E9CB8" stroke-width="1.6" marker-end="url(#arrow)" />
+  <path d="M 204 880 L 204 920" fill="none" stroke="#8E9CB8" stroke-width="1.6" marker-end="url(#arrow)" />
+
+  <path d="M 976 670 L 976 696 Q 976 704 968 704 L 860 704 Q 852 704 852 712 L 852 716" fill="none" stroke="#8E9CB8" stroke-width="1.6" marker-end="url(#arrow)" />
+  <path d="M 976 670 L 976 696 Q 976 704 984 704 L 1092 704 Q 1100 704 1100 712 L 1100 716" fill="none" stroke="#8E9CB8" stroke-width="1.6" marker-end="url(#arrow)" />
+  <path d="M 852 778 L 852 822" fill="none" stroke="#8E9CB8" stroke-width="1.6" marker-end="url(#arrow)" />
+  <path d="M 1100 778 L 1100 822" fill="none" stroke="#8E9CB8" stroke-width="1.6" marker-end="url(#arrow)" />
+  <path d="M 960 854 L 990 854" fill="none" stroke="#8E9CB8" stroke-width="1.6" marker-end="url(#arrow)" />
+
+  <path d="M 204 982 L 204 1100" fill="none" stroke="#8E9CB8" stroke-width="1.7" marker-end="url(#arrow)" />
+  <path d="M 532 982 L 532 1100" fill="none" stroke="#8E9CB8" stroke-width="1.7" marker-end="url(#arrow)" />
+  <path d="M 664 850 L 672 850 Q 678 850 678 856 L 678 1028 Q 678 1035 670 1035 L 540 1035 Q 532 1035 532 1043 L 532 1100" fill="none" stroke="#6D7A96" stroke-width="1.5" stroke-dasharray="5 4" />
+  <circle cx="532" cy="1035" r="2.8" fill="#8E9CB8" />
+  <path d="M 664 748 L 696 748 Q 704 748 704 756 L 704 1027 Q 704 1035 712 1035 L 822 1035 Q 830 1035 830 1043 L 830 1100" fill="none" stroke="#6D7A96" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrowMuted)" />
+  <path d="M 976 1012 L 976 1100" fill="none" stroke="#8E9CB8" stroke-width="1.7" marker-end="url(#arrow)" />
+
+  <!-- ==================== LAYER 3: ELEVATED UI CARDS ==================== -->
+  <g filter="url(#cardShadow)">
+    <rect x="510" y="24" width="260" height="58" rx="29" fill="url(#actorGrad)" stroke="#6366F1" stroke-width="1.5" />
+    <circle cx="542" cy="53" r="17" fill="#23284A" />
+    <circle cx="542" cy="48.5" r="5" fill="none" stroke="#A5B4FC" stroke-width="1.7" />
+    <path d="M 533 61 C 533 56.5 537 54.5 542 54.5 C 547 54.5 551 56.5 551 61" fill="none" stroke="#A5B4FC" stroke-width="1.7" stroke-linecap="round" />
+    <text x="570" y="49" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="700" fill="#F8FAFC">Membro ou Operador</text>
+    <text x="570" y="65" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10.8" font-weight="500" fill="#A5B4FC">Node · Cockpit</text>
+  </g>
+
+  
+    <g filter="url(#cardShadow)">
+      <rect x="490" y="164" width="300" height="58" rx="12" fill="url(#cardGrad)" stroke="#2A4A80" stroke-width="1.25" />
+      <rect x="490" y="174" width="3.5" height="38" rx="1.75" fill="#60A5FA" />
+      <text x="506" y="189" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Aplicação React</text>
+      <text x="506" y="209" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">src/app/app.tsx</text>
+      
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="76" y="254" width="316" height="62" rx="12" fill="url(#cardGrad)" stroke="#2A4A80" stroke-width="1.25" />
+      
+      <text x="92" y="279" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Casca Nativa (Zero MUI)</text>
+      <text x="92" y="299" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">DevOSLayout · devos-shell.tsx</text>
+      
+        <rect x="323" y="265" width="57" height="20" rx="10" fill="#172847" />
+        <text x="351.5" y="278.5" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#93C5FD">nativo</text>
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="490" y="254" width="300" height="62" rx="12" fill="url(#cardGrad)" stroke="#2A4A80" stroke-width="1.25" />
+      
+      <text x="506" y="279" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Roteamento Multi-Edição</text>
+      <text x="506" y="299" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">src/app/router/app-router.tsx</text>
+      
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="894" y="254" width="310" height="62" rx="12" fill="url(#cardGrad)" stroke="#2A4A80" stroke-width="1.25" />
+      
+      <text x="910" y="279" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Módulos de Domínio (8)</text>
+      <text x="910" y="299" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">ipfs · wallets · identity · docs · +4</text>
+      
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="320" y="350" width="286" height="60" rx="12" fill="url(#cardGrad)" stroke="#2A4A80" stroke-width="1.25" />
+      
+      <text x="336" y="375" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">DevOS Node</text>
+      <text x="336" y="395" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">node-dashboard-page.tsx</text>
+      
+        <rect x="550" y="361" width="44" height="20" rx="10" fill="#172847" />
+        <text x="572" y="374.5" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#93C5FD">node</text>
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="674" y="350" width="286" height="60" rx="12" fill="url(#cardGrad)" stroke="#2A4A80" stroke-width="1.25" />
+      
+      <text x="690" y="375" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">DevOS Cockpit</text>
+      <text x="690" y="395" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">cockpit-dashboard-page.tsx</text>
+      
+        <rect x="884" y="361" width="64" height="20" rx="10" fill="#172847" />
+        <text x="916" y="374.5" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#93C5FD">cockpit</text>
+    </g>
+
+  
+    <g filter="url(#cardShadow)">
+      <rect x="76" y="516" width="316" height="68" rx="12" fill="url(#cardGrad)" stroke="#8A6623" stroke-width="1.25" />
+      <rect x="76" y="526" width="3.5" height="48" rx="1.75" fill="#F0B90B" />
+      <text x="92" y="541" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Tauri Bridge API</text>
+      <text x="92" y="561" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">src/platform/tauri/index.ts</text>
+      
+        <rect x="303" y="527" width="77" height="20" rx="10" fill="#2E230F" />
+        <text x="341.5" y="540.5" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#FCD34D">9 bridges</text>
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="484" y="516" width="256" height="68" rx="12" fill="url(#cardGrad)" stroke="#8A6623" stroke-width="1.25" />
+      
+      <text x="500" y="541" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Invocação IPC</text>
+      <text x="500" y="561" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">core/invoke.ts · tauri-errors.ts</text>
+      
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="832" y="516" width="372" height="68" rx="12" fill="url(#cardGrad)" stroke="#8A6623" stroke-width="1.25" />
+      <rect x="832" y="526" width="3.5" height="48" rx="1.75" fill="#F0B90B" />
+      <text x="848" y="541" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Comandos Nativos &amp; Step-Up</text>
+      <text x="848" y="561" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">src-tauri/src/commands/mod.rs · step_up.rs</text>
+      
+        <rect x="1148" y="527" width="44" height="20" rx="10" fill="#2E230F" />
+        <text x="1170" y="540.5" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#FCD34D">Rust</text>
+    </g>
+
+  
+    <g filter="url(#cardShadow)">
+      <rect x="72" y="718" width="264" height="60" rx="12" fill="url(#cardGrad)" stroke="#266948" stroke-width="1.25" />
+      
+      <text x="88" y="743" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Motor de Relatórios</text>
+      <text x="88" y="763" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">modules/reports/engine.rs</text>
+      
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="72" y="820" width="264" height="60" rx="12" fill="url(#cardGrad)" stroke="#266948" stroke-width="1.25" />
+      
+      <text x="88" y="845" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Geração de Documentos</text>
+      <text x="88" y="865" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">modules/documents/service.rs</text>
+      
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="72" y="922" width="264" height="60" rx="12" fill="url(#cardGrad)" stroke="#266948" stroke-width="1.25" />
+      
+      <text x="88" y="947" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Renderização Typst</text>
+      <text x="88" y="967" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">platform/typst_engine.rs</text>
+      
+        <rect x="280" y="933" width="44" height="20" rx="10" fill="#122E21" />
+        <text x="302" y="946.5" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#6EE7B7">PDF</text>
+    </g>
+
+  
+    <g filter="url(#cardShadow)">
+      <rect x="400" y="718" width="264" height="60" rx="12" fill="url(#cardGrad)" stroke="#266948" stroke-width="1.25" />
+      
+      <text x="416" y="743" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Importação Imobiliária</text>
+      <text x="416" y="763" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">modules/real_estate/importer.rs</text>
+      
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="400" y="820" width="264" height="60" rx="12" fill="url(#cardGrad)" stroke="#266948" stroke-width="1.25" />
+      
+      <text x="416" y="845" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Cliente IPFS (Kubo)</text>
+      <text x="416" y="865" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">modules/ipfs/client.rs</text>
+      
+        <rect x="608" y="831" width="44" height="20" rx="10" fill="#122E21" />
+        <text x="630" y="844.5" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#6EE7B7">P2P</text>
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="400" y="922" width="264" height="60" rx="12" fill="url(#cardGrad)" stroke="#266948" stroke-width="1.25" />
+      
+      <text x="416" y="947" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Monitoramento RPC</text>
+      <text x="416" y="967" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">modules/monitoring/rpc_client.rs</text>
+      
+    </g>
+
+  
+    <g filter="url(#cardShadow)">
+      <rect x="744" y="718" width="216" height="60" rx="12" fill="url(#cardGrad)" stroke="#8C314D" stroke-width="1.25" />
+      
+      <text x="760" y="743" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Serviço de Identidade</text>
+      <text x="760" y="763" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">identity/service.rs</text>
+      
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="992" y="718" width="216" height="60" rx="12" fill="url(#cardGrad)" stroke="#8C314D" stroke-width="1.25" />
+      
+      <text x="1008" y="743" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Derivação BIP-44</text>
+      <text x="1008" y="763" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">wallets/derivation.rs</text>
+      
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="744" y="824" width="216" height="60" rx="12" fill="url(#cardGrad)" stroke="#8C314D" stroke-width="1.25" />
+      
+      <text x="760" y="849" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Identidade SSI / DID</text>
+      <text x="760" y="869" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">modules/ssi/mod.rs</text>
+      
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="992" y="824" width="216" height="60" rx="12" fill="url(#cardGrad)" stroke="#8C314D" stroke-width="1.25" />
+      <rect x="992" y="834" width="3.5" height="40" rx="1.75" fill="#FB7185" />
+      <text x="1008" y="849" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Cofre Criptográfico</text>
+      <text x="1008" y="869" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">vault/encryption.rs</text>
+      
+    </g>
+
+  <g>
+    <rect x="744" y="924" width="464" height="58" rx="12" fill="#1D0E14" stroke="#662438" stroke-width="1.2" stroke-dasharray="4 3" />
+    <text x="764" y="948" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="12" font-weight="700" fill="#FDA4AF">Blindagem Zero-Trust</text>
+    <text x="764" y="966" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10.5" fill="#94A3B8">Segredos nunca trafegam em texto plano no Frontend · Step-Up</text>
+  </g>
+
+  
+    <g filter="url(#cardShadow)">
+      <rect x="76" y="1102" width="290" height="66" rx="12" fill="url(#cardGrad)" stroke="#43489C" stroke-width="1.25" />
+      
+      <text x="92" y="1127" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Documentos &amp; PDFs Locais</text>
+      <text x="92" y="1147" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">Saída Typst · Sistema de Arquivos</text>
+      
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="396" y="1102" width="304" height="66" rx="12" fill="url(#cardGrad)" stroke="#43489C" stroke-width="1.25" />
+      
+      <text x="412" y="1127" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Rede IPFS (Kubo) &amp; Nós RPC</text>
+      <text x="412" y="1147" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">Pinning P2P · Telemetria de Nós</text>
+      
+    </g>
+  
+    <g filter="url(#cardShadow)">
+      <rect x="730" y="1102" width="474" height="66" rx="12" fill="url(#cardGrad)" stroke="#43489C" stroke-width="1.25" />
+      <rect x="730" y="1112" width="3.5" height="46" rx="1.75" fill="#818CF8" />
+      <text x="746" y="1127" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="13.5" font-weight="650" fill="#F1F5F9">Banco SQLite Local (Criptografado)</text>
+      <text x="746" y="1147" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#94A3B8">storage/local_database.rs · real_estate_database.rs</text>
+      
+        <rect x="1135" y="1113" width="57" height="20" rx="10" fill="#1D1F40" />
+        <text x="1163.5" y="1126.5" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#C7D2FE">SQLite</text>
+    </g>
+
+  <!-- ==================== LAYER 4: SEMANTIC LABEL PILLS ==================== -->
+  
+    <g>
+      <rect x="620" y="94" width="40" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="640" y="106.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">usa</text>
+    </g>
+  
+    <g>
+      <rect x="313" y="184" width="99" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="362" y="196.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">aplica layout</text>
+    </g>
+  
+    <g>
+      <rect x="859" y="184" width="123" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="920" y="196.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">orquestra módulos</text>
+    </g>
+  
+    <g>
+      <rect x="532" y="442" width="216" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="640" y="454.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">chamadas IPC tipadas (9 bridges)</text>
+    </g>
+  
+    <g>
+      <rect x="408" y="526" width="61" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="438" y="538.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">exporta</text>
+    </g>
+  
+    <g>
+      <rect x="752" y="526" width="68" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="786" y="538.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">invoke()</text>
+    </g>
+  
+    <g>
+      <rect x="519" y="627" width="123" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="580" y="639.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">despacha serviços</text>
+    </g>
+  
+    <g>
+      <rect x="911" y="627" width="130" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="976" y="639.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">autoriza &amp; executa</text>
+    </g>
+  
+    <g>
+      <rect x="177" y="789" width="55" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="204" y="801.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">delega</text>
+    </g>
+  
+    <g>
+      <rect x="155" y="891" width="99" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="204" y="903.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">renderiza PDF</text>
+    </g>
+  
+    <g>
+      <rect x="806" y="791" width="92" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="852" y="803.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">DID &amp; chaves</text>
+    </g>
+  
+    <g>
+      <rect x="1057" y="791" width="86" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="1100" y="803.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">cifra seeds</text>
+    </g>
+  
+    <g>
+      <rect x="170" y="1026" width="68" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="204" y="1038.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">gera PDF</text>
+    </g>
+  
+    <g>
+      <rect x="495" y="1026" width="74" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="532" y="1038.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">P2P &amp; RPC</text>
+    </g>
+  
+    <g>
+      <rect x="862" y="1026" width="229" height="18" rx="9" fill="#141A29" stroke="#2E3A54" stroke-width="1" />
+      <text x="976" y="1038.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="10.2" font-weight="500" fill="#CBD5E1">persiste perfis, cofre &amp; carteiras</text>
+    </g>
+
+  <!-- Footer -->
+  <text x="44" y="1218" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Noto Sans', sans-serif" font-size="11" font-weight="500" fill="#64748B">Clean Architecture · Dependency-Cruiser (0 violações) · Compilação Multi-Edição (Node / Cockpit)</text>
+  <text x="1236" y="1218" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="500" fill="#64748B">ASPPIBRA-DAO/DevOS-Desktop</text>
+</svg>
