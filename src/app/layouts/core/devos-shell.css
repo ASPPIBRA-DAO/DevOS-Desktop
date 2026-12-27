@@ -1,0 +1,125 @@
+/* ==========================================================================
+ * DEVOS DESKTOP — CASCA ESTRUTURAL 100% NATIVA (DEVOSSHELL · TEMA V1)
+ * Fundo atmosférico Claro/Escuro · Recuo simétrico da Sidebar · Print seguro
+ * ========================================================================== */
+
+.devos-shell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 100vh;
+  width: 100%;
+  background-color: var(--palette-background-default);
+  background-image:
+    radial-gradient(
+      ellipse 58% 42% at 10% 6%,
+      rgb(var(--palette-primary-mainChannel) / 0.11) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 62% 46% at 88% 16%,
+      rgb(var(--palette-grey-500Channel) / 0.15) 0%,
+      transparent 62%
+    ),
+    radial-gradient(
+      ellipse 52% 40% at 50% 94%,
+      rgb(var(--palette-grey-500Channel) / 0.12) 0%,
+      transparent 64%
+    );
+}
+
+[data-color-scheme='dark'] .devos-shell {
+  background-color: var(--palette-background-default);
+  background-image:
+    radial-gradient(
+      ellipse 65% 42% at 14% 6%,
+      rgb(var(--palette-primary-mainChannel) / 0.11) 0%,
+      transparent 64%
+    ),
+    radial-gradient(
+      ellipse 54% 38% at 88% 22%,
+      rgb(var(--palette-grey-500Channel) / 0.08) 0%,
+      transparent 62%
+    ),
+    linear-gradient(
+      180deg,
+      var(--palette-background-subtle) 0%,
+      var(--palette-background-default) 100%
+    );
+}
+
+.devos-shell__column {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 100vh;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.devos-shell__main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.devos-shell__container {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--layout-content-max-width, 1680px);
+  margin-inline: auto;
+  padding: 16px 12px;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+@media (min-width: 600px) {
+  .devos-shell__container {
+    padding-inline: 16px;
+  }
+}
+
+@media (min-width: 900px) {
+  .devos-shell--with-sidebar .devos-shell__column {
+    padding-left: calc(
+      var(--layout-nav-vertical-width, 244px) + (var(--layout-nav-inset, 10px) * 2)
+    );
+  }
+
+  .devos-shell--with-sidebar.devos-shell--mini .devos-shell__column {
+    padding-left: calc(var(--layout-nav-mini-width, 72px) + (var(--layout-nav-inset, 10px) * 2));
+  }
+
+  .devos-shell__container {
+    padding: 24px;
+  }
+}
+
+@media print {
+  .devos-shell {
+    background-image: none !important;
+  }
+
+  .devos-shell__column {
+    padding-left: 0 !important;
+    min-height: auto !important;
+  }
+
+  .devos-shell__main,
+  .devos-shell__container {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    display: block !important;
+  }
+}
