@@ -1,5 +1,6 @@
 export * from './classes';
 export * from './css-vars';
+export * from './devos-shell';
 export * from './devos-footer';
 export * from './devos-header';
 export * from './main-section';
