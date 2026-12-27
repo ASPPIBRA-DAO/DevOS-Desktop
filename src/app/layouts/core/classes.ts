@@ -6,6 +6,7 @@ export const layoutClasses = {
   root: createClasses('layout__root'),
   main: createClasses('layout__main'),
   header: createClasses('layout__header'),
+  footer: createClasses('layout__footer'),
   nav: {
     root: createClasses('layout__nav__root'),
     mobile: createClasses('layout__nav__mobile'),
@@ -14,4 +15,4 @@ export const layoutClasses = {
   },
   content: createClasses('layout__main__content'),
   sidebarContainer: createClasses('layout__sidebar__container'),
-};
+} as const;
