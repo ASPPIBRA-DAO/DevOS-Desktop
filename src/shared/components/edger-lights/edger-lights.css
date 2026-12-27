@@ -1,0 +1,600 @@
+/* ==========================================================================
+ * DEVOS DESKTOP — EDGER LIGHTS UI 100% NATIVO (ZERO MUI · ZERO ANIMAÇÕES)
+ * "Soft Colors. Sharp Edges." · 6 Variantes Semânticas (Light & Dark)
+ * Fonte única: CSS Custom Properties canônicas (--palette-*, --surfaces-*, --borders-*)
+ * ========================================================================== */
+
+.devos-edger {
+  --edger-channel: var(--palette-error-mainChannel);
+  --edger-accent: var(--palette-error-main);
+  --edger-accent-hover: var(--palette-error-dark);
+  --edger-lighter: var(--palette-error-lighter);
+  --edger-light: var(--palette-error-light);
+  --edger-dark: var(--palette-error-dark);
+  --edger-text: var(--palette-error-darker);
+  --edger-subtext: var(--palette-text-secondary);
+  --edger-border-soft: rgb(var(--edger-channel) / 0.3);
+  --edger-bg-tint: rgb(var(--edger-channel) / 0.1);
+  --edger-btn-bg: rgb(var(--edger-channel) / 0.14);
+  --edger-btn-bg-hover: rgb(var(--edger-channel) / 0.22);
+  --edger-btn-border: rgb(var(--edger-channel) / 0.34);
+
+  font-family: var(--font-primary);
+  box-sizing: border-box;
+}
+
+/* 6 Variantes Oficiais — Light Mode */
+.devos-edger--rose {
+  --edger-channel: var(--palette-error-mainChannel);
+  --edger-accent: var(--palette-error-main);
+  --edger-accent-hover: var(--palette-error-dark);
+  --edger-lighter: var(--palette-error-lighter);
+  --edger-light: var(--palette-error-light);
+  --edger-dark: var(--palette-error-dark);
+  --edger-text: var(--palette-error-darker);
+}
+
+.devos-edger--amber {
+  --edger-channel: var(--palette-primary-mainChannel);
+  --edger-accent: var(--palette-primary-main);
+  --edger-accent-hover: var(--palette-primary-dark);
+  --edger-lighter: var(--palette-primary-lighter);
+  --edger-light: var(--palette-primary-light);
+  --edger-dark: var(--palette-primary-dark);
+  --edger-text: var(--palette-primary-darker);
+}
+
+.devos-edger--emerald {
+  --edger-channel: var(--palette-success-mainChannel);
+  --edger-accent: var(--palette-success-main);
+  --edger-accent-hover: var(--palette-success-dark);
+  --edger-lighter: var(--palette-success-lighter);
+  --edger-light: var(--palette-success-light);
+  --edger-dark: var(--palette-success-dark);
+  --edger-text: var(--palette-success-darker);
+}
+
+.devos-edger--sky {
+  --edger-channel: var(--palette-info-mainChannel);
+  --edger-accent: var(--palette-info-main);
+  --edger-accent-hover: var(--palette-info-dark);
+  --edger-lighter: var(--palette-info-lighter);
+  --edger-light: var(--palette-info-light);
+  --edger-dark: var(--palette-info-dark);
+  --edger-text: var(--palette-info-darker);
+}
+
+.devos-edger--purple {
+  --edger-channel: var(--palette-secondary-mainChannel);
+  --edger-accent: var(--palette-secondary-main);
+  --edger-accent-hover: var(--palette-secondary-dark);
+  --edger-lighter: var(--palette-secondary-lighter);
+  --edger-light: var(--palette-secondary-light);
+  --edger-dark: var(--palette-secondary-dark);
+  --edger-text: var(--palette-secondary-darker);
+}
+
+.devos-edger--slate {
+  --edger-channel: var(--palette-grey-500Channel);
+  --edger-accent: var(--palette-grey-600);
+  --edger-accent-hover: var(--palette-grey-700);
+  --edger-lighter: var(--palette-grey-100);
+  --edger-light: var(--palette-grey-200);
+  --edger-dark: var(--palette-grey-700);
+  --edger-text: var(--palette-grey-800);
+}
+
+/* Dark Mode — Tokens de contraste WCAG AA */
+[data-color-scheme='dark'] .devos-edger--rose {
+  --edger-text: var(--palette-error-light);
+}
+
+[data-color-scheme='dark'] .devos-edger--amber {
+  --edger-text: var(--palette-primary-light);
+}
+
+[data-color-scheme='dark'] .devos-edger--emerald {
+  --edger-text: var(--palette-success-light);
+}
+
+[data-color-scheme='dark'] .devos-edger--sky {
+  --edger-text: var(--palette-info-light);
+}
+
+[data-color-scheme='dark'] .devos-edger--purple {
+  --edger-text: var(--palette-secondary-light);
+}
+
+[data-color-scheme='dark'] .devos-edger--slate {
+  --edger-text: var(--palette-grey-200);
+}
+
+[data-color-scheme='dark'] .devos-edger {
+  --edger-border-soft: rgb(var(--edger-channel) / 0.36);
+  --edger-btn-bg: rgb(var(--edger-channel) / 0.2);
+  --edger-btn-bg-hover: rgb(var(--edger-channel) / 0.3);
+  --edger-btn-border: rgb(var(--edger-channel) / 0.42);
+}
+
+/* ==========================================================================
+ * STACK CONTAINER (Pilhas de alertas prioritários / notificações)
+ * ========================================================================== */
+
+.devos-edger-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* ==========================================================================
+ * 1. EDGER INLINE NOTIFICATION (Barra horizontal de notificação)
+ * ========================================================================== */
+
+.devos-edger-inline {
+  position: relative;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--edger-border-soft);
+  background: linear-gradient(
+    135deg,
+    rgb(var(--edger-channel) / 0.12) 0%,
+    rgb(var(--palette-common-whiteChannel) / 0.78) 58%,
+    rgb(var(--edger-channel) / 0.06) 100%
+  );
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--palette-text-primary);
+}
+
+.devos-edger-inline::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    135deg,
+    rgb(var(--palette-common-whiteChannel) / 0.36) 0%,
+    rgb(var(--palette-common-whiteChannel) / 0.04) 36%,
+    transparent 65%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.devos-edger-inline--3d {
+  box-shadow:
+    0 8px 22px -6px rgb(var(--edger-channel) / 0.16),
+    inset 0 1px 0 rgb(var(--palette-common-whiteChannel) / 0.84),
+    inset 0 -1px 0 rgb(var(--palette-common-blackChannel) / 0.04);
+}
+
+.devos-edger-inline--edge-lateral {
+  border-left: 4px solid var(--edger-accent);
+}
+
+.devos-edger-inline--edge-bottom {
+  border-bottom: 4px solid var(--edger-accent);
+}
+
+[data-color-scheme='dark'] .devos-edger-inline {
+  background: linear-gradient(
+    135deg,
+    rgb(var(--edger-channel) / 0.16) 0%,
+    rgb(var(--palette-grey-900Channel) / 0.9) 62%,
+    rgb(var(--palette-common-blackChannel) / 0.84) 100%
+  );
+}
+
+[data-color-scheme='dark'] .devos-edger-inline::before {
+  background: linear-gradient(
+    135deg,
+    rgb(var(--palette-common-whiteChannel) / 0.08) 0%,
+    rgb(var(--palette-common-whiteChannel) / 0.02) 32%,
+    transparent 60%
+  );
+}
+
+[data-color-scheme='dark'] .devos-edger-inline--3d {
+  box-shadow:
+    0 10px 26px -6px rgb(var(--palette-common-blackChannel) / 0.56),
+    inset 0 1px 0 rgb(var(--palette-common-whiteChannel) / 0.14);
+}
+
+.devos-edger-inline__body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+}
+
+.devos-edger-inline__main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.devos-edger-inline__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgb(var(--edger-channel) / 0.26);
+  background: rgb(var(--edger-channel) / 0.14);
+  color: var(--edger-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+[data-color-scheme='dark'] .devos-edger-inline__icon {
+  color: var(--edger-text);
+  background: rgb(var(--edger-channel) / 0.18);
+  border-color: rgb(var(--edger-channel) / 0.34);
+}
+
+.devos-edger-inline__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.devos-edger-inline__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.devos-edger-inline__title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--edger-text);
+}
+
+.devos-edger-inline__description {
+  margin: 0;
+  font-size: 0.835rem;
+  line-height: 1.45;
+  color: var(--edger-subtext);
+}
+
+.devos-edger-inline__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.devos-edger-inline__timestamp {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--edger-subtext);
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
+@media (max-width: 640px) {
+  .devos-edger-inline__body {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    gap: 12px;
+  }
+
+  .devos-edger-inline__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* ==========================================================================
+ * 2. EDGER BUTTON (Micro Action Button — Linha Única Garantida)
+ * ========================================================================== */
+
+.devos-edger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-family: var(--font-primary);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  text-decoration: none;
+  color: var(--edger-text);
+  background: var(--edger-btn-bg);
+  border: 1px solid var(--edger-btn-border);
+  box-shadow: inset 0 1px 0 rgb(var(--palette-common-whiteChannel) / 0.52);
+  cursor: pointer;
+  user-select: none;
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+}
+
+.devos-edger-btn--small {
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 0.78rem;
+  border-radius: 8px;
+  gap: 6px;
+}
+
+.devos-edger-btn--medium {
+  min-height: 36px;
+  padding: 0 15px;
+  font-size: 0.84rem;
+  border-radius: 9px;
+  gap: 8px;
+}
+
+.devos-edger-btn--large {
+  min-height: 42px;
+  padding: 0 18px;
+  font-size: 0.9rem;
+  border-radius: 10px;
+  gap: 9px;
+}
+
+.devos-edger-btn--full-width {
+  width: 100%;
+}
+
+.devos-edger-btn:hover:not(:disabled) {
+  background: var(--edger-btn-bg-hover);
+  border-color: var(--edger-accent);
+  box-shadow:
+    0 4px 10px rgb(var(--edger-channel) / 0.22),
+    inset 0 1px 0 rgb(var(--palette-common-whiteChannel) / 0.62);
+}
+
+.devos-edger-btn:active:not(:disabled) {
+  box-shadow: 0 1px 2px rgb(var(--palette-common-blackChannel) / 0.14);
+}
+
+.devos-edger-btn:focus-visible {
+  outline: 2px solid var(--edger-accent);
+  outline-offset: 2px;
+}
+
+.devos-edger-btn:disabled,
+.devos-edger-btn[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+[data-color-scheme='dark'] .devos-edger-btn {
+  box-shadow: inset 0 1px 0 rgb(var(--palette-common-whiteChannel) / 0.14);
+}
+
+[data-color-scheme='dark'] .devos-edger-btn:hover:not(:disabled) {
+  box-shadow:
+    0 4px 12px rgb(var(--edger-channel) / 0.28),
+    inset 0 1px 0 rgb(var(--palette-common-whiteChannel) / 0.24);
+}
+
+.devos-edger-btn__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--edger-accent);
+  flex-shrink: 0;
+}
+
+[data-color-scheme='dark'] .devos-edger-btn__icon {
+  color: var(--edger-text);
+}
+
+/* ==========================================================================
+ * 3. BOTÃO FECHAR (Coexiste com ações no Inline e no Card)
+ * ========================================================================== */
+
+.devos-edger-close {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--edger-subtext);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  opacity: 0.78;
+}
+
+.devos-edger-close:hover {
+  opacity: 1;
+  color: var(--edger-text);
+  background: rgb(var(--edger-channel) / 0.14);
+  border-color: rgb(var(--edger-channel) / 0.24);
+}
+
+.devos-edger-close:focus-visible {
+  outline: 2px solid var(--edger-accent);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+ * 4. EDGER SQUIRCLE BADGE (Glass-Squircle com Anel Interno)
+ * ========================================================================== */
+
+.devos-edger-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--edger-accent);
+  background: linear-gradient(135deg, var(--edger-lighter) 0%, var(--edger-light) 100%);
+  border: 1.5px solid var(--edger-border-soft);
+  box-shadow:
+    inset 0 1px 1.5px rgb(var(--palette-common-whiteChannel) / 0.88),
+    0 4px 10px rgb(var(--edger-channel) / 0.2);
+}
+
+.devos-edger-badge--solid {
+  border: none;
+  color: var(--palette-common-white);
+  background: var(--edger-accent);
+  box-shadow:
+    inset 0 1px 1.5px rgb(var(--palette-common-whiteChannel) / 0.42),
+    0 3px 8px rgb(var(--edger-channel) / 0.24);
+}
+
+[data-color-scheme='dark'] .devos-edger-badge {
+  color: var(--edger-text);
+  background: linear-gradient(
+    135deg,
+    rgb(var(--edger-channel) / 0.26) 0%,
+    rgb(var(--edger-channel) / 0.14) 100%
+  );
+  border-color: rgb(var(--edger-channel) / 0.36);
+  box-shadow:
+    inset 0 1px 1px rgb(var(--palette-common-whiteChannel) / 0.15),
+    0 4px 12px rgb(var(--palette-common-blackChannel) / 0.45);
+}
+
+[data-color-scheme='dark'] .devos-edger-badge--solid {
+  border: none;
+  color: var(--palette-common-white);
+  background: var(--edger-accent);
+}
+
+/* ==========================================================================
+ * 5. EDGER CARD (Cartão Completo de Notificação — Zero Transform/Animações)
+ * ========================================================================== */
+
+.devos-edger-card {
+  position: relative;
+  width: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1.5px solid var(--edger-border-soft);
+  background: linear-gradient(
+    135deg,
+    rgb(var(--edger-channel) / 0.1) 0%,
+    rgb(var(--palette-common-whiteChannel) / 0.88) 65%
+  );
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--palette-text-primary);
+}
+
+.devos-edger-card--3d.devos-edger-card--edge-lateral {
+  box-shadow:
+    -4px 0 0 0 var(--edger-accent),
+    -6px 10px 22px -4px rgb(var(--edger-channel) / 0.2);
+}
+
+.devos-edger-card--3d.devos-edger-card--edge-bottom {
+  box-shadow:
+    0 4px 0 0 var(--edger-accent),
+    0 10px 20px -4px rgb(var(--edger-channel) / 0.2);
+}
+
+[data-color-scheme='dark'] .devos-edger-card {
+  background: linear-gradient(
+    135deg,
+    rgb(var(--edger-channel) / 0.12) 0%,
+    rgb(var(--palette-grey-900Channel) / 0.92) 70%
+  );
+}
+
+[data-color-scheme='dark'] .devos-edger-card--3d.devos-edger-card--edge-lateral {
+  box-shadow:
+    -4px 0 0 0 var(--edger-accent),
+    -8px 12px 24px -4px rgb(var(--palette-common-blackChannel) / 0.58);
+}
+
+[data-color-scheme='dark'] .devos-edger-card--3d.devos-edger-card--edge-bottom {
+  box-shadow:
+    0 4px 0 0 var(--edger-accent),
+    0 12px 24px -4px rgb(var(--palette-common-blackChannel) / 0.58);
+}
+
+.devos-edger-card__body {
+  padding: 18px 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.devos-edger-card__content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.devos-edger-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.devos-edger-card__title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.devos-edger-card__title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--edger-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.devos-edger-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.devos-edger-card__description {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--edger-subtext);
+}
+
+.devos-edger-card__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.devos-edger-dot {
+  width: 8px;
+  height: 8px;
+  min-width: 8px;
+  border-radius: 50%;
+  background: var(--edger-accent);
+  box-shadow: 0 0 0 3px rgb(var(--edger-channel) / 0.25);
+  flex-shrink: 0;
+}
