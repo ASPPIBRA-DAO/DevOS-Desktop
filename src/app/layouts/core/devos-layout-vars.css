@@ -1,0 +1,28 @@
+/* ==========================================================================
+ * DEVOS DESKTOP — TOKENS ESTRUTURAIS DO SHELL 100% NATIVOS (TEMA V1)
+ * Fonte única de verdade para z-index, larguras da sidebar, espaçamentos
+ * e métricas da casca no elemento raiz html. Zero dependências externas.
+ * ========================================================================== */
+
+html {
+  /* Camadas de empilhamento (z-index) */
+  --layout-header-zIndex: 1101;
+  --layout-nav-zIndex: 1201;
+  --layout-mobile-drawer-zIndex: 1211;
+  --layout-account-drawer-zIndex: 1221;
+
+  /* Cabeçalho (valores legados mantidos para compatibilidade com auth-centered) */
+  --layout-header-blur: 8px;
+  --layout-header-mobile-height: 64px;
+  --layout-header-desktop-height: 72px;
+
+  /* Navegação lateral (DevOSSidebar expandida, mini e mobile) */
+  --layout-nav-vertical-width: 244px;
+  --layout-nav-mini-width: 72px;
+  --layout-nav-mobile-width: 288px;
+  --layout-nav-inset: 10px;
+
+  /* Rodapé e área principal do shell */
+  --layout-footer-height: 34px;
+  --layout-content-max-width: 1680px;
+}
