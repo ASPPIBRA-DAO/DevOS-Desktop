@@ -476,5 +476,29 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(withoutSidebarHtml).not.toContain('devos-shell--mini');
       expect(withoutSidebarHtml).toContain('Conteúdo Sem Sidebar');
     });
+
+    it('deve renderizar 100% da árvore completa do DevOSLayout (incluindo WindowModeToggle) sem ThemeProvider do MUI', () => {
+      const pureNativeLayoutHtml = renderToString(
+        <MemoryRouter initialEntries={['/']}>
+          <DevOSLayout
+            navigation={nodeEdition.navigation}
+            productName={nodeEdition.name}
+            routes={nodeEdition.routes}
+          >
+            <div>Shell 100% Nativo Sem MUI</div>
+          </DevOSLayout>
+        </MemoryRouter>
+      );
+
+      expect(pureNativeLayoutHtml).toContain('devos-shell');
+      expect(pureNativeLayoutHtml).toContain('devos-header');
+      expect(pureNativeLayoutHtml).toContain('devos-sidebar');
+      expect(pureNativeLayoutHtml).toContain('devos-footer');
+      expect(pureNativeLayoutHtml).toContain('devos-account-trigger');
+      expect(pureNativeLayoutHtml).toContain('data-testid="window-mode-toggle-btn"');
+      expect(pureNativeLayoutHtml).toContain('devos-window-toggle');
+      expect(pureNativeLayoutHtml).toContain('Tela Cheia');
+      expect(pureNativeLayoutHtml).toContain('Shell 100% Nativo Sem MUI');
+    });
   });
 });
