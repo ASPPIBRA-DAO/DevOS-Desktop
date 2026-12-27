@@ -15,6 +15,7 @@ import {
   toNavSectionData,
 } from '../app/layouts/devos/layout';
 import {
+  DevOSShell,
   DevOSHeader,
   DevOSSidebar,
   layoutClasses,
@@ -120,6 +121,9 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(html).toContain('Telemetria');
       expect(html).toContain('Conteúdo do Nó');
       expect(html).toContain(nodeEdition.name);
+      expect(html).toContain('devos-shell');
+      expect(html).toContain('devos-shell__main');
+      expect(html).toContain('devos-shell__container');
       expect(html).toContain('role="banner"');
       expect(html).toContain('devos-header');
       expect(html).toContain('Trancar Cofre');
@@ -167,6 +171,9 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(html).toContain('Banco Imobiliário');
       expect(html).toContain('Tesouraria &amp; Livro-Razão');
       expect(html).toContain(cockpitEdition.name);
+      expect(html).toContain('devos-shell');
+      expect(html).toContain('devos-shell__main');
+      expect(html).toContain('devos-shell__container');
       expect(html).toContain('role="banner"');
       expect(html).toContain('devos-header');
       expect(html).toContain('Trancar Cofre');
@@ -433,6 +440,41 @@ describe('DevOSLayout & Navigation Adapter', () => {
       });
       expect(customThemeVars['--layout-nav-zIndex']).toBe(1301);
       expect(customThemeVars['--layout-header-zIndex']).toBe(1151);
+    });
+
+    it('deve renderizar DevOSShell 100% nativo sem ThemeProvider do MUI nos cenários com sidebar mini e sem sidebar', () => {
+      const withMiniSidebarHtml = renderToString(
+        <DevOSShell
+          isSidebarMini
+          sidebarSection={<aside data-testid="native-sidebar">Sidebar</aside>}
+          headerSection={<header data-testid="native-header">Header</header>}
+          footerSection={<footer data-testid="native-footer">Footer</footer>}
+        >
+          <div>Conteúdo Principal</div>
+        </DevOSShell>
+      );
+
+      expect(withMiniSidebarHtml).toContain('id="root__layout"');
+      expect(withMiniSidebarHtml).toContain('devos-shell');
+      expect(withMiniSidebarHtml).toContain('devos-shell--with-sidebar');
+      expect(withMiniSidebarHtml).toContain('devos-shell--mini');
+      expect(withMiniSidebarHtml).toContain(layoutClasses.root);
+      expect(withMiniSidebarHtml).toContain(layoutClasses.sidebarContainer);
+      expect(withMiniSidebarHtml).toContain(layoutClasses.main);
+      expect(withMiniSidebarHtml).toContain('devos-shell__container');
+      expect(withMiniSidebarHtml).toContain('Conteúdo Principal');
+
+      const withoutSidebarHtml = renderToString(
+        <DevOSShell headerSection={<header>Auth Header</header>}>
+          <div>Conteúdo Sem Sidebar</div>
+        </DevOSShell>
+      );
+
+      expect(withoutSidebarHtml).toContain('id="root__layout"');
+      expect(withoutSidebarHtml).toContain('devos-shell');
+      expect(withoutSidebarHtml).not.toContain('devos-shell--with-sidebar');
+      expect(withoutSidebarHtml).not.toContain('devos-shell--mini');
+      expect(withoutSidebarHtml).toContain('Conteúdo Sem Sidebar');
     });
   });
 });
