@@ -1,4 +1,4 @@
-import type { Theme, SxProps } from '@mui/material/styles';
+import type { ReactNode, MouseEvent, ElementType, CSSProperties } from 'react';
 
 // ----------------------------------------------------------------------
 
@@ -25,58 +25,78 @@ export type EdgerColorToken = {
 };
 
 export type EdgerSquircleBadgeProps = {
-  icon: string | React.ReactNode;
+  icon: string | ReactNode;
   variant?: EdgerVariant;
   size?: number;
   pulse?: boolean;
-  sx?: SxProps<Theme>;
+  solid?: boolean;
+  className?: string;
+  style?: CSSProperties;
 };
 
 export type EdgerButtonProps = {
-  children: React.ReactNode;
+  children: ReactNode;
   variant?: EdgerVariant;
   size?: 'small' | 'medium' | 'large';
-  icon?: string | React.ReactNode;
+  icon?: string | ReactNode;
   iconPosition?: 'start' | 'end';
-  onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  component?: ElementType;
+  href?: string;
+  target?: string;
+  rel?: string;
+  type?: 'button' | 'submit' | 'reset';
+  onClick?: (event: MouseEvent<HTMLElement>) => void;
   disabled?: boolean;
   fullWidth?: boolean;
-  sx?: SxProps<Theme>;
+  className?: string;
+  style?: CSSProperties;
 };
 
 export type EdgerInlineNotificationProps = {
   title: string;
-  description: React.ReactNode;
+  description: ReactNode;
   variant?: EdgerVariant;
   edgeStyle?: EdgerCardEdge;
   timestamp?: string;
-  icon?: string | React.ReactNode;
+  icon?: string | ReactNode;
   actionText?: string;
+  actionHref?: string;
+  actionComponent?: ElementType;
   onAction?: () => void;
   secondaryActionText?: string;
+  secondaryActionHref?: string;
+  secondaryActionComponent?: ElementType;
   onSecondaryAction?: () => void;
   onClose?: () => void;
+  closeLabel?: string;
   unread?: boolean;
   pulse?: boolean;
   elevation3D?: boolean;
-  sx?: SxProps<Theme>;
+  className?: string;
+  style?: CSSProperties;
 };
 
 export type EdgerCardProps = {
   title: string;
-  description: React.ReactNode;
+  description: ReactNode;
   variant?: EdgerVariant;
   edgeStyle?: EdgerCardEdge;
   timestamp?: string;
-  icon?: string | React.ReactNode;
+  icon?: string | ReactNode;
   actionText?: string;
+  actionHref?: string;
+  actionComponent?: ElementType;
   onAction?: () => void;
   secondaryActionText?: string;
+  secondaryActionHref?: string;
+  secondaryActionComponent?: ElementType;
   onSecondaryAction?: () => void;
   onClose?: () => void;
+  closeLabel?: string;
   unread?: boolean;
   pulse?: boolean;
   glass?: boolean;
   elevation3D?: boolean;
-  sx?: SxProps<Theme>;
+  className?: string;
+  style?: CSSProperties;
 };
