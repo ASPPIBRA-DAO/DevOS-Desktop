@@ -17,9 +17,13 @@ import {
 import {
   DevOSHeader,
   DevOSSidebar,
+  layoutClasses,
+  layoutSectionVars,
   DevOSAccountButton,
   DevOSAccountDrawer,
   DevOSSidebarMobile,
+  DEVOS_LAYOUT_Z_INDEX,
+  DEVOS_LAYOUT_METRICS,
 } from '../app/layouts/core';
 
 // Mock do bootstrap para isolamento de renderização
@@ -391,6 +395,44 @@ describe('DevOSLayout & Navigation Adapter', () => {
       expect(verifiedDrawerHtml).toContain('aria-label="Copiar Carteira"');
       expect(verifiedDrawerHtml).toContain('Trancar Cofre');
       expect(verifiedDrawerHtml).not.toContain('Configurar Identidade');
+    });
+  });
+
+  describe('Tokens e Classes Estruturais Nativos (layoutClasses & layoutSectionVars)', () => {
+    it('deve expor layoutClasses completo (incluindo footer) e resolver layoutSectionVars sem depender do MUI', () => {
+      expect(layoutClasses.root).toBe('devos__layout__root');
+      expect(layoutClasses.main).toBe('devos__layout__main');
+      expect(layoutClasses.header).toBe('devos__layout__header');
+      expect(layoutClasses.footer).toBe('devos__layout__footer');
+      expect(layoutClasses.sidebarContainer).toBe('devos__layout__sidebar__container');
+
+      expect(DEVOS_LAYOUT_Z_INDEX).toEqual({
+        header: 1101,
+        nav: 1201,
+        mobileDrawer: 1211,
+        accountDrawer: 1221,
+      });
+
+      expect(DEVOS_LAYOUT_METRICS.navVerticalWidth).toBe('244px');
+      expect(DEVOS_LAYOUT_METRICS.navMiniWidth).toBe('72px');
+      expect(DEVOS_LAYOUT_METRICS.footerHeight).toBe('34px');
+      expect(DEVOS_LAYOUT_METRICS.contentMaxWidth).toBe('1680px');
+
+      const defaultVars = layoutSectionVars();
+      expect(defaultVars['--layout-header-zIndex']).toBe(1101);
+      expect(defaultVars['--layout-nav-zIndex']).toBe(1201);
+      expect(defaultVars['--layout-nav-vertical-width']).toBe('244px');
+      expect(defaultVars['--layout-nav-mini-width']).toBe('72px');
+      expect(defaultVars['--layout-nav-mobile-width']).toBe('288px');
+      expect(defaultVars['--layout-nav-inset']).toBe('10px');
+      expect(defaultVars['--layout-footer-height']).toBe('34px');
+      expect(defaultVars['--layout-content-max-width']).toBe('1680px');
+
+      const customThemeVars = layoutSectionVars({
+        zIndex: { drawer: 1300, appBar: 1150 },
+      });
+      expect(customThemeVars['--layout-nav-zIndex']).toBe(1301);
+      expect(customThemeVars['--layout-header-zIndex']).toBe(1151);
     });
   });
 });
