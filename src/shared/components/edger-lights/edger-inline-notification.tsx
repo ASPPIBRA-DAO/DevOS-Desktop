@@ -1,16 +1,14 @@
+import './edger-lights.css';
+
 import type { EdgerInlineNotificationProps } from './types';
 
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
-import IconButton from '@mui/material/IconButton';
-import { alpha, useTheme } from '@mui/material/styles';
+import { Icon } from '@iconify/react';
 
-import { Iconify } from '../iconify';
 import { EdgerButton } from './edger-button';
-import { EDGER_TOKENS } from './edger-tokens';
+import { registerIcons } from '../iconify/register-icons';
 
 // ----------------------------------------------------------------------
-// EDGER Lights: Inline Notification
+// EDGER Lights: Inline Notification (100% Nativo · Zero MUI · Zero Animações)
 // Formato horizontal oficial de barra de notificação tátil com vidro líquido e borda 3D
 // ----------------------------------------------------------------------
 
@@ -22,182 +20,84 @@ export function EdgerInlineNotification({
   timestamp,
   icon,
   actionText,
+  actionHref,
+  actionComponent,
   onAction,
   secondaryActionText,
+  secondaryActionHref,
+  secondaryActionComponent,
   onSecondaryAction,
   onClose,
+  closeLabel = 'Fechar notificação',
   unread = false,
-  pulse = false,
   elevation3D = true,
-  sx,
+  className,
+  style,
 }: EdgerInlineNotificationProps) {
-  const theme = useTheme();
-  const token = EDGER_TOKENS[variant];
+  registerIcons();
 
-  const getElevationStyles = () => {
-    const border3D = elevation3D
-      ? edgeStyle === 'lateral'
-        ? { borderLeft: `5px solid ${token.accent}` }
-        : { borderBottom: `5px solid ${token.accent}` }
-      : {};
+  const hasPrimaryAction = Boolean(actionText && (onAction || actionHref));
+  const hasSecondaryAction = Boolean(secondaryActionText && (onSecondaryAction || secondaryActionHref));
+  const hasActionsArea = Boolean(hasPrimaryAction || hasSecondaryAction || timestamp || onClose);
 
-    const shadowStyles = elevation3D
-      ? {
-          boxShadow: `0 8px 24px -4px ${alpha(token.accent, 0.15)}, inset 0 1.5px 0 rgba(255, 255, 255, 0.8), inset 0 -1px 0 rgba(0, 0, 0, 0.03)`,
-          ...theme.applyStyles('dark', {
-            boxShadow: '0 8px 28px -4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.15)',
-          }),
-        }
-      : {};
-
-    return {
-      ...border3D,
-      ...shadowStyles,
-    };
-  };
+  const classes = [
+    'devos-edger',
+    `devos-edger--${variant}`,
+    'devos-edger-inline',
+    elevation3D ? 'devos-edger-inline--3d' : '',
+    elevation3D ? `devos-edger-inline--edge-${edgeStyle}` : '',
+    className ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
-    <Box
-      sx={{
-        position: 'relative',
-        width: 1,
-        borderRadius: '16px',
-        overflow: 'hidden',
-        background: `linear-gradient(135deg, ${alpha(token.accent, 0.12)} 0%, ${alpha(token.accent, 0.05)} 100%)`,
-        border: `1px solid ${alpha(token.accent, 0.3)}`,
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
-        ...theme.applyStyles('dark', {
-          background: `linear-gradient(135deg, ${alpha(token.accent, 0.18)} 0%, ${alpha(theme.palette.grey[900], 0.9)} 100%)`,
-          border: `1px solid ${alpha(token.accent, 0.35)}`,
-        }),
-
-        // Lâmina de Brilho Especular Superior do Vidro Líquido
-        '&::before': {
-          content: '""',
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: '100%',
-          background:
-            'linear-gradient(135deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.04) 30%, transparent 60%)',
-          pointerEvents: 'none',
-          zIndex: 1,
-        },
-
-        ...getElevationStyles(),
-        ...sx,
-      }}
+    <div
+      role={variant === 'rose' ? 'alert' : 'status'}
+      data-edger-variant={variant}
+      data-edger-edge={edgeStyle}
+      className={classes}
+      style={style}
     >
-      <Box
-        sx={{
-          position: 'relative',
-          zIndex: 2,
-          p: 2,
-          px: { xs: 2.2, sm: 2.8 },
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: { xs: 'wrap', sm: 'nowrap' },
-          gap: { xs: 1.5, sm: 2.2 },
-        }}
-      >
-        {/* Esquerda: Ícone + Conteúdo de Texto */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1.5, sm: 2 }, flexGrow: 1, minWidth: 0 }}>
+      <div className="devos-edger-inline__body">
+        <div className="devos-edger-inline__main">
           {icon && (
-            <Box
-              sx={{
-                color: token.accent,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              {typeof icon === 'string' ? (
-                <Iconify icon={icon as any} width={26} />
-              ) : (
-                icon
-              )}
-            </Box>
+            <span className="devos-edger-inline__icon" aria-hidden="true">
+              {typeof icon === 'string' ? <Icon icon={icon} width={22} height={22} /> : icon}
+            </span>
           )}
 
-          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-            {/* Linha 1: Título */}
-            <Typography
-              variant="subtitle2"
-              sx={{
-                fontWeight: 700,
-                fontSize: { xs: '0.88rem', sm: '0.92rem' },
-                lineHeight: 1.3,
-                color: token.text,
-                letterSpacing: '-0.01em',
-                mb: 0.35,
-                ...theme.applyStyles('dark', { color: token.textDark }),
-              }}
-            >
-              {title}
-            </Typography>
+          <div className="devos-edger-inline__text">
+            <div className="devos-edger-inline__title-row">
+              <strong className="devos-edger-inline__title">{title}</strong>
+              {unread && <span className="devos-edger-dot" aria-label="Não lida" />}
+            </div>
+            <p className="devos-edger-inline__description">{description}</p>
+          </div>
+        </div>
 
-            {/* Linha 2: Descrição */}
-            <Typography
-              variant="body2"
-              sx={{
-                color: token.subtext,
-                fontSize: { xs: '0.78rem', sm: '0.84rem' },
-                lineHeight: 1.45,
-                opacity: 0.9,
-                ...theme.applyStyles('dark', { color: token.subtextDark }),
-              }}
-            >
-              {description}
-            </Typography>
-          </Box>
-        </Box>
+        {hasActionsArea && (
+          <div className="devos-edger-inline__actions">
+            {timestamp && <span className="devos-edger-inline__timestamp">{timestamp}</span>}
 
-        {/* Direita: Ações e Botões alinhados na lateral */}
-        {(actionText || secondaryActionText || timestamp || onClose) && (
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.2,
-              flexShrink: 0,
-              ml: { xs: 'auto', sm: 0 },
-            }}
-          >
-            {timestamp && (
-              <Typography
-                variant="caption"
-                sx={{
-                  fontSize: '0.75rem',
-                  fontWeight: 500,
-                  color: token.subtext,
-                  opacity: 0.75,
-                  whiteSpace: 'nowrap',
-                  mr: 0.5,
-                  ...theme.applyStyles('dark', { color: token.subtextDark }),
-                }}
-              >
-                {timestamp}
-              </Typography>
-            )}
-
-            {secondaryActionText && onSecondaryAction && (
+            {hasSecondaryAction && (
               <EdgerButton
                 variant="slate"
                 size="small"
+                component={secondaryActionComponent}
+                href={secondaryActionHref}
                 onClick={onSecondaryAction}
               >
                 {secondaryActionText}
               </EdgerButton>
             )}
 
-            {actionText && onAction && (
+            {hasPrimaryAction && (
               <EdgerButton
                 variant={variant}
                 size="small"
+                component={actionComponent}
+                href={actionHref}
                 onClick={onAction}
               >
                 {actionText}
@@ -205,32 +105,19 @@ export function EdgerInlineNotification({
             )}
 
             {onClose && (
-              <IconButton
-                size="small"
+              <button
+                type="button"
+                className="devos-edger-close"
                 onClick={onClose}
-                sx={{
-                  p: 0.5,
-                  color: token.subtext,
-                  opacity: 0.7,
-                  '&:hover': {
-                    opacity: 1,
-                    bgcolor: 'rgba(0, 0, 0, 0.04)',
-                  },
-                  ...theme.applyStyles('dark', {
-                    color: token.subtextDark,
-                    '&:hover': {
-                      opacity: 1,
-                      bgcolor: 'rgba(255, 255, 255, 0.08)',
-                    },
-                  }),
-                }}
+                aria-label={closeLabel}
+                title={closeLabel}
               >
-                <Iconify icon="solar:close-circle-bold-duotone" width={18} />
-              </IconButton>
+                <Icon icon="solar:close-circle-bold-duotone" width={18} height={18} />
+              </button>
             )}
-          </Box>
+          </div>
         )}
-      </Box>
-    </Box>
+      </div>
+    </div>
   );
 }
