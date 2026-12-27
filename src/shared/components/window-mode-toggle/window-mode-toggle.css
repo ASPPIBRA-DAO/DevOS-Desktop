@@ -1,0 +1,61 @@
+/* ==========================================================================
+ * DEVOS DESKTOP — BOTÃO DE CONTROLE DE JANELA 100% NATIVO (TEMA V1)
+ * Alinhado à altura 32px e raio 10px do DevOSHeader · Zero animações
+ * ========================================================================== */
+
+.devos-window-toggle {
+  appearance: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--borders-subtle);
+  background: transparent;
+  color: var(--palette-text-secondary);
+  font-family: var(--font-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.devos-window-toggle:hover {
+  border-color: var(--palette-primary-main);
+  color: var(--palette-primary-dark);
+  background: rgb(var(--palette-primary-mainChannel) / 0.12);
+}
+
+.devos-window-toggle:focus-visible {
+  outline: 2px solid var(--borders-focus);
+  outline-offset: 2px;
+}
+
+.devos-window-toggle--fullscreen {
+  border-color: var(--borders-institutional);
+  color: var(--palette-primary-dark);
+  background: rgb(var(--palette-primary-mainChannel) / 0.1);
+}
+
+[data-color-scheme='dark'] .devos-window-toggle:hover,
+[data-color-scheme='dark'] .devos-window-toggle--fullscreen {
+  color: var(--palette-primary-light);
+}
+
+.devos-window-toggle__icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+@media print {
+  .devos-window-toggle {
+    display: none !important;
+  }
+}
