@@ -773,15 +773,135 @@ pub(crate) fn export_vault_backup_inner(
     Ok(file_len)
 }
 
-#[tauri::command(async)]
-pub fn export_vault_backup(
+/// Resposta estruturada para exportação/restauração de backup do cofre via diálogo nativo.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultBackupNativeResponse {
+    #[serde(default)]
+    pub cancelled: bool,
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
+}
+
+fn normalize_and_validate_devosvault_export_path(selected: PathBuf) -> Result<PathBuf, String> {
+    use crate::modules::ipfs::content::validate_user_file_path;
+
+    let normalized = match selected.extension().and_then(|e| e.to_str()) {
+        Some(ext) if ext.eq_ignore_ascii_case("devosvault") => selected,
+        None => {
+            let mut p = selected;
+            p.set_extension("devosvault");
+            p
+        }
+        Some(_) => {
+            return Err(
+                "Extensão inválida para backup do cofre: utilize exclusivamente '.devosvault'."
+                    .to_string(),
+            );
+        }
+    };
+
+    validate_user_file_path(&normalized, false)?;
+    let sidecar = normalized.with_extension("manifest.json");
+    validate_user_file_path(&sidecar, false)?;
+    Ok(normalized)
+}
+
+fn validate_devosvault_restore_source_and_sidecar(selected: &Path) -> Result<(), String> {
+    use crate::modules::ipfs::content::validate_user_file_path;
+
+    let is_devosvault = selected
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("devosvault"));
+    if !is_devosvault {
+        return Err(
+            "Arquivo inválido: selecione um backup do cofre com extensão '.devosvault'."
+                .to_string(),
+        );
+    }
+
+    validate_user_file_path(selected, true)?;
+
+    let sidecar = selected.with_extension("manifest.json");
+    if !sidecar.exists() {
+        return Err(
+            "Restauração cancelada: manifesto criptográfico '.manifest.json' obrigatório não encontrado ao lado do backup."
+                .to_string(),
+        );
+    }
+    validate_user_file_path(&sidecar, true)?;
+    Ok(())
+}
+
+pub(crate) async fn export_vault_backup_native_with_dialog(
+    db: &LocalDatabase,
+    session: &VaultSession,
+    limiter: &StepUpLimiter,
+    dialog: &dyn crate::shared::dialog_port::DialogPort,
+    master_password: String,
+) -> Result<VaultBackupNativeResponse, String> {
+    use crate::shared::dialog_port::DialogFilter;
+
+    if !session.is_unlocked() {
+        return Err("Acesso negado: o cofre precisa estar desbloqueado.".to_string());
+    }
+    validate_master_password_size(&master_password)?;
+
+    let filters = [DialogFilter {
+        name: "Backup do Cofre DevOS",
+        extensions: &["devosvault"],
+    }];
+
+    let Some(chosen_path) = dialog
+        .pick_save_file(
+            "Exportar Backup Criptografado do Cofre DevOS",
+            Some("devos-vault-backup.devosvault"),
+            &filters,
+        )
+        .await?
+    else {
+        return Ok(VaultBackupNativeResponse {
+            cancelled: true,
+            ok: false,
+            bytes: None,
+        });
+    };
+
+    let validated_dest = tokio::task::spawn_blocking(move || {
+        normalize_and_validate_devosvault_export_path(chosen_path)
+    })
+    .await
+    .map_err(|e| format!("Falha ao validar destino do backup do cofre: {e}"))??;
+
+    let dest_str = validated_dest.to_string_lossy().into_owned();
+    let written = export_vault_backup_inner(db, session, limiter, master_password, dest_str)?;
+
+    Ok(VaultBackupNativeResponse {
+        cancelled: false,
+        ok: true,
+        bytes: Some(written),
+    })
+}
+
+#[tauri::command]
+pub async fn export_vault_backup_native(
+    app: tauri::AppHandle,
     db: State<'_, LocalDatabase>,
     session: State<'_, VaultSession>,
     limiter: State<'_, StepUpLimiter>,
     master_password: String,
-    destination_path: String,
-) -> Result<u64, String> {
-    export_vault_backup_inner(&db, &session, &limiter, master_password, destination_path)
+) -> Result<VaultBackupNativeResponse, String> {
+    use crate::modules::ipfs::content::register_runtime_app_data_dir;
+    use crate::shared::dialog_port::TauriNativeDialog;
+    use tauri::Manager;
+
+    if let Ok(dir) = app.path().app_data_dir() {
+        register_runtime_app_data_dir(dir);
+    }
+    let dialog = TauriNativeDialog::new(app);
+    export_vault_backup_native_with_dialog(&db, &session, &limiter, &dialog, master_password).await
 }
 
 // ----------------------------------------------------------------------
@@ -866,23 +986,104 @@ pub(crate) fn restore_vault_backup_inner(
     result
 }
 
-#[tauri::command(async)]
-pub fn restore_vault_backup(
+pub(crate) async fn restore_vault_backup_native_with_dialog(
+    db: &LocalDatabase,
+    session: &VaultSession,
+    maintenance: &MaintenanceLock,
+    limiter: &StepUpLimiter,
+    dialog: &dyn crate::shared::dialog_port::DialogPort,
+    master_password: String,
+    _backup_password: Option<String>,
+) -> Result<VaultBackupNativeResponse, String> {
+    use crate::shared::dialog_port::DialogFilter;
+
+    validate_master_password_size(&master_password)?;
+
+    let filters = [DialogFilter {
+        name: "Backup do Cofre DevOS",
+        extensions: &["devosvault"],
+    }];
+
+    let Some(chosen_source) = dialog
+        .pick_open_file("Selecionar Backup do Cofre DevOS (.devosvault)", &filters)
+        .await?
+    else {
+        return Ok(VaultBackupNativeResponse {
+            cancelled: true,
+            ok: false,
+            bytes: None,
+        });
+    };
+
+    let source_for_check = chosen_source.clone();
+    tokio::task::spawn_blocking(move || {
+        validate_devosvault_restore_source_and_sidecar(&source_for_check)
+    })
+    .await
+    .map_err(|e| format!("Falha ao validar origem do backup do cofre: {e}"))??;
+
+    let confirmed = dialog
+        .confirm_warning(
+            "Confirmar Restauração do Cofre DevOS",
+            "A restauração substituirá o banco atual do cofre pelo backup autenticado selecionado e bloqueará a sessão imediatamente. Deseja prosseguir?",
+            "Restaurar Cofre",
+            "Cancelar",
+        )
+        .await?;
+
+    if !confirmed {
+        return Ok(VaultBackupNativeResponse {
+            cancelled: true,
+            ok: false,
+            bytes: None,
+        });
+    }
+
+    let source_str = chosen_source.to_string_lossy().into_owned();
+    let ok = restore_vault_backup_inner(
+        db,
+        session,
+        maintenance,
+        limiter,
+        master_password,
+        source_str,
+    )?;
+
+    Ok(VaultBackupNativeResponse {
+        cancelled: false,
+        ok,
+        bytes: None,
+    })
+}
+
+#[tauri::command]
+pub async fn restore_vault_backup_native(
+    app: tauri::AppHandle,
     db: State<'_, LocalDatabase>,
     session: State<'_, VaultSession>,
     maintenance: State<'_, MaintenanceLock>,
     limiter: State<'_, StepUpLimiter>,
     master_password: String,
-    source_path: String,
-) -> Result<bool, String> {
-    restore_vault_backup_inner(
+    backup_password: Option<String>,
+) -> Result<VaultBackupNativeResponse, String> {
+    use crate::modules::ipfs::content::register_runtime_app_data_dir;
+    use crate::shared::dialog_port::TauriNativeDialog;
+    use tauri::Manager;
+
+    if let Ok(dir) = app.path().app_data_dir() {
+        register_runtime_app_data_dir(dir);
+    }
+    let dialog = TauriNativeDialog::new(app);
+    restore_vault_backup_native_with_dialog(
         &db,
         &session,
         &maintenance,
         &limiter,
+        &dialog,
         master_password,
-        source_path,
+        backup_password,
     )
+    .await
 }
 
 // ----------------------------------------------------------------------
