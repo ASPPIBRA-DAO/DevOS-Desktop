@@ -301,6 +301,13 @@ pub(crate) fn register_runtime_app_data_dir(dir: PathBuf) {
 }
 
 #[cfg(test)]
+pub(crate) fn clear_runtime_app_data_dir_for_test() {
+    if let Ok(mut guard) = RUNTIME_APP_DATA_DIR.write() {
+        *guard = None;
+    }
+}
+
+#[cfg(test)]
 static TEST_EXTRA_PROTECTED_ROOTS: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
 
 /// Guard RAII exclusivo para testes que injeta raízes protegidas temporárias sem tocar em `$HOME` real.
