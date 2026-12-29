@@ -19,6 +19,29 @@ use crate::modules::vault::encryption::{
     WalletTargetTag, WrappedDekEnvelope,
 };
 
+#[cfg(unix)]
+fn is_symlink_open_rejected(err: &io::Error) -> bool {
+    match err.raw_os_error() {
+        Some(code) if code == libc::ELOOP => true,
+        #[cfg(any(
+            target_os = "macos",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "dragonfly"
+        ))]
+        Some(code) if code == libc::EFTYPE => true,
+        #[cfg(any(target_os = "freebsd", target_os = "dragonfly"))]
+        Some(code) if code == libc::EMLINK => true,
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn is_symlink_open_rejected(_err: &io::Error) -> bool {
+    false
+}
+
 // ----------------------------------------------------------------------
 // Erros de armazenamento
 // ----------------------------------------------------------------------
@@ -1669,15 +1692,11 @@ impl LocalDatabase {
 
         let mut open_opts = OpenOptions::new();
         open_opts.read(true);
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        open_opts.custom_flags(0o400000); // O_NOFOLLOW
-        #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-        open_opts.custom_flags(0o100000); // O_NOFOLLOW
-        #[cfg(target_os = "macos")]
-        open_opts.custom_flags(0x0100); // O_NOFOLLOW
+        #[cfg(unix)]
+        open_opts.custom_flags(libc::O_NOFOLLOW);
 
         let mut src_file = open_opts.open(source_path).map_err(|err| {
-            if err.raw_os_error() == Some(40) || err.raw_os_error() == Some(62) {
+            if is_symlink_open_rejected(&err) {
                 StorageError::InvalidData(
                     "O arquivo de backup deve ser um arquivo regular (links simbólicos não são aceitos)."
                         .to_string(),
