@@ -127,6 +127,7 @@ dependencies = [
  "hex",
  "hmac",
  "k256",
+ "libc",
  "log",
  "open",
  "rand 0.8.8",
