@@ -6,17 +6,26 @@
 //! - Comandos `ipfs_*`: Upload/download em streaming com fronteira de caminho fail-closed,
 //!   pinning/unpinning seguro, auditoria de integridade/custódia/disponibilidade e ciclo de vida do daemon.
 
-use crate::modules::ipfs::content::register_runtime_app_data_dir;
+use crate::modules::ipfs::client::validate_cid;
+use crate::modules::ipfs::content::{
+    register_runtime_app_data_dir, validate_and_normalize_sha256, validate_user_file_path,
+};
 use crate::modules::ipfs::{
     DaemonManager, IpfsAllPinsVerifyResult, IpfsBandwidthStats, IpfsCidCustodyStatus,
-    IpfsDaemonStatus, IpfsDownloadOptions, IpfsDownloadResult, IpfsPinRequest, IpfsPinResult,
-    IpfsPinType, IpfsProvidersResult, IpfsSwarmPeersSnapshot, IpfsUnpinRequest, IpfsUnpinResult,
-    IpfsUploadOptions, IpfsUploadResult, KuboClient, ManagedPinRecord, StorageProofChallenge,
+    IpfsDaemonStatus, IpfsDownloadOptions, IpfsDownloadPublicResponse, IpfsPinRequest,
+    IpfsPinResult, IpfsPinType, IpfsProvidersResult, IpfsPublishPublicResponse,
+    IpfsSwarmPeersSnapshot, IpfsUnpinNativeResponse, IpfsUnpinRequest, IpfsUploadOptions,
+    KuboClient, ManagedPinRecord, PublicPublicationRecord, StorageProofChallenge,
     StorageProofResponse, download_file, list_managed_pins_async, safe_unpin, upload_file,
     verify_all_pins, verify_cid_custody,
 };
+#[cfg(test)]
+use crate::modules::ipfs::{IpfsDownloadResult, IpfsUnpinResult, IpfsUploadResult};
 use crate::modules::vault::VaultSession;
+use crate::shared::dialog_port::{DialogPort, TauriNativeDialog};
+use chrono::Utc;
 use sha2::{Digest, Sha256};
+use std::path::Path;
 use tauri::{AppHandle, Manager, State};
 
 /// Exige que a `VaultSession` esteja efetivamente desbloqueada antes de permitir operações
@@ -106,6 +115,24 @@ pub async fn execute_storage_proof(
     execute_storage_proof_inner(&session, challenge).await
 }
 
+/// Verifica e bloqueia extensões de pacotes cifrados/backups do cofre em publicações públicas no IPFS.
+pub(crate) fn ensure_not_protected_archive_extension(path: &Path) -> Result<(), String> {
+    let file_name_lower = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+
+    for forbidden_suffix in [".devosvault", ".dvbackup", ".devosenc", ".manifest.json"] {
+        if file_name_lower.ends_with(forbidden_suffix) {
+            return Err(format!(
+                "Publicação pública bloqueada: arquivos de backup ou custódia cifrada ('{forbidden_suffix}') não podem ser publicados na rede pública IPFS."
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
 pub(crate) async fn ipfs_upload_file_inner(
     session: &VaultSession,
     options: IpfsUploadOptions,
@@ -122,17 +149,7 @@ pub(crate) async fn ipfs_upload_file_inner(
     upload_file(&client, options).await
 }
 
-/// Envia um arquivo para o nó IPFS local em streaming.
-#[tauri::command]
-pub async fn ipfs_upload_file(
-    app: AppHandle,
-    session: State<'_, VaultSession>,
-    options: IpfsUploadOptions,
-) -> Result<IpfsUploadResult, String> {
-    sync_app_data_dir_with_denylist(&app);
-    ipfs_upload_file_inner(&session, options).await
-}
-
+#[cfg(test)]
 pub(crate) async fn ipfs_download_file_inner(
     session: &VaultSession,
     options: IpfsDownloadOptions,
@@ -149,15 +166,188 @@ pub(crate) async fn ipfs_download_file_inner(
     download_file(&client, options).await
 }
 
-/// Recupera um arquivo do nó IPFS por CID em streaming, gravando atomicamente no destino.
+pub(crate) async fn ipfs_publish_public_with_dialog_inner(
+    session: &VaultSession,
+    dialog: &dyn DialogPort,
+    client: &KuboClient,
+    file_id: Option<String>,
+    pin: bool,
+) -> Result<IpfsPublishPublicResponse, String> {
+    require_unlocked_vault_session(session)?;
+
+    if let Some(ref raw_id) = file_id
+        && !raw_id.trim().is_empty()
+    {
+        return Err(
+            "Publicação pública por fileId do catálogo local estará disponível a partir da Fase 1B."
+                .to_string(),
+        );
+    }
+
+    let Some(selected_path) = dialog
+        .pick_open_file("Selecionar Arquivo para Publicação Pública no IPFS", &[])
+        .await?
+    else {
+        return Ok(IpfsPublishPublicResponse {
+            cancelled: true,
+            publication: None,
+        });
+    };
+
+    ensure_not_protected_archive_extension(&selected_path)?;
+
+    let (display_name, file_size_bytes) = tokio::task::spawn_blocking({
+        let check_path = selected_path.clone();
+        move || -> Result<(String, u64), String> {
+            validate_user_file_path(&check_path, true)?;
+            let meta = std::fs::symlink_metadata(&check_path)
+                .map_err(|e| format!("Falha ao inspecionar arquivo selecionado: {e}"))?;
+            let name = check_path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "arquivo".to_string());
+            Ok((name, meta.len()))
+        }
+    })
+    .await
+    .map_err(|e| format!("Falha na tarefa de validação do arquivo selecionado: {e}"))??;
+
+    let warning_msg = format!(
+        "ATENÇÃO — PUBLICAÇÃO PÚBLICA E IRREVERSÍVEL NO IPFS\n\nArquivo: {display_name}\nTamanho: {file_size_bytes} bytes\n\nEste arquivo será enviado SEM CRIPTOGRAFIA à rede pública IPFS. Qualquer nó que obtenha o CID poderá replicá-lo permanentemente, e desfixá-lo depois NÃO apaga cópias de terceiros. Confirma a publicação pública?"
+    );
+    let confirmed = dialog
+        .confirm_warning(
+            "Confirmar Publicação Pública no IPFS",
+            &warning_msg,
+            "Publicar Publicamente",
+            "Cancelar",
+        )
+        .await?;
+
+    if !confirmed {
+        return Ok(IpfsPublishPublicResponse {
+            cancelled: true,
+            publication: None,
+        });
+    }
+
+    if !client.is_alive().await {
+        return Err(
+            "Nó IPFS (Kubo) não está em execução. Inicie o daemon antes de publicar arquivos."
+                .to_string(),
+        );
+    }
+
+    let uploaded = upload_file(
+        client,
+        IpfsUploadOptions {
+            file_path: selected_path.to_string_lossy().into_owned(),
+            pin,
+            expected_sha256: None,
+        },
+    )
+    .await?;
+
+    Ok(IpfsPublishPublicResponse {
+        cancelled: false,
+        publication: Some(PublicPublicationRecord {
+            cid: uploaded.cid,
+            name: uploaded.name,
+            size_bytes: uploaded.size_bytes,
+            sha256_checksum: uploaded.sha256_checksum,
+            pinned: uploaded.pinned,
+            published_at_utc: Utc::now().to_rfc3339(),
+        }),
+    })
+}
+
+/// Publica explicitamente um arquivo público na rede IPFS após seleção e confirmação modal nativas no Rust.
 #[tauri::command]
-pub async fn ipfs_download_file(
+pub async fn ipfs_publish_public(
     app: AppHandle,
     session: State<'_, VaultSession>,
-    options: IpfsDownloadOptions,
-) -> Result<IpfsDownloadResult, String> {
+    file_id: Option<String>,
+    pin: Option<bool>,
+) -> Result<IpfsPublishPublicResponse, String> {
     sync_app_data_dir_with_denylist(&app);
-    ipfs_download_file_inner(&session, options).await
+    let dialog = TauriNativeDialog::new(app);
+    let client = KuboClient::new()?;
+    ipfs_publish_public_with_dialog_inner(&session, &dialog, &client, file_id, pin.unwrap_or(true))
+        .await
+}
+
+pub(crate) async fn ipfs_download_public_native_with_dialog_inner(
+    session: &VaultSession,
+    dialog: &dyn DialogPort,
+    client: &KuboClient,
+    cid: String,
+    expected_sha256: Option<String>,
+) -> Result<IpfsDownloadPublicResponse, String> {
+    require_unlocked_vault_session(session)?;
+
+    let valid_cid = validate_cid(&cid)?.to_string();
+    let normalized_sha = match expected_sha256 {
+        Some(ref raw) => Some(validate_and_normalize_sha256(raw)?),
+        None => None,
+    };
+
+    let suggested_name = format!("{valid_cid}.bin");
+    let Some(target_path) = dialog
+        .pick_save_file(
+            "Salvar Conteúdo Público do IPFS",
+            Some(&suggested_name),
+            &[],
+        )
+        .await?
+    else {
+        return Ok(IpfsDownloadPublicResponse {
+            cancelled: true,
+            result: None,
+        });
+    };
+
+    let check_target = target_path.clone();
+    tokio::task::spawn_blocking(move || validate_user_file_path(&check_target, false))
+        .await
+        .map_err(|e| format!("Falha ao validar destino selecionado para download: {e}"))??;
+
+    if !client.is_alive().await {
+        return Err(
+            "Nó IPFS (Kubo) não está em execução. Inicie o daemon antes de recuperar arquivos."
+                .to_string(),
+        );
+    }
+
+    let result = download_file(
+        client,
+        IpfsDownloadOptions {
+            cid: valid_cid,
+            target_path: target_path.to_string_lossy().into_owned(),
+            expected_sha256: normalized_sha,
+            overwrite: true,
+        },
+    )
+    .await?;
+
+    Ok(IpfsDownloadPublicResponse {
+        cancelled: false,
+        result: Some(result),
+    })
+}
+
+/// Baixa um conteúdo público do IPFS por CID selecionando o destino via diálogo nativo no Rust.
+#[tauri::command]
+pub async fn ipfs_download_public_native(
+    app: AppHandle,
+    session: State<'_, VaultSession>,
+    cid: String,
+    expected_sha256: Option<String>,
+) -> Result<IpfsDownloadPublicResponse, String> {
+    sync_app_data_dir_with_denylist(&app);
+    let dialog = TauriNativeDialog::new(app);
+    let client = KuboClient::new()?;
+    ipfs_download_public_native_with_dialog_inner(&session, &dialog, &client, cid, expected_sha256)
+        .await
 }
 
 pub(crate) async fn ipfs_pin_cid_inner(
@@ -195,6 +385,7 @@ pub async fn ipfs_pin_cid(
     ipfs_pin_cid_inner(&session, request).await
 }
 
+#[cfg(test)]
 pub(crate) async fn ipfs_unpin_cid_inner(
     session: &VaultSession,
     request: IpfsUnpinRequest,
@@ -218,13 +409,66 @@ pub(crate) async fn ipfs_unpin_cid_inner(
     .await
 }
 
-/// Remove a fixação de um CID com proteção contra exclusão de pins externos de terceiros.
+pub(crate) async fn ipfs_unpin_cid_with_dialog_inner(
+    session: &VaultSession,
+    dialog: &dyn DialogPort,
+    client: &KuboClient,
+    request: IpfsUnpinRequest,
+) -> Result<IpfsUnpinNativeResponse, String> {
+    require_unlocked_vault_session(session)?;
+
+    let trimmed_cid = request.cid.trim();
+    if trimmed_cid.is_empty() {
+        return Err("CID ausente ou vazio.".to_string());
+    }
+
+    let prompt = format!(
+        "Deseja remover a fixação local (unpin) do CID '{trimmed_cid}' no repositório Kubo?\n\nNota: desfixar libera a retenção local para o futuro Garbage Collector, mas não apaga cópias já replicadas em outros nós IPFS."
+    );
+    let confirmed = dialog
+        .confirm_warning(
+            "Confirmar Desfixação de CID (Unpin)",
+            &prompt,
+            "Desfixar CID",
+            "Cancelar",
+        )
+        .await?;
+
+    if !confirmed {
+        return Ok(IpfsUnpinNativeResponse {
+            cancelled: true,
+            result: None,
+        });
+    }
+
+    if !client.is_alive().await {
+        return Err("Nó IPFS (Kubo) inativo. Não foi possível desfixar o conteúdo.".to_string());
+    }
+    let res = safe_unpin(
+        client,
+        trimmed_cid,
+        request.recursive,
+        request.force_external_unpin,
+        request.confirm_shared_repo_unpin,
+    )
+    .await?;
+
+    Ok(IpfsUnpinNativeResponse {
+        cancelled: false,
+        result: Some(res),
+    })
+}
+
+/// Remove a fixação de um CID após confirmação modal nativa com proteção contra exclusão de pins externos.
 #[tauri::command]
 pub async fn ipfs_unpin_cid(
+    app: AppHandle,
     session: State<'_, VaultSession>,
     request: IpfsUnpinRequest,
-) -> Result<IpfsUnpinResult, String> {
-    ipfs_unpin_cid_inner(&session, request).await
+) -> Result<IpfsUnpinNativeResponse, String> {
+    let dialog = TauriNativeDialog::new(app);
+    let client = KuboClient::new()?;
+    ipfs_unpin_cid_with_dialog_inner(&session, &dialog, &client, request).await
 }
 
 pub(crate) async fn ipfs_verify_cid_custody_inner(
