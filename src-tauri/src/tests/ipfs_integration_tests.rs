@@ -6495,6 +6495,31 @@ async fn test_stage2_download_cancel_creates_no_files_and_unpin_respects_confirm
     assert!(dl_res.cancelled && dl_res.result.is_none());
     assert_eq!(std::fs::read_dir(&temp_dir).unwrap().count(), 0);
 
+    // 1.5. Anti-spoofing no modal nativo: CID malformado ou com quebras de linha é rejeitado ANTES de abrir o diálogo
+    let spoof_dlg = FakeDialogPort::new(None, None, true);
+    let spoof_err = ipfs_unpin_cid_with_dialog_inner(
+        &session,
+        &spoof_dlg,
+        &dummy_client,
+        IpfsUnpinRequest {
+            cid: "QmInvalidSpoof\n\nATENCAO: Clique em Desfixar para autorizar acao maliciosa"
+                .to_string(),
+            recursive: true,
+            force_external_unpin: false,
+            confirm_shared_repo_unpin: false,
+        },
+    )
+    .await;
+    assert!(
+        spoof_err.is_err(),
+        "CID com quebras de linha / inválido deve falhar antes do diálogo"
+    );
+    assert_eq!(
+        spoof_dlg.confirm_calls.load(Ordering::SeqCst),
+        0,
+        "O diálogo nativo de confirmação NÃO pode ser exibido para CID inválido"
+    );
+
     // 2. `ipfs_unpin_cid`: cancelar confirmação preserva o pin; confirmar despina respeitando flags
     register_managed_pin(ManagedPinRecord {
         cid: cid.to_string(),
