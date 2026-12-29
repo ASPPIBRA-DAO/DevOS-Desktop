@@ -9,20 +9,23 @@ import type {
   IpfsDaemonStatus,
   IpfsProviderPeer,
   IpfsUnpinRequest,
-  IpfsUploadResult,
   ManagedPinRecord,
   AvailabilityState,
   IpfsPeerDirection,
-  IpfsUploadOptions,
   IpfsBandwidthStats,
   IpfsDownloadResult,
-  IpfsDownloadOptions,
   IpfsProvidersResult,
   IpfsCidCustodyStatus,
   StorageProofResponse,
   StorageProofChallenge,
   IpfsSwarmPeersSnapshot,
   IpfsAllPinsVerifyResult,
+  IpfsUnpinNativeResponse,
+  PublicPublicationRecord,
+  IpfsPublishPublicRequest,
+  IpfsPublishPublicResponse,
+  IpfsDownloadPublicRequest,
+  IpfsDownloadPublicResponse,
 } from '../contracts/ipfs-contracts';
 
 import { invokeNative } from '../core/invoke';
@@ -39,20 +42,23 @@ export type {
   IpfsDaemonStatus,
   IpfsProviderPeer,
   IpfsUnpinRequest,
-  IpfsUploadResult,
   ManagedPinRecord,
   AvailabilityState,
   IpfsPeerDirection,
-  IpfsUploadOptions,
   IpfsBandwidthStats,
   IpfsDownloadResult,
-  IpfsDownloadOptions,
   IpfsProvidersResult,
   IpfsCidCustodyStatus,
   StorageProofResponse,
   StorageProofChallenge,
   IpfsSwarmPeersSnapshot,
   IpfsAllPinsVerifyResult,
+  IpfsUnpinNativeResponse,
+  PublicPublicationRecord,
+  IpfsPublishPublicRequest,
+  IpfsPublishPublicResponse,
+  IpfsDownloadPublicRequest,
+  IpfsDownloadPublicResponse,
 };
 
 export const IpfsBridge = {
@@ -76,17 +82,25 @@ export const IpfsBridge = {
   },
 
   /**
-   * Envia um arquivo para o nó IPFS em streaming
+   * Publica explicitamente um arquivo público na rede IPFS após seleção e confirmação nativas no Rust
    */
-  async uploadFile(options: IpfsUploadOptions): Promise<IpfsUploadResult> {
-    return invokeNative<IpfsUploadResult>('ipfs_upload_file', { options });
+  async publishPublic(request?: IpfsPublishPublicRequest): Promise<IpfsPublishPublicResponse> {
+    return invokeNative<IpfsPublishPublicResponse>('ipfs_publish_public', {
+      ...(request?.fileId !== undefined ? { fileId: request.fileId } : {}),
+      pin: request?.pin ?? true,
+    });
   },
 
   /**
-   * Recupera um arquivo do nó IPFS por CID em streaming, gravando atomicamente no destino
+   * Recupera um arquivo público do nó IPFS por CID selecionando o destino via diálogo nativo no Rust
    */
-  async downloadFile(options: IpfsDownloadOptions): Promise<IpfsDownloadResult> {
-    return invokeNative<IpfsDownloadResult>('ipfs_download_file', { options });
+  async downloadPublicNative(
+    request: IpfsDownloadPublicRequest
+  ): Promise<IpfsDownloadPublicResponse> {
+    return invokeNative<IpfsDownloadPublicResponse>('ipfs_download_public_native', {
+      cid: request.cid,
+      ...(request.expectedSha256 !== undefined ? { expectedSha256: request.expectedSha256 } : {}),
+    });
   },
 
   /**
@@ -97,10 +111,10 @@ export const IpfsBridge = {
   },
 
   /**
-   * Remove a fixação (unpin) de um CID com proteção contra exclusão de pins externos
+   * Remove a fixação (unpin) de um CID após confirmação modal nativa com proteção contra exclusão de pins externos
    */
-  async unpinCid(request: IpfsUnpinRequest): Promise<IpfsUnpinResult> {
-    return invokeNative<IpfsUnpinResult>('ipfs_unpin_cid', { request });
+  async unpinCid(request: IpfsUnpinRequest): Promise<IpfsUnpinNativeResponse> {
+    return invokeNative<IpfsUnpinNativeResponse>('ipfs_unpin_cid', { request });
   },
 
   /**
