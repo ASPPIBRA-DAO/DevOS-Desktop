@@ -2,8 +2,9 @@ import type {
   VaultStatus,
   UnlockVaultPayload,
   ExportVaultBackupPayload,
-  RestoreVaultBackupPayload,
   InitMasterPasswordPayload,
+  RestoreVaultBackupPayload,
+  VaultBackupNativeResponse,
   RotateVaultPasswordPayload,
   ExportAuthorizedSecretPayload,
 } from '../contracts/vault-contracts';
@@ -89,42 +90,36 @@ export const VaultBridge = {
   },
 
   /**
-   * Solicita a exportação de um backup atômico e criptografado do cofre local SQLite.
+   * Solicita a exportação de um backup atômico e criptografado (`.devosvault` + `.manifest.json`)
+   * selecionando o destino exclusivamente via diálogo nativo no backend Rust.
    *
    * @param masterPassword Senha mestre exigida pelo comando nativo.
-   * @param destinationPath Caminho de destino do arquivo de backup.
-   * @returns Tamanho total em bytes do arquivo de backup exportado.
+   * @returns Resposta estruturada indicando sucesso/bytes ou cancelamento pelo usuário.
    */
-  async exportBackup(
-    masterPassword: string,
-    destinationPath: string
-  ): Promise<number> {
+  async exportBackup(masterPassword: string): Promise<VaultBackupNativeResponse> {
     const payload: ExportVaultBackupPayload = {
       masterPassword,
-      destinationPath,
     };
-    return invokeNative<number>('export_vault_backup', { ...payload });
+    return invokeNative<VaultBackupNativeResponse>('export_vault_backup_native', { ...payload });
   },
 
   /**
-   * Solicita a restauração do cofre a partir de um backup previamente validado.
-   *
-   * O backend verifica a integridade do SQLite e preserva versão de rollback
-   * antes de substituir o arquivo do cofre ativo.
+   * Solicita a restauração do cofre a partir de um backup `.devosvault` selecionado
+   * e confirmado via diálogo nativo no backend Rust.
    *
    * @param masterPassword Senha mestre exigida pelo comando nativo.
-   * @param sourcePath Caminho do arquivo de backup de origem.
-   * @returns true quando a substituição for concluída com sucesso.
+   * @param backupPassword Senha opcional do backup quando distinta (Fase 1A+).
+   * @returns Resposta estruturada indicando sucesso ou cancelamento pelo usuário.
    */
   async restoreBackup(
     masterPassword: string,
-    sourcePath: string
-  ): Promise<boolean> {
+    backupPassword?: string
+  ): Promise<VaultBackupNativeResponse> {
     const payload: RestoreVaultBackupPayload = {
       masterPassword,
-      sourcePath,
+      ...(backupPassword !== undefined ? { backupPassword } : {}),
     };
-    return invokeNative<boolean>('restore_vault_backup', { ...payload });
+    return invokeNative<VaultBackupNativeResponse>('restore_vault_backup_native', { ...payload });
   },
 
   /**
