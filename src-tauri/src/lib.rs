@@ -168,7 +168,7 @@ pub fn run() {
             )
         })?;
 
-            // 1. Resolver diretórios de dados nativos
+            // 1. Resolver diretórios de dados nativos e ativar denylist do módulo IPFS desde o boot
             let app_handle = app.handle();
             let app_data_dir = app_handle.path().app_data_dir().map_err(|error| {
                 log::error!(
@@ -177,6 +177,7 @@ pub fn run() {
                 );
                 startup_error("Falha ao resolver o diretório de dados", error)
             })?;
+            modules::ipfs::content::register_runtime_app_data_dir(app_data_dir.clone());
 
             // 2. Inicializar banco do cofre (devos_vault.sqlite) com migrações centralizadas
             let vault_dir = app_data_dir.join("devos_vault");
