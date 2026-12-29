@@ -6382,3 +6382,214 @@ async fn test_stage0_blocks_protected_files_hardlinks_intermediate_symlinks_and_
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+// ---------------------------------------------------------------------------
+// Etapa 2 do Saneamento — Diálogos Nativos (DialogPort), Cancelamento Limpo e Extensões Protegidas
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn test_stage2_publish_public_cancel_and_protected_archive_extensions_never_touch_kubo() {
+    use crate::modules::ipfs::pinning::list_managed_pins;
+    use crate::shared::dialog_port::FakeDialogPort;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::net::TcpListener;
+
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_stage2_pub").await;
+    let session = unlocked_vault_session_for_test();
+
+    // Mock TCP server que conta qualquer tentativa de conexão ao Kubo
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let kubo_hits = std::sync::Arc::new(AtomicUsize::new(0));
+    let hits_clone = kubo_hits.clone();
+    let srv = tokio::spawn(async move {
+        while let Ok((_sock, _)) = listener.accept().await {
+            hits_clone.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    let client = KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+
+    let temp_dir =
+        std::env::temp_dir().join(format!("devos_stage2_pub_fs_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&temp_dir).unwrap();
+    let public_txt = temp_dir.join("comunicado.txt");
+    std::fs::write(&public_txt, b"conteudo publico").unwrap();
+
+    // 1. Cancelar seletor de arquivo -> `cancelled: true`, 0 chamadas ao Kubo, 0 registros no catálogo
+    let cancel_picker = FakeDialogPort::new(None, None, true);
+    let r_cancel_pick =
+        ipfs_publish_public_with_dialog_inner(&session, &cancel_picker, &client, None, true)
+            .await
+            .unwrap();
+    assert!(r_cancel_pick.cancelled && r_cancel_pick.publication.is_none());
+    assert_eq!(kubo_hits.load(Ordering::SeqCst), 0);
+    assert!(list_managed_pins().unwrap().is_empty());
+
+    // 2. Selecionar arquivo válido mas cancelar confirmação de irreversibilidade -> `cancelled: true`, 0 chamadas ao Kubo
+    let cancel_confirm = FakeDialogPort::new(Some(public_txt.clone()), None, false);
+    let r_cancel_conf =
+        ipfs_publish_public_with_dialog_inner(&session, &cancel_confirm, &client, None, true)
+            .await
+            .unwrap();
+    assert!(r_cancel_conf.cancelled && r_cancel_conf.publication.is_none());
+    assert_eq!(cancel_confirm.confirm_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(kubo_hits.load(Ordering::SeqCst), 0);
+    assert!(list_managed_pins().unwrap().is_empty());
+
+    // 3. Extensões protegidas (.devosvault, .dvbackup, .devosenc, .manifest.json) recusadas antes de confirmar ou tocar no Kubo
+    for forbidden_name in [
+        "cofre.devosvault",
+        "COFRE.DEVOSVAULT",
+        "pacote.dvbackup",
+        "bloco.devosenc",
+        "cofre.manifest.json",
+    ] {
+        let forbidden_path = temp_dir.join(forbidden_name);
+        std::fs::write(&forbidden_path, b"encrypted-payload").unwrap();
+        let dlg = FakeDialogPort::new(Some(forbidden_path), None, true);
+        let err = ipfs_publish_public_with_dialog_inner(&session, &dlg, &client, None, true)
+            .await
+            .unwrap_err();
+        assert!(
+            err.to_lowercase().contains("bloqueada"),
+            "Extensão '{forbidden_name}' deve ser bloqueada: {err}"
+        );
+        assert_eq!(dlg.confirm_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(kubo_hits.load(Ordering::SeqCst), 0);
+    }
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    srv.abort();
+}
+
+#[tokio::test]
+async fn test_stage2_download_cancel_creates_no_files_and_unpin_respects_confirmation_and_flags() {
+    use crate::modules::ipfs::pinning::{is_managed_pin_in_context, register_managed_pin};
+    use crate::shared::dialog_port::FakeDialogPort;
+    use std::sync::atomic::Ordering;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_stage2_dl_unpin").await;
+    set_exclusive_repo_override_for_test(Some(true));
+    let session = unlocked_vault_session_for_test();
+
+    let temp_dir =
+        std::env::temp_dir().join(format!("devos_stage2_dl_dir_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    let cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
+    let dummy_client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
+
+    // 1. Cancelar `ipfs_download_public_native` -> `cancelled: true` e diretório permanece 100% vazio (zero arquivo e zero .tmp/.partial)
+    let cancel_save = FakeDialogPort::new(None, None, false);
+    let dl_res = ipfs_download_public_native_with_dialog_inner(
+        &session,
+        &cancel_save,
+        &dummy_client,
+        cid.to_string(),
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(dl_res.cancelled && dl_res.result.is_none());
+    assert_eq!(std::fs::read_dir(&temp_dir).unwrap().count(), 0);
+
+    // 2. `ipfs_unpin_cid`: cancelar confirmação preserva o pin; confirmar despina respeitando flags
+    register_managed_pin(ManagedPinRecord {
+        cid: cid.to_string(),
+        name: "stage2_pin.pdf".to_string(),
+        original_sha256: "0x".to_string() + &"b".repeat(64),
+        size_bytes: 256,
+        pinned_at_utc: "2026-12-29T12:00:00Z".to_string(),
+        pin_type: "recursive".to_string(),
+        origin: "devos_upload".to_string(),
+        repo_context: "shared_or_external".to_string(),
+    })
+    .unwrap();
+
+    let cancel_unpin_dlg = FakeDialogPort::new(None, None, false);
+    let unpin_cancelled = ipfs_unpin_cid_with_dialog_inner(
+        &session,
+        &cancel_unpin_dlg,
+        &dummy_client,
+        IpfsUnpinRequest {
+            cid: cid.to_string(),
+            recursive: true,
+            force_external_unpin: false,
+            confirm_shared_repo_unpin: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(unpin_cancelled.cancelled && unpin_cancelled.result.is_none());
+    assert_eq!(cancel_unpin_dlg.confirm_calls.load(Ordering::SeqCst), 1);
+    assert!(is_managed_pin_in_context(cid, "shared_or_external").unwrap());
+
+    // Confirmar unpin contra servidor Kubo simulado em repositório compartilhado exige `confirm_shared_repo_unpin`
+    set_exclusive_repo_override_for_test(Some(false));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let body = if req.contains("/api/v0/version") {
+                "{\"Version\":\"0.43.1\",\"Commit\":\"test\"}"
+            } else if req.contains("/api/v0/id") {
+                "{\"ID\":\"12D3KooWStage2MockPeer\"}"
+            } else if req.contains("/api/v0/pin/rm") {
+                "{\"Pins\":[\"bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi\"]}"
+            } else {
+                "{}"
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
+    });
+    let live_client =
+        KuboClient::with_base_url(&format!("http://127.0.0.1:{port}/api/v0")).unwrap();
+    let confirm_dlg = FakeDialogPort::new(None, None, true);
+
+    // Sem `confirm_shared_repo_unpin`, `safe_unpin` recusa mesmo após confirmação do diálogo
+    let blocked_shared = ipfs_unpin_cid_with_dialog_inner(
+        &session,
+        &confirm_dlg,
+        &live_client,
+        IpfsUnpinRequest {
+            cid: cid.to_string(),
+            recursive: true,
+            force_external_unpin: false,
+            confirm_shared_repo_unpin: false,
+        },
+    )
+    .await;
+    assert!(blocked_shared.is_err());
+    assert!(is_managed_pin_in_context(cid, "shared_or_external").unwrap());
+
+    // Com `confirm_shared_repo_unpin = true`, conclui despinagem e limpa o registro gerenciado
+    let ok_shared = ipfs_unpin_cid_with_dialog_inner(
+        &session,
+        &confirm_dlg,
+        &live_client,
+        IpfsUnpinRequest {
+            cid: cid.to_string(),
+            recursive: true,
+            force_external_unpin: false,
+            confirm_shared_repo_unpin: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(!ok_shared.cancelled && ok_shared.result.unwrap().unpinned);
+    assert!(!is_managed_pin_in_context(cid, "shared_or_external").unwrap());
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    srv.abort();
+}
