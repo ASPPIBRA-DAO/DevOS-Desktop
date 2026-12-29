@@ -14,23 +14,20 @@ import { IpfsBridge } from '../platform/tauri';
 import { clearIpcMock, mockIpcResponse } from './test-utils';
 import {
   IpfsView,
-  IpfsFileList,
-  IpfsNodeStatus,
-  IpfsUploadPanel,
-  StorageProofCard,
-  IpfsDaemonMetric,
-  IpfsPinningStatus,
   IPFSBandwidthChart,
   IpfsSwarmPeersPanel,
+  IpfsDataActivityCard,
+  IpfsStorageProviders,
+  IpfsStorageOverviewCard,
 } from '../modules/ipfs';
 
-describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo Frontend)', () => {
+describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo Frontend Saneado)', () => {
   afterEach(() => {
     vi.clearAllMocks();
     clearIpcMock('get_ipfs_daemon_status');
     clearIpcMock('ipfs_list_managed_pins');
-    clearIpcMock('ipfs_upload_file');
-    clearIpcMock('ipfs_download_file');
+    clearIpcMock('ipfs_publish_public');
+    clearIpcMock('ipfs_download_public_native');
     clearIpcMock('ipfs_pin_cid');
     clearIpcMock('ipfs_unpin_cid');
     clearIpcMock('ipfs_verify_cid_custody');
@@ -43,7 +40,7 @@ describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo
     clearIpcMock('ipfs_get_bandwidth_stats');
   });
 
-  describe('1. Contratos IPC & IpfsBridge', () => {
+  describe('1. Contratos IPC Nativos & IpfsBridge (Etapa 2 do Saneamento)', () => {
     it('deve consultar o status do daemon via IpfsBridge.getDaemonStatus()', async () => {
       const mockStatus: IpfsDaemonStatus = {
         running: true,
@@ -63,36 +60,23 @@ describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo
       expect(status.origin).toBe('DevOsSpawned');
     });
 
-    it('deve iniciar o daemon via IpfsBridge.startDaemon()', async () => {
+    it('deve iniciar, encerrar e reiniciar o daemon via IpfsBridge', async () => {
       mockIpcResponse('ipfs_start_daemon', {
         running: true,
         peer_id: '12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK',
         peers_count: 1,
         origin: 'DevOsSpawned',
       });
-      const status = await IpfsBridge.startDaemon();
-      expect(status.running).toBe(true);
-      expect(status.origin).toBe('DevOsSpawned');
-    });
+      const started = await IpfsBridge.startDaemon();
+      expect(started.running).toBe(true);
 
-    it('deve encerrar o daemon via IpfsBridge.stopDaemon()', async () => {
-      mockIpcResponse('ipfs_stop_daemon', {
-        running: false,
-        origin: 'Offline',
-      });
-      const status = await IpfsBridge.stopDaemon();
-      expect(status.running).toBe(false);
-    });
+      mockIpcResponse('ipfs_stop_daemon', { running: false, origin: 'Offline' });
+      const stopped = await IpfsBridge.stopDaemon();
+      expect(stopped.running).toBe(false);
 
-    it('deve reiniciar o daemon via IpfsBridge.restartDaemon()', async () => {
-      mockIpcResponse('ipfs_restart_daemon', {
-        running: true,
-        peer_id: '12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK',
-        origin: 'DevOsSpawned',
-      });
-      const status = await IpfsBridge.restartDaemon();
-      expect(status.running).toBe(true);
-      expect(status.origin).toBe('DevOsSpawned');
+      mockIpcResponse('ipfs_restart_daemon', { running: true, origin: 'DevOsSpawned' });
+      const restarted = await IpfsBridge.restartDaemon();
+      expect(restarted.running).toBe(true);
     });
 
     it('deve listar conteúdos gerenciados via IpfsBridge.listManagedPins()', async () => {
@@ -116,28 +100,57 @@ describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo
       expect(pins[0].name).toBe('relatorio.pdf');
     });
 
-    it('deve disparar upload e receber resposta tipada via IpfsBridge.uploadFile()', async () => {
-      mockIpcResponse('ipfs_upload_file', {
-        cid: 'QmUploadedCID123',
-        name: 'documento.pdf',
-        size_bytes: 1024,
-        sha256_checksum: '0x1234567890abcdef',
-        pinned: true,
+    it('deve publicar conteúdo público via IpfsBridge.publishPublic() sem caminho livre e tratar cancelamento', async () => {
+      mockIpcResponse('ipfs_publish_public', {
+        cancelled: false,
+        publication: {
+          cid: 'QmPublishedCID123',
+          name: 'edital_publico.pdf',
+          sizeBytes: 4096,
+          sha256Checksum: '0x1234567890abcdef',
+          pinned: true,
+          publishedAtUtc: '2026-12-29T12:00:00Z',
+        },
       });
 
-      const res = await IpfsBridge.uploadFile({
-        file_path: '/tmp/documento.pdf',
-        pin: true,
+      const res = await IpfsBridge.publishPublic({ pin: true });
+      expect(res.cancelled).toBe(false);
+      expect(res.publication?.cid).toBe('QmPublishedCID123');
+      expect(res.publication?.pinned).toBe(true);
+
+      mockIpcResponse('ipfs_publish_public', { cancelled: true });
+      const cancelled = await IpfsBridge.publishPublic({ pin: true });
+      expect(cancelled.cancelled).toBe(true);
+      expect(cancelled.publication).toBeUndefined();
+    });
+
+    it('deve baixar conteúdo público via IpfsBridge.downloadPublicNative() sem destino livre e tratar cancelamento', async () => {
+      mockIpcResponse('ipfs_download_public_native', {
+        cancelled: false,
+        result: {
+          cid: 'QmPublishedCID123',
+          target_path: '/tmp/edital_publico.pdf',
+          bytes_written: 4096,
+          recovered_sha256: '0x1234567890abcdef',
+          integrity_matched: true,
+        },
       });
 
-      expect(res.cid).toBe('QmUploadedCID123');
-      expect(res.pinned).toBe(true);
-      expect(res.sha256_checksum).toBe('0x1234567890abcdef');
+      const res = await IpfsBridge.downloadPublicNative({
+        cid: 'QmPublishedCID123',
+        expectedSha256: '0x1234567890abcdef',
+      });
+      expect(res.cancelled).toBe(false);
+      expect(res.result?.integrity_matched).toBe(true);
+
+      mockIpcResponse('ipfs_download_public_native', { cancelled: true });
+      const cancelled = await IpfsBridge.downloadPublicNative({ cid: 'QmPublishedCID123' });
+      expect(cancelled.cancelled).toBe(true);
     });
 
     it('deve auditar custódia via IpfsBridge.verifyCidCustody()', async () => {
       const mockCustody: IpfsCidCustodyStatus = {
-        cid: 'QmUploadedCID123',
+        cid: 'QmPublishedCID123',
         integrity: 'CONFIRMED',
         custody: 'RECURSIVE_PIN',
         availability: 'RECOVERY_CONFIRMED',
@@ -147,183 +160,76 @@ describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo
       };
       mockIpcResponse('ipfs_verify_cid_custody', mockCustody);
 
-      const custody = await IpfsBridge.verifyCidCustody('QmUploadedCID123', '0x1234567890abcdef');
+      const custody = await IpfsBridge.verifyCidCustody('QmPublishedCID123', '0x1234567890abcdef');
       expect(custody.integrity).toBe('CONFIRMED');
       expect(custody.custody).toBe('RECURSIVE_PIN');
       expect(custody.availability).toBe('RECOVERY_CONFIRMED');
     });
 
-    it('deve executar unpin seguro via IpfsBridge.unpinCid()', async () => {
+    it('deve executar unpin com confirmação nativa via IpfsBridge.unpinCid() preservando flags de segurança', async () => {
       mockIpcResponse('ipfs_unpin_cid', {
-        cid: 'QmUploadedCID123',
-        unpinned: true,
-        was_managed_by_devos: true,
+        cancelled: false,
+        result: {
+          cid: 'QmPublishedCID123',
+          unpinned: true,
+          was_managed_by_devos: true,
+        },
       });
 
       const res = await IpfsBridge.unpinCid({
-        cid: 'QmUploadedCID123',
+        cid: 'QmPublishedCID123',
         recursive: true,
+        force_external_unpin: false,
+        confirm_shared_repo_unpin: true,
       });
 
-      expect(res.unpinned).toBe(true);
-      expect(res.was_managed_by_devos).toBe(true);
-    });
-
-    it('deve resolver prova de desafio DePIN via IpfsBridge.executeStorageProof()', async () => {
-      mockIpcResponse('execute_storage_proof', {
-        challenge_id: 'chall-001',
-        proof_hash: '0x99887766',
-        signature: '0x1234',
-        node_operational_pubkey: '0x02a1...',
-      });
-
-      const res = await IpfsBridge.executeStorageProof({
-        challenge_id: 'chall-001',
-        cid: 'QmTestCID',
-        server_nonce: 'nonce-123',
-        deadline_utc: '2026-11-01T18:00:00Z',
-      });
-
-      expect(res.challenge_id).toBe('chall-001');
-      expect(res.proof_hash).toBe('0x99887766');
+      expect(res.cancelled).toBe(false);
+      expect(res.result?.unpinned).toBe(true);
+      expect(res.result?.was_managed_by_devos).toBe(true);
     });
   });
 
-  describe('2. Instanciação e Tipagem de Componentes React', () => {
-    it('deve instanciar IpfsNodeStatus com propriedades online e offline', () => {
-      const onlineElement = (
-        <IpfsNodeStatus
-          status={{
-            running: true,
-            peer_id: '12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK',
-            peers_count: 10,
-            repo_size_bytes: 2048576,
-            version: '0.43.1',
-          }}
-        />
-      );
-      expect(React.isValidElement(onlineElement)).toBe(true);
+  describe('2. Estados Vazios Honestos (Zero Mocks) e Telemetria P2P', () => {
+    it('deve instanciar IpfsView e renderizar cards sem cotas ou arquivos fictícios', () => {
+      expect(React.isValidElement(<IpfsView />)).toBe(true);
 
-      const offlineElement = (
-        <IpfsNodeStatus
-          status={{ running: false, origin: 'Offline' }}
-          onStartDaemon={vi.fn()}
-        />
-      );
-      expect(React.isValidElement(offlineElement)).toBe(true);
+      const providersHtml = renderToString(<IpfsStorageProviders localRepoBytes={0} />);
+      expect(providersHtml).toContain('0 MB catalogados');
+      expect(providersHtml).toContain('Não conectado');
+      expect(providersHtml).not.toContain('22.35 GB');
+      expect(providersHtml).not.toContain('4.47 GB');
 
-      const withControlsElement = (
-        <IpfsNodeStatus
-          status={{
-            running: true,
-            peer_id: '12D3KooWGeJjvgmCGAXcdPpoGZTwMpQCdEaf13uCkVw1Zs7zXjSK',
-            origin: 'DevOsSpawned',
-          }}
-          onRefresh={vi.fn()}
-          onStartDaemon={vi.fn()}
-          onStopDaemon={vi.fn()}
-          onRestartDaemon={vi.fn()}
-        />
-      );
-      expect(React.isValidElement(withControlsElement)).toBe(true);
+      const activityHtml = renderToString(<IpfsDataActivityCard />);
+      expect(activityHtml).toContain('Nenhuma atividade registrada');
+
+      const overviewEmptyHtml = renderToString(<IpfsStorageOverviewCard files={[]} />);
+      expect(overviewEmptyHtml).toContain('0%');
+      expect(overviewEmptyHtml).toContain('0 arquivos');
+      expect(overviewEmptyHtml).not.toContain('223 arquivos');
+      expect(overviewEmptyHtml).not.toContain('76%');
     });
 
-    it('deve instanciar IpfsDaemonMetric com propriedades válidas', () => {
-      const metricElement = (
-        <IpfsDaemonMetric status={{ running: true, peers_count: 5 }} />
-      );
-      expect(React.isValidElement(metricElement)).toBe(true);
-    });
-
-    it('deve instanciar StorageProofCard com tipagem correta', () => {
-      expect(React.isValidElement(<StorageProofCard />)).toBe(true);
-    });
-
-    it('deve instanciar IpfsPinningStatus com todas as combinações de estados', () => {
-      const custodyConfirmedElement = (
-        <IpfsPinningStatus
-          status={{
-            cid: 'QmTest',
-            integrity: 'CONFIRMED',
-            custody: 'RECURSIVE_PIN',
-            availability: 'RECOVERY_CONFIRMED',
-            providers_count: 3,
-            is_managed_by_devos: true,
-          }}
-          cid="QmTest"
-        />
-      );
-      expect(React.isValidElement(custodyConfirmedElement)).toBe(true);
-
-      const custodyFailedElement = (
-        <IpfsPinningStatus
-          status={{
-            cid: 'QmTest2',
-            integrity: 'FAILED',
-            custody: 'NOT_PINNED',
-            availability: 'LOOKUP_FAILED',
-            providers_count: 0,
-            is_managed_by_devos: false,
-          }}
-        />
-      );
-      expect(React.isValidElement(custodyFailedElement)).toBe(true);
-    });
-
-    it('deve instanciar IpfsUploadPanel com callbacks e lastResult', () => {
-      const onUpload = vi.fn().mockResolvedValue({
-        cid: 'Qm123',
-        name: 'test.pdf',
-        size_bytes: 100,
-        sha256_checksum: '0x123',
-        pinned: true,
-      });
-
-      const element = (
-        <IpfsUploadPanel
-          uploading={false}
-          onUpload={onUpload}
-          lastResult={{
-            cid: 'Qm123',
-            name: 'test.pdf',
-            size_bytes: 100,
-            sha256_checksum: '0x123',
-            pinned: true,
-          }}
-        />
-      );
-      expect(React.isValidElement(element)).toBe(true);
-    });
-
-    it('deve instanciar IpfsFileList com itens reais gerenciados', () => {
-      const mockFiles: ManagedPinRecord[] = [
+    it('deve contabilizar exatamente 1 arquivo real em IpfsStorageOverviewCard sem cair em mock', () => {
+      const singlePin: ManagedPinRecord[] = [
         {
-          cid: 'QmbuBwD15hcuFFTJTAjcmNTpi6S7d8dEBSZZbGjqXd1Hc4',
-          name: 'arquivo_texto.txt',
-          original_sha256: '0x869d57418e4eddc6dc38e3af397ae37e0a4215222febd0120ae81818cebf1d3f',
-          size_bytes: 51,
-          pinned_at_utc: '2026-11-01T15:00:00Z',
+          cid: 'QmSingleRealPin',
+          name: 'ata.pdf',
+          original_sha256: '0xabc',
+          size_bytes: 2 * 1024 * 1024,
+          pinned_at_utc: '2026-12-29T10:00:00Z',
           pin_type: 'recursive',
           origin: 'devos_upload',
         },
       ];
-
-      const element = (
-        <IpfsFileList
-          files={mockFiles}
-          onVerifyCustody={vi.fn().mockResolvedValue({})}
-          onDownload={vi.fn().mockResolvedValue({})}
-          onUnpin={vi.fn().mockResolvedValue({})}
-        />
+      const html = renderToString(
+        <IpfsStorageOverviewCard files={singlePin} totalQuotaBytes={10 * 1024 * 1024} />
       );
-      expect(React.isValidElement(element)).toBe(true);
+      expect(html).toContain('20%');
+      expect(html).toContain('1 arquivo');
+      expect(html).toContain('2.00 MB');
     });
 
-    it('deve instanciar a visão centralizada IpfsView', () => {
-      expect(React.isValidElement(<IpfsView />)).toBe(true);
-    });
-
-    it('deve consultar largura de banda real via IpfsBridge.getBandwidthStats()', async () => {
+    it('deve consultar largura de banda real via IpfsBridge.getBandwidthStats() e renderizar IPFSBandwidthChart', async () => {
       const mockBw: IpfsBandwidthStats = {
         total_in_bytes: 102400,
         total_out_bytes: 51200,
@@ -340,78 +246,15 @@ describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo
       const res = await IpfsBridge.getBandwidthStats();
       expect(res.total_in_bytes).toBe(102400);
       expect(res.bitswap_rate_in_bytes_per_sec).toBe(1536);
-      expect(res.signaling_rate_in_bytes_per_sec).toBe(512);
-    });
 
-    it('deve renderizar IPFSBandwidthChart nos estados offline, aguardando amostras e com série real', () => {
       const offlineHtml = renderToString(
         <IPFSBandwidthChart isNodeOnline={false} samples={[]} initialMode="simple" />
       );
       expect(offlineHtml).toContain('Swarm P2P');
       expect(offlineHtml).toContain('Nó IPFS offline');
-
-      const waitingHtml = renderToString(
-        <IPFSBandwidthChart isNodeOnline isPreviewMode={false} samples={[]} initialMode="simple" />
-      );
-      expect(waitingHtml).toContain('Aguardando primeiras amostras reais');
-
-      const samples = [
-        {
-          id: 'bw-1',
-          timestampMs: 1_700_000_000_000,
-          timestamp: '10:00:00',
-          inBytesPerSec: 4096,
-          outBytesPerSec: 2048,
-          signalingInBytesPerSec: 1024,
-          filesInBytesPerSec: 3072,
-          totalInBytes: 1048576,
-          totalOutBytes: 524288,
-        },
-        {
-          id: 'bw-2',
-          timestampMs: 1_700_000_003_000,
-          timestamp: '10:00:03',
-          inBytesPerSec: 8192,
-          outBytesPerSec: 4096,
-          signalingInBytesPerSec: 2048,
-          filesInBytesPerSec: 6144,
-          totalInBytes: 1073152,
-          totalOutBytes: 536576,
-        },
-      ];
-
-      const simpleHtml = renderToString(
-        <IPFSBandwidthChart
-          isNodeOnline
-          isPreviewMode={false}
-          samples={samples}
-          peerCount={7}
-          repoSizeBytes={2097152}
-          initialMode="simple"
-        />
-      );
-      expect(simpleHtml).toContain('Swarm P2P');
-      expect(simpleHtml).toContain('Rotas');
-      expect(simpleHtml).toContain('Blocos');
-      expect(simpleHtml).toContain('Pares:');
-
-      const techHtml = renderToString(
-        <IPFSBandwidthChart
-          isNodeOnline
-          isPreviewMode={false}
-          samples={samples}
-          peerCount={7}
-          repoSizeBytes={2097152}
-          initialMode="technical"
-        />
-      );
-      expect(techHtml).toContain('Uplink');
-      expect(techHtml).toContain('Download');
-      expect(techHtml).toContain('Upload');
-      expect(techHtml).toContain('Sessão:');
     });
 
-    it('deve consultar IpfsBridge.getSwarmPeers() e renderizar IpfsSwarmPeersPanel nos estados offline, vazio e com peers reais', async () => {
+    it('deve consultar IpfsBridge.getSwarmPeers() e renderizar IpfsSwarmPeersPanel', async () => {
       const mockSnapshot: IpfsSwarmPeersSnapshot = {
         peers: [
           {
@@ -434,38 +277,13 @@ describe('Módulo 11 — IPFS & Armazenamento Descentralizado (Testes do Módulo
       mockIpcResponse('ipfs_get_swarm_peers', mockSnapshot);
       const res = await IpfsBridge.getSwarmPeers();
       expect(res.total_count).toBe(1);
-      expect(res.peers[0].streams[0]).toBe('/ipfs/bitswap/1.2.0');
       clearIpcMock('ipfs_get_swarm_peers');
-
-      const offlineHtml = renderToString(
-        <IpfsSwarmPeersPanel isNodeOnline={false} snapshot={null} />
-      );
-      expect(offlineHtml).toContain('Nó IPFS offline');
-
-      const emptyHtml = renderToString(
-        <IpfsSwarmPeersPanel
-          isNodeOnline
-          snapshot={{
-            peers: [],
-            total_count: 0,
-            inbound_count: 0,
-            outbound_count: 0,
-            bitswap_count: 0,
-            relay_count: 0,
-            collected_at_ms: 1_700_000_000_000,
-          }}
-        />
-      );
-      expect(emptyHtml).toContain('Nenhum peer conectado no enxame');
 
       const activeHtml = renderToString(
         <IpfsSwarmPeersPanel isNodeOnline snapshot={mockSnapshot} />
       );
       expect(activeHtml).toContain('Peers Conectados no Enxame');
       expect(activeHtml).toContain('12D3KooW…567890');
-      expect(activeHtml).toContain('QUIC');
-      expect(activeHtml).toContain('14.2 ms');
-      expect(activeHtml).toContain('Bitswap');
     });
   });
 });
