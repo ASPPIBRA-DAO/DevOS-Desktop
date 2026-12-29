@@ -527,3 +527,245 @@ fn test_vault_and_real_estate_physical_segregation() {
 
     assert_table_absent(&conn_real_estate, "vault_header", "real_estate.sqlite");
 }
+
+// -----------------------------------------------------------------------------
+// Etapa 1 do Saneamento — Regressão SQLCipher, VACUUM INTO, Backup Online e Cockpit
+// -----------------------------------------------------------------------------
+
+#[test]
+fn test_stage1_sqlcipher_vacuum_into_vault_roundtrip_real_estate_and_online_backup() {
+    use crate::commands::step_up::{MaintenanceLock, StepUpLimiter};
+    use crate::commands::vault_commands::{export_vault_backup_inner, restore_vault_backup_inner};
+    use crate::modules::vault::VaultSession;
+    use crate::modules::vault::access_control::VaultHeaderV2;
+    use zeroize::Zeroizing;
+
+    let temp_dir = TestTempDir::new("stage1_sqlcipher");
+
+    // 1. Abertura, migrações WAL e round-trip completo `export_vault_backup_inner` (`VACUUM INTO ?1`)
+    //    + `restore_vault_backup_inner` em `devos_vault.sqlite` sob o motor SQLCipher.
+    let vault_db = LocalDatabase::new(temp_dir.path().join("devos_vault"));
+    MigrationManager::run_migrations(&vault_db)
+        .expect("Migrações do devos_vault.sqlite devem executar sob SQLCipher");
+
+    let master_pw = "DevOS#Stage1!SqlCipher2026";
+    let (header_v2, dek) = VaultHeaderV2::init(master_pw, "devos-desktop")
+        .expect("Inicialização criptográfica V2 deve suceder");
+    vault_db
+        .save_header_v2(&header_v2)
+        .expect("Gravação de header_v2 deve suceder");
+
+    let session = VaultSession::new();
+    let epoch = session.current_epoch();
+    session
+        .unlock_with_dek(epoch, Zeroizing::new(*dek))
+        .expect("Desbloqueio da sessão V2 deve suceder");
+
+    {
+        let conn = vault_db
+            .get_connection()
+            .expect("Conexão com devos_vault.sqlite deve abrir");
+        assert_wal_mode(&conn, "devos_vault.sqlite");
+        conn.execute(
+            "INSERT INTO local_dids
+             (did, method, public_key, derivation_scheme, derivation_path, key_version, is_primary, created_at)
+             VALUES (?1, 'key', ?2, 'ed25519-slip0010', 'm/44''/0''/0''', 1, 1, 1735430400);",
+            rusqlite::params!["did:key:zStage1BeforeBackup", vec![0x42u8; 32]],
+        )
+        .expect("Inserção de DID sentinela pré-backup deve suceder");
+    }
+
+    let limiter = StepUpLimiter::default();
+    let maintenance = MaintenanceLock::default();
+    let backup_file = temp_dir.path().join("vault_stage1_backup.devosvault");
+    let exported_len = export_vault_backup_inner(
+        &vault_db,
+        &session,
+        &limiter,
+        master_pw.to_string(),
+        backup_file.to_string_lossy().into_owned(),
+    )
+    .expect("export_vault_backup_inner (VACUUM INTO ?1) deve funcionar sob SQLCipher");
+    assert!(
+        exported_len > 0,
+        "Arquivo de backup exportado não pode ser vazio"
+    );
+    assert!(
+        backup_file.with_extension("manifest.json").is_file(),
+        "Manifesto autenticado .manifest.json deve existir"
+    );
+
+    // Altera o banco após o backup para comprovar restauração efetiva do estado anterior
+    {
+        let conn = vault_db.get_connection().unwrap();
+        conn.execute(
+            "INSERT INTO local_dids
+             (did, method, public_key, derivation_scheme, derivation_path, key_version, is_primary, created_at)
+             VALUES (?1, 'key', ?2, 'ed25519-slip0010', 'm/44''/0''/1''', 1, 0, 1735430500);",
+            rusqlite::params!["did:key:zStage1AfterBackup", vec![0x99u8; 32]],
+        )
+        .unwrap();
+        let count_after_mut: i64 = conn
+            .query_row("SELECT COUNT(*) FROM local_dids", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count_after_mut, 2);
+    }
+
+    let restored = restore_vault_backup_inner(
+        &vault_db,
+        &session,
+        &maintenance,
+        &limiter,
+        master_pw.to_string(),
+        backup_file.to_string_lossy().into_owned(),
+    )
+    .expect("restore_vault_backup_inner deve restaurar o snapshot VACUUM INTO sob SQLCipher");
+    assert!(restored);
+    assert!(
+        !session.is_unlocked(),
+        "A sessão deve ser bloqueada automaticamente após restore_vault_backup_inner"
+    );
+
+    {
+        let conn = vault_db.get_connection().unwrap();
+        assert_wal_mode(&conn, "devos_vault.sqlite pós-restore");
+        let dids: Vec<String> = {
+            let mut stmt = conn.prepare("SELECT did FROM local_dids").unwrap();
+            stmt.query_map([], |r| r.get(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+        };
+        assert_eq!(dids, vec!["did:key:zStage1BeforeBackup".to_string()]);
+    }
+
+    // 2. Não-regressão de `real_estate.sqlite` (Cockpit) sob o motor SQLCipher sem chave
+    let real_estate_db = RealEstateDatabase::new(temp_dir.path().join("real_estate"));
+    RealEstateMigrationManager::run_migrations(&real_estate_db).expect(
+        "Migrações do real_estate.sqlite (Cockpit) não devem sofrer regressão sob SQLCipher",
+    );
+    {
+        let re_conn = real_estate_db.get_connection().unwrap();
+        assert_wal_mode(&re_conn, "real_estate.sqlite");
+        re_conn
+            .execute(
+                "INSERT INTO audit_events
+                 (event_type, entity_type, entity_id, details_json, performed_by)
+                 VALUES ('STAGE1_CHECK', 'SYSTEM', 'cockpit-1', '{\"sqlcipher\":true}', 'CI');",
+                [],
+            )
+            .expect("Escrita em real_estate.sqlite deve funcionar normalmente");
+        let integrity: String = re_conn
+            .query_row("PRAGMA integrity_check;", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(integrity.to_ascii_lowercase(), "ok");
+    }
+
+    // 3. Banco SQLCipher cifrado (`PRAGMA key = "x'...'"`), Online Backup API e `PRAGMA cipher_integrity_check`
+    let cipher_hex_key = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
+    let pragma_key_sql = format!("PRAGMA key = \"x'{cipher_hex_key}'\";");
+    let enc_db_path = temp_dir.path().join("encrypted_storage_probe.sqlite");
+    let enc_backup_path = temp_dir.path().join("encrypted_storage_backup.sqlite");
+
+    {
+        let src_conn = rusqlite::Connection::open(&enc_db_path)
+            .expect("Abertura inicial do banco SQLCipher deve suceder");
+        src_conn
+            .execute_batch(&pragma_key_sql)
+            .expect("Aplicação de PRAGMA key raw-hex de 256 bits deve suceder");
+
+        let cipher_version: String = src_conn
+            .query_row("PRAGMA cipher_version;", [], |r| r.get(0))
+            .expect("PRAGMA cipher_version deve estar disponível com bundled-sqlcipher");
+        assert!(
+            !cipher_version.trim().is_empty(),
+            "cipher_version não pode ser vazio"
+        );
+
+        src_conn
+            .execute_batch(
+                "PRAGMA journal_mode = WAL;
+                 CREATE TABLE custody_probe (id INTEGER PRIMARY KEY, label TEXT NOT NULL);
+                 INSERT INTO custody_probe (label) VALUES ('bloco-cifrado-1'), ('bloco-cifrado-2');",
+            )
+            .expect("DDL/DML em banco SQLCipher WAL deve suceder");
+
+        // Online Backup API (feature = "backup") entre dois bancos SQLCipher cifrados
+        let mut dst_conn = rusqlite::Connection::open(&enc_backup_path)
+            .expect("Abertura do destino de backup SQLCipher deve suceder");
+        dst_conn
+            .execute_batch(&pragma_key_sql)
+            .expect("PRAGMA key no destino do Online Backup deve suceder");
+
+        {
+            let backup = rusqlite::backup::Backup::new(&src_conn, &mut dst_conn)
+                .expect("Inicialização da Online Backup API no SQLCipher deve suceder");
+            backup
+                .run_to_completion(32, std::time::Duration::from_millis(0), None)
+                .expect("Execução completa do Online Backup cifrado deve suceder");
+        }
+
+        // `PRAGMA cipher_integrity_check` retorna 0 linhas quando todas as páginas passam no HMAC
+        let mut stmt = dst_conn
+            .prepare("PRAGMA cipher_integrity_check;")
+            .expect("PRAGMA cipher_integrity_check deve compilar");
+        let corruption_rows: Vec<String> = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert!(
+            corruption_rows.is_empty(),
+            "PRAGMA cipher_integrity_check não deve apontar corrupção em backup íntegro: {corruption_rows:?}"
+        );
+
+        let copied_count: i64 = dst_conn
+            .query_row("SELECT COUNT(*) FROM custody_probe", [], |r| r.get(0))
+            .expect("Consulta no banco copiado via Online Backup deve retornar linhas");
+        assert_eq!(copied_count, 2);
+    }
+
+    // Verifica que os bytes em disco NÃO contêm cabeçalho SQLite em claro e que abrir sem chave falha
+    for encrypted_file in [&enc_db_path, &enc_backup_path] {
+        let raw_bytes = fs::read(encrypted_file).expect("Arquivo SQLCipher deve existir em disco");
+        assert!(
+            raw_bytes.len() >= 4096,
+            "Banco SQLCipher deve ter ao menos 1 página gravada"
+        );
+        assert!(
+            !raw_bytes.starts_with(b"SQLite format 3\0"),
+            "Cabeçalho SQLite em texto claro NÃO pode aparecer em arquivo SQLCipher ('{}')",
+            encrypted_file.display()
+        );
+
+        let unauth_conn = rusqlite::Connection::open(encrypted_file).unwrap();
+        let unauth_read: rusqlite::Result<i64> =
+            unauth_conn.query_row("SELECT COUNT(*) FROM sqlite_master", [], |r| r.get(0));
+        assert!(
+            unauth_read.is_err(),
+            "Leitura sem PRAGMA key deve falhar em banco SQLCipher"
+        );
+    }
+
+    // Corrompe 1 byte na página 2 do backup cifrado e comprova que `PRAGMA cipher_integrity_check` detecta adulteração HMAC
+    let tampered_path = temp_dir.path().join("encrypted_storage_tampered.sqlite");
+    let mut tampered_bytes = fs::read(&enc_backup_path).unwrap();
+    let target_offset = tampered_bytes.len() - 64;
+    tampered_bytes[target_offset] ^= 0xFF;
+    fs::write(&tampered_path, &tampered_bytes).unwrap();
+
+    let tampered_conn = rusqlite::Connection::open(&tampered_path).unwrap();
+    tampered_conn.execute_batch(&pragma_key_sql).unwrap();
+    let mut stmt = tampered_conn
+        .prepare("PRAGMA cipher_integrity_check;")
+        .unwrap();
+    let detected_issues: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert!(
+        !detected_issues.is_empty(),
+        "PRAGMA cipher_integrity_check deve detectar adulteração de bytes no arquivo SQLCipher"
+    );
+}
