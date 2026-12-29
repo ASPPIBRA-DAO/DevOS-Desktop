@@ -835,16 +835,18 @@ fn validate_devosvault_restore_source_and_sidecar(selected: &Path) -> Result<(),
     Ok(())
 }
 
-pub(crate) async fn export_vault_backup_native_with_dialog(
-    db: &LocalDatabase,
-    session: &VaultSession,
-    limiter: &StepUpLimiter,
+pub(crate) async fn export_vault_backup_native_with_dialog<F>(
+    is_session_unlocked: bool,
     dialog: &dyn crate::shared::dialog_port::DialogPort,
     master_password: String,
-) -> Result<VaultBackupNativeResponse, String> {
+    run_blocking_export: F,
+) -> Result<VaultBackupNativeResponse, String>
+where
+    F: FnOnce(String, String) -> Result<u64, String> + Send + 'static,
+{
     use crate::shared::dialog_port::DialogFilter;
 
-    if !session.is_unlocked() {
+    if !is_session_unlocked {
         return Err("Acesso negado: o cofre precisa estar desbloqueado.".to_string());
     }
     validate_master_password_size(&master_password)?;
@@ -869,14 +871,13 @@ pub(crate) async fn export_vault_backup_native_with_dialog(
         });
     };
 
-    let validated_dest = tokio::task::spawn_blocking(move || {
-        normalize_and_validate_devosvault_export_path(chosen_path)
+    let written = tokio::task::spawn_blocking(move || -> Result<u64, String> {
+        let validated_dest = normalize_and_validate_devosvault_export_path(chosen_path)?;
+        let dest_str = validated_dest.to_string_lossy().into_owned();
+        run_blocking_export(master_password, dest_str)
     })
     .await
-    .map_err(|e| format!("Falha ao validar destino do backup do cofre: {e}"))??;
-
-    let dest_str = validated_dest.to_string_lossy().into_owned();
-    let written = export_vault_backup_inner(db, session, limiter, master_password, dest_str)?;
+    .map_err(|e| format!("Falha na tarefa bloqueante de exportação do backup do cofre: {e}"))??;
 
     Ok(VaultBackupNativeResponse {
         cancelled: false,
@@ -888,9 +889,6 @@ pub(crate) async fn export_vault_backup_native_with_dialog(
 #[tauri::command]
 pub async fn export_vault_backup_native(
     app: tauri::AppHandle,
-    db: State<'_, LocalDatabase>,
-    session: State<'_, VaultSession>,
-    limiter: State<'_, StepUpLimiter>,
     master_password: String,
 ) -> Result<VaultBackupNativeResponse, String> {
     use crate::modules::ipfs::content::register_runtime_app_data_dir;
@@ -900,8 +898,22 @@ pub async fn export_vault_backup_native(
     if let Ok(dir) = app.path().app_data_dir() {
         register_runtime_app_data_dir(dir);
     }
+    let is_unlocked = app.state::<VaultSession>().is_unlocked();
+    let app_for_blocking = app.clone();
     let dialog = TauriNativeDialog::new(app);
-    export_vault_backup_native_with_dialog(&db, &session, &limiter, &dialog, master_password).await
+
+    export_vault_backup_native_with_dialog(
+        is_unlocked,
+        &dialog,
+        master_password,
+        move |pw, dest_str| {
+            let db = app_for_blocking.state::<LocalDatabase>();
+            let session = app_for_blocking.state::<VaultSession>();
+            let limiter = app_for_blocking.state::<StepUpLimiter>();
+            export_vault_backup_inner(&db, &session, &limiter, pw, dest_str)
+        },
+    )
+    .await
 }
 
 // ----------------------------------------------------------------------
@@ -986,15 +998,15 @@ pub(crate) fn restore_vault_backup_inner(
     result
 }
 
-pub(crate) async fn restore_vault_backup_native_with_dialog(
-    db: &LocalDatabase,
-    session: &VaultSession,
-    maintenance: &MaintenanceLock,
-    limiter: &StepUpLimiter,
+pub(crate) async fn restore_vault_backup_native_with_dialog<F>(
     dialog: &dyn crate::shared::dialog_port::DialogPort,
     master_password: String,
     _backup_password: Option<String>,
-) -> Result<VaultBackupNativeResponse, String> {
+    run_blocking_restore: F,
+) -> Result<VaultBackupNativeResponse, String>
+where
+    F: FnOnce(String, String) -> Result<bool, String> + Send + 'static,
+{
     use crate::shared::dialog_port::DialogFilter;
 
     validate_master_password_size(&master_password)?;
@@ -1040,14 +1052,9 @@ pub(crate) async fn restore_vault_backup_native_with_dialog(
     }
 
     let source_str = chosen_source.to_string_lossy().into_owned();
-    let ok = restore_vault_backup_inner(
-        db,
-        session,
-        maintenance,
-        limiter,
-        master_password,
-        source_str,
-    )?;
+    let ok = tokio::task::spawn_blocking(move || run_blocking_restore(master_password, source_str))
+        .await
+        .map_err(|e| format!("Falha na tarefa bloqueante de restauração do cofre: {e}"))??;
 
     Ok(VaultBackupNativeResponse {
         cancelled: false,
@@ -1059,10 +1066,6 @@ pub(crate) async fn restore_vault_backup_native_with_dialog(
 #[tauri::command]
 pub async fn restore_vault_backup_native(
     app: tauri::AppHandle,
-    db: State<'_, LocalDatabase>,
-    session: State<'_, VaultSession>,
-    maintenance: State<'_, MaintenanceLock>,
-    limiter: State<'_, StepUpLimiter>,
     master_password: String,
     backup_password: Option<String>,
 ) -> Result<VaultBackupNativeResponse, String> {
@@ -1073,15 +1076,20 @@ pub async fn restore_vault_backup_native(
     if let Ok(dir) = app.path().app_data_dir() {
         register_runtime_app_data_dir(dir);
     }
+    let app_for_blocking = app.clone();
     let dialog = TauriNativeDialog::new(app);
+
     restore_vault_backup_native_with_dialog(
-        &db,
-        &session,
-        &maintenance,
-        &limiter,
         &dialog,
         master_password,
         backup_password,
+        move |pw, source_str| {
+            let db = app_for_blocking.state::<LocalDatabase>();
+            let session = app_for_blocking.state::<VaultSession>();
+            let maintenance = app_for_blocking.state::<MaintenanceLock>();
+            let limiter = app_for_blocking.state::<StepUpLimiter>();
+            restore_vault_backup_inner(&db, &session, &maintenance, &limiter, pw, source_str)
+        },
     )
     .await
 }
