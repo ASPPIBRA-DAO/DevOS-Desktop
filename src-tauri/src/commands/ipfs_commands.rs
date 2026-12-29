@@ -6,6 +6,7 @@
 //! - Comandos `ipfs_*`: Upload/download em streaming com fronteira de caminho fail-closed,
 //!   pinning/unpinning seguro, auditoria de integridade/custódia/disponibilidade e ciclo de vida do daemon.
 
+use crate::modules::ipfs::content::register_runtime_app_data_dir;
 use crate::modules::ipfs::{
     DaemonManager, IpfsAllPinsVerifyResult, IpfsBandwidthStats, IpfsCidCustodyStatus,
     IpfsDaemonStatus, IpfsDownloadOptions, IpfsDownloadResult, IpfsPinRequest, IpfsPinResult,
@@ -14,9 +15,30 @@ use crate::modules::ipfs::{
     StorageProofResponse, download_file, list_managed_pins_async, safe_unpin, upload_file,
     verify_all_pins, verify_cid_custody,
 };
+use crate::modules::vault::VaultSession;
 use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Manager, State};
 
-/// Consulta o estado operacional do daemon Kubo local.
+/// Exige que a `VaultSession` esteja efetivamente desbloqueada antes de permitir operações
+/// ativas de armazenamento, catálogo, roteamento DHT ou controle de processo do daemon IPFS.
+fn require_unlocked_vault_session(session: &VaultSession) -> Result<(), String> {
+    if !session.is_unlocked() {
+        return Err(
+            "Acesso negado: o cofre precisa estar desbloqueado para executar operações IPFS."
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
+/// Sincroniza a raiz real `app_data_dir()` resolvida pelo Tauri com a denylist do módulo IPFS.
+fn sync_app_data_dir_with_denylist(app: &AppHandle) {
+    if let Ok(dir) = app.path().app_data_dir() {
+        register_runtime_app_data_dir(dir);
+    }
+}
+
+/// Consulta o estado operacional do daemon Kubo local (telemetria passiva somente-leitura via loopback).
 ///
 /// Não bloqueia a interface: se o daemon estiver desligado, retorna
 /// imediatamente `IpfsDaemonStatus { running: false, ... }`.
@@ -25,22 +47,12 @@ pub async fn get_ipfs_daemon_status() -> Result<IpfsDaemonStatus, String> {
     Ok(DaemonManager::get_status().await)
 }
 
-/// Executa o stub determinístico demonstrativo (v1) do desafio de armazenamento DePIN (ADR-012).
-///
-/// AVISO DE SEGURANÇA (XF-05 — STUB v1):
-/// - Esta implementação computa apenas `proof_hash = SHA256(ServerNonce || ":" || CID)`.
-/// - `signature` é um valor demonstrativo derivado dos 16 primeiros bytes do próprio `proof_hash`
-///   (NÃO é assinatura criptográfica Ed25519/ECDSA).
-/// - `node_operational_pubkey` é uma constante fixa de placeholder (NÃO representa chave privada
-///   gerenciada por Vault/HSM nem identidade autenticada do nó).
-/// - Este endpoint NÃO comprova posse real dos blocos no repositório IPFS local, NÃO autentica o
-///   nó e NÃO deve ser usado para decisões de segurança, auditoria criptográfica ou incentivos
-///   econômicos em produção. A implementação criptográfica real com assinatura via Vault e
-///   verificação de blocos locais está planejada para a Fase 2.
-#[tauri::command]
-pub async fn execute_storage_proof(
+pub(crate) async fn execute_storage_proof_inner(
+    session: &VaultSession,
     challenge: StorageProofChallenge,
 ) -> Result<StorageProofResponse, String> {
+    require_unlocked_vault_session(session)?;
+
     if challenge.challenge_id.trim().is_empty() {
         return Err("Identificador de desafio inválido ou vazio.".to_string());
     }
@@ -75,12 +87,31 @@ pub async fn execute_storage_proof(
     })
 }
 
-/// Envia um arquivo para o nó IPFS local em streaming.
+/// Executa o stub determinístico demonstrativo (v1) do desafio de armazenamento DePIN (ADR-012).
 ///
-/// A validação de fronteira de caminho fail-closed (`XF-02` Fase 1) é executada em `upload_file`
-/// antes de qualquer abertura de arquivo ou envio ao Kubo.
+/// AVISO DE SEGURANÇA (XF-05 — STUB v1):
+/// - Esta implementação computa apenas `proof_hash = SHA256(ServerNonce || ":" || CID)`.
+/// - `signature` é um valor demonstrativo derivado dos 16 primeiros bytes do próprio `proof_hash`
+///   (NÃO é assinatura criptográfica Ed25519/ECDSA).
+/// - `node_operational_pubkey` é uma constante fixa de placeholder (NÃO representa chave privada
+///   gerenciada por Vault/HSM nem identidade autenticada do nó).
+/// - Este endpoint NÃO comprova posse real dos blocos no repositório IPFS local, NÃO autentica o
+///   nó e NÃO deve ser usado para decisões de segurança, auditoria criptográfica ou incentivos
+///   econômicos em produção.
 #[tauri::command]
-pub async fn ipfs_upload_file(options: IpfsUploadOptions) -> Result<IpfsUploadResult, String> {
+pub async fn execute_storage_proof(
+    session: State<'_, VaultSession>,
+    challenge: StorageProofChallenge,
+) -> Result<StorageProofResponse, String> {
+    execute_storage_proof_inner(&session, challenge).await
+}
+
+pub(crate) async fn ipfs_upload_file_inner(
+    session: &VaultSession,
+    options: IpfsUploadOptions,
+) -> Result<IpfsUploadResult, String> {
+    require_unlocked_vault_session(session)?;
+
     let client = KuboClient::new()?;
     if !client.is_alive().await {
         return Err(
@@ -91,14 +122,23 @@ pub async fn ipfs_upload_file(options: IpfsUploadOptions) -> Result<IpfsUploadRe
     upload_file(&client, options).await
 }
 
-/// Recupera um arquivo do nó IPFS por CID em streaming, gravando atomicamente no destino.
-///
-/// A validação de fronteira de caminho fail-closed (`XF-02` Fase 1) é executada em `download_file`
-/// antes de qualquer operação de rede ou escrita em disco.
+/// Envia um arquivo para o nó IPFS local em streaming.
 #[tauri::command]
-pub async fn ipfs_download_file(
+pub async fn ipfs_upload_file(
+    app: AppHandle,
+    session: State<'_, VaultSession>,
+    options: IpfsUploadOptions,
+) -> Result<IpfsUploadResult, String> {
+    sync_app_data_dir_with_denylist(&app);
+    ipfs_upload_file_inner(&session, options).await
+}
+
+pub(crate) async fn ipfs_download_file_inner(
+    session: &VaultSession,
     options: IpfsDownloadOptions,
 ) -> Result<IpfsDownloadResult, String> {
+    require_unlocked_vault_session(session)?;
+
     let client = KuboClient::new()?;
     if !client.is_alive().await {
         return Err(
@@ -109,9 +149,23 @@ pub async fn ipfs_download_file(
     download_file(&client, options).await
 }
 
-/// Fixa um CID no repositório local do nó IPFS.
+/// Recupera um arquivo do nó IPFS por CID em streaming, gravando atomicamente no destino.
 #[tauri::command]
-pub async fn ipfs_pin_cid(request: IpfsPinRequest) -> Result<IpfsPinResult, String> {
+pub async fn ipfs_download_file(
+    app: AppHandle,
+    session: State<'_, VaultSession>,
+    options: IpfsDownloadOptions,
+) -> Result<IpfsDownloadResult, String> {
+    sync_app_data_dir_with_denylist(&app);
+    ipfs_download_file_inner(&session, options).await
+}
+
+pub(crate) async fn ipfs_pin_cid_inner(
+    session: &VaultSession,
+    request: IpfsPinRequest,
+) -> Result<IpfsPinResult, String> {
+    require_unlocked_vault_session(session)?;
+
     if request.cid.trim().is_empty() {
         return Err("CID ausente ou vazio.".to_string());
     }
@@ -132,9 +186,21 @@ pub async fn ipfs_pin_cid(request: IpfsPinRequest) -> Result<IpfsPinResult, Stri
     })
 }
 
-/// Remove a fixação de um CID com proteção contra exclusão de pins externos de terceiros.
+/// Fixa um CID no repositório local do nó IPFS.
 #[tauri::command]
-pub async fn ipfs_unpin_cid(request: IpfsUnpinRequest) -> Result<IpfsUnpinResult, String> {
+pub async fn ipfs_pin_cid(
+    session: State<'_, VaultSession>,
+    request: IpfsPinRequest,
+) -> Result<IpfsPinResult, String> {
+    ipfs_pin_cid_inner(&session, request).await
+}
+
+pub(crate) async fn ipfs_unpin_cid_inner(
+    session: &VaultSession,
+    request: IpfsUnpinRequest,
+) -> Result<IpfsUnpinResult, String> {
+    require_unlocked_vault_session(session)?;
+
     if request.cid.trim().is_empty() {
         return Err("CID ausente ou vazio.".to_string());
     }
@@ -152,12 +218,22 @@ pub async fn ipfs_unpin_cid(request: IpfsUnpinRequest) -> Result<IpfsUnpinResult
     .await
 }
 
-/// Audita os três indicadores de armazenamento (Integridade, Custódia e Disponibilidade) para um CID específico.
+/// Remove a fixação de um CID com proteção contra exclusão de pins externos de terceiros.
 #[tauri::command]
-pub async fn ipfs_verify_cid_custody(
+pub async fn ipfs_unpin_cid(
+    session: State<'_, VaultSession>,
+    request: IpfsUnpinRequest,
+) -> Result<IpfsUnpinResult, String> {
+    ipfs_unpin_cid_inner(&session, request).await
+}
+
+pub(crate) async fn ipfs_verify_cid_custody_inner(
+    session: &VaultSession,
     cid: String,
     expected_sha256: Option<String>,
 ) -> Result<IpfsCidCustodyStatus, String> {
+    require_unlocked_vault_session(session)?;
+
     let client = KuboClient::new()?;
     if !client.is_alive().await {
         return Err(
@@ -167,9 +243,21 @@ pub async fn ipfs_verify_cid_custody(
     verify_cid_custody(&client, &cid, expected_sha256).await
 }
 
-/// Executa a auditoria completa de todos os pins recursivos do repositório Kubo.
+/// Audita os três indicadores de armazenamento (Integridade, Custódia e Disponibilidade) para um CID específico.
 #[tauri::command]
-pub async fn ipfs_verify_all_pins() -> Result<IpfsAllPinsVerifyResult, String> {
+pub async fn ipfs_verify_cid_custody(
+    session: State<'_, VaultSession>,
+    cid: String,
+    expected_sha256: Option<String>,
+) -> Result<IpfsCidCustodyStatus, String> {
+    ipfs_verify_cid_custody_inner(&session, cid, expected_sha256).await
+}
+
+pub(crate) async fn ipfs_verify_all_pins_inner(
+    session: &VaultSession,
+) -> Result<IpfsAllPinsVerifyResult, String> {
+    require_unlocked_vault_session(session)?;
+
     let client = KuboClient::new()?;
     if !client.is_alive().await {
         return Err(
@@ -179,9 +267,20 @@ pub async fn ipfs_verify_all_pins() -> Result<IpfsAllPinsVerifyResult, String> {
     verify_all_pins(&client).await
 }
 
-/// Consulta os peers que anunciam determinado CID na DHT.
+/// Executa a auditoria completa de todos os pins recursivos do repositório Kubo.
 #[tauri::command]
-pub async fn ipfs_query_providers(cid: String) -> Result<IpfsProvidersResult, String> {
+pub async fn ipfs_verify_all_pins(
+    session: State<'_, VaultSession>,
+) -> Result<IpfsAllPinsVerifyResult, String> {
+    ipfs_verify_all_pins_inner(&session).await
+}
+
+pub(crate) async fn ipfs_query_providers_inner(
+    session: &VaultSession,
+    cid: String,
+) -> Result<IpfsProvidersResult, String> {
+    require_unlocked_vault_session(session)?;
+
     if cid.trim().is_empty() {
         return Err("CID ausente ou vazio.".to_string());
     }
@@ -193,17 +292,36 @@ pub async fn ipfs_query_providers(cid: String) -> Result<IpfsProvidersResult, St
     Ok(IpfsProvidersResult { cid, providers })
 }
 
-/// Retorna a lista de conteúdos gerenciados pelo DevOS registrados no catálogo local `managed-pins.json`
-/// sem bloquear worker threads do runtime Tokio (`spawn_blocking`).
+/// Consulta os peers que anunciam determinado CID na DHT.
 #[tauri::command]
-pub async fn ipfs_list_managed_pins() -> Result<Vec<ManagedPinRecord>, String> {
+pub async fn ipfs_query_providers(
+    session: State<'_, VaultSession>,
+    cid: String,
+) -> Result<IpfsProvidersResult, String> {
+    ipfs_query_providers_inner(&session, cid).await
+}
+
+pub(crate) async fn ipfs_list_managed_pins_inner(
+    session: &VaultSession,
+) -> Result<Vec<ManagedPinRecord>, String> {
+    require_unlocked_vault_session(session)?;
     list_managed_pins_async().await
 }
 
-/// Inicia o daemon Kubo pelo DevOS caso não esteja em execução.
-/// Aguarda a inicialização do nó e retorna o status atualizado.
+/// Retorna a lista de conteúdos gerenciados pelo DevOS registrados no catálogo local `managed-pins.json`
+/// sem bloquear worker threads do runtime Tokio (`spawn_blocking`).
 #[tauri::command]
-pub async fn ipfs_start_daemon() -> Result<IpfsDaemonStatus, String> {
+pub async fn ipfs_list_managed_pins(
+    session: State<'_, VaultSession>,
+) -> Result<Vec<ManagedPinRecord>, String> {
+    ipfs_list_managed_pins_inner(&session).await
+}
+
+pub(crate) async fn ipfs_start_daemon_inner(
+    session: &VaultSession,
+) -> Result<IpfsDaemonStatus, String> {
+    require_unlocked_vault_session(session)?;
+
     let client = KuboClient::new()?;
     if client.is_alive().await {
         return Ok(DaemonManager::get_status().await);
@@ -221,18 +339,39 @@ pub async fn ipfs_start_daemon() -> Result<IpfsDaemonStatus, String> {
     Ok(DaemonManager::get_status().await)
 }
 
-/// Encerra controladamente o daemon iniciado pelo DevOS.
-/// Daemons externos de terceiros são protegidos contra encerramento.
+/// Inicia o daemon Kubo pelo DevOS caso não esteja em execução.
+/// Aguarda a inicialização do nó e retorna o status atualizado.
 #[tauri::command]
-pub async fn ipfs_stop_daemon() -> Result<IpfsDaemonStatus, String> {
+pub async fn ipfs_start_daemon(
+    session: State<'_, VaultSession>,
+) -> Result<IpfsDaemonStatus, String> {
+    ipfs_start_daemon_inner(&session).await
+}
+
+pub(crate) async fn ipfs_stop_daemon_inner(
+    session: &VaultSession,
+) -> Result<IpfsDaemonStatus, String> {
+    require_unlocked_vault_session(session)?;
+
     let _ = DaemonManager::shutdown_if_spawned_by_devos().await;
     tokio::time::sleep(tokio::time::Duration::from_millis(300)).await;
     Ok(DaemonManager::get_status().await)
 }
 
-/// Reinicia o daemon DevOS gerenciado de forma atômica sob `START_DAEMON_MUTEX`.
+/// Encerra controladamente o daemon iniciado pelo DevOS.
+/// Daemons externos de terceiros são protegidos contra encerramento.
 #[tauri::command]
-pub async fn ipfs_restart_daemon() -> Result<IpfsDaemonStatus, String> {
+pub async fn ipfs_stop_daemon(
+    session: State<'_, VaultSession>,
+) -> Result<IpfsDaemonStatus, String> {
+    ipfs_stop_daemon_inner(&session).await
+}
+
+pub(crate) async fn ipfs_restart_daemon_inner(
+    session: &VaultSession,
+) -> Result<IpfsDaemonStatus, String> {
+    require_unlocked_vault_session(session)?;
+
     DaemonManager::restart_daemon().await?;
 
     let client = KuboClient::new()?;
@@ -244,6 +383,14 @@ pub async fn ipfs_restart_daemon() -> Result<IpfsDaemonStatus, String> {
     }
 
     Ok(DaemonManager::get_status().await)
+}
+
+/// Reinicia o daemon DevOS gerenciado de forma atômica sob `START_DAEMON_MUTEX`.
+#[tauri::command]
+pub async fn ipfs_restart_daemon(
+    session: State<'_, VaultSession>,
+) -> Result<IpfsDaemonStatus, String> {
+    ipfs_restart_daemon_inner(&session).await
 }
 
 /// Consulta estatísticas reais de largura de banda P2P do daemon Kubo (`/api/v0/stats/bw`).
