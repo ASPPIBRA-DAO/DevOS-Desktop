@@ -19,6 +19,7 @@ serde_json = "1.0"
 serde = { version = "1.0", features = ["derive", "rc"] }
 log = "0.4"
 tauri = { version = "2.12.1", features = [] }
+tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"
 bip39 = { version = "2.1", features = ["rand", "zeroize"] }
 bip32 = { version = "0.5", features = ["secp256k1"] }
@@ -33,9 +34,9 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 chrono = { version = "0.4", features = ["serde"] }
 thiserror = "2.0"
 k256 = { version = "0.13", features = ["ecdsa"] }
-tokio = { version = "1", features = ["sync", "macros", "fs", "io-util", "net"] }
+tokio = { version = "1", features = ["sync", "macros", "fs", "io-util", "net", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.32", features = ["bundled-sqlcipher-vendored-openssl", "backup"] }
 calamine = "0.37"
 sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
