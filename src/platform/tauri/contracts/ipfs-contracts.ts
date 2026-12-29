@@ -27,25 +27,28 @@ export interface StorageProofResponse {
   node_operational_pubkey: string;
 }
 
-export interface IpfsUploadOptions {
-  file_path: string;
-  pin?: boolean;
-  expected_sha256?: string;
-}
-
-export interface IpfsUploadResult {
+export interface PublicPublicationRecord {
   cid: string;
   name: string;
-  size_bytes: number;
-  sha256_checksum: string;
+  sizeBytes: number;
+  sha256Checksum: string;
   pinned: boolean;
+  publishedAtUtc: string;
 }
 
-export interface IpfsDownloadOptions {
+export interface IpfsPublishPublicRequest {
+  fileId?: string;
+  pin?: boolean;
+}
+
+export interface IpfsPublishPublicResponse {
+  cancelled?: boolean;
+  publication?: PublicPublicationRecord;
+}
+
+export interface IpfsDownloadPublicRequest {
   cid: string;
-  target_path: string;
-  expected_sha256?: string;
-  overwrite?: boolean;
+  expectedSha256?: string;
 }
 
 export interface IpfsDownloadResult {
@@ -54,6 +57,11 @@ export interface IpfsDownloadResult {
   bytes_written: number;
   recovered_sha256: string;
   integrity_matched: boolean;
+}
+
+export interface IpfsDownloadPublicResponse {
+  cancelled?: boolean;
+  result?: IpfsDownloadResult;
 }
 
 export type IpfsPinType = 'direct' | 'recursive' | 'indirect';
@@ -74,12 +82,19 @@ export interface IpfsUnpinRequest {
   recursive?: boolean;
   force_external_unpin?: boolean;
   confirm_shared_repo_unpin?: boolean;
+  forceExternalUnpin?: boolean;
+  confirmSharedRepoUnpin?: boolean;
 }
 
 export interface IpfsUnpinResult {
   cid: string;
   unpinned: boolean;
   was_managed_by_devos: boolean;
+}
+
+export interface IpfsUnpinNativeResponse {
+  cancelled?: boolean;
+  result?: IpfsUnpinResult;
 }
 
 export interface ManagedPinRecord {
