@@ -1,9 +1,11 @@
 import type { ManagedPinRecord } from '../../../../platform/tauri';
 
 import React, { useId, useMemo } from 'react';
+import { varAlpha } from 'minimal-shared/utils';
 
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
+import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { Iconify } from 'src/shared/components/iconify';
@@ -27,9 +29,9 @@ export interface StorageCategorySummary {
 }
 
 export interface IpfsStorageOverviewCardProps {
-  /** Lista de arquivos gerenciados do IPFS (usada para categorização automática quando houver registros) */
+  /** Lista real de conteúdos gerenciados no IPFS (zero dados simulados) */
   files?: ManagedPinRecord[];
-  /** Espaço total da cota em bytes (padrão: 44.7 GB) */
+  /** Espaço total da cota real em bytes (0 quando não reportado pelo daemon) */
   totalQuotaBytes?: number;
 }
 
@@ -55,65 +57,45 @@ function classifyFileName(name: string): StorageCategorySummary['id'] {
   return 'other';
 }
 
-const DEFAULT_CATEGORIES: StorageCategorySummary[] = [
+const CATEGORY_TEMPLATES: Omit<StorageCategorySummary, 'filesCount' | 'sizeBytes'>[] = [
   {
     id: 'images',
     label: 'Imagens',
-    filesCount: 223,
-    sizeBytes: 11.18 * GB,
     color: 'var(--palette-success-main)',
     icon: 'solar:gallery-bold',
   },
   {
     id: 'media',
     label: 'Mídia',
-    filesCount: 223,
-    sizeBytes: 4.47 * GB,
     color: 'var(--palette-error-main)',
     icon: 'solar:play-circle-bold',
   },
   {
     id: 'documents',
     label: 'Documentos',
-    filesCount: 223,
-    sizeBytes: 4.47 * GB,
     color: 'var(--palette-primary-main)',
     icon: 'solar:document-text-bold',
   },
   {
     id: 'other',
     label: 'Outros',
-    filesCount: 223,
-    sizeBytes: 2.24 * GB,
     color: 'var(--palette-grey-500)',
     icon: 'solar:file-bold',
   },
 ];
 
 // ----------------------------------------------------------------------
-// Componente Principal (Gauge semicircular + Lista de categorias)
+// Componente Principal (Gauge semicircular + Lista real de categorias)
 // ----------------------------------------------------------------------
 
 export function IpfsStorageOverviewCard({
   files = [],
-  totalQuotaBytes = 44.7 * GB,
+  totalQuotaBytes = 0,
 }: IpfsStorageOverviewCardProps) {
+  const theme = useTheme();
   const uid = useId().replace(/:/g, '');
 
   const { categories, usedBytes, percent } = useMemo(() => {
-    // Usa os arquivos reais quando existirem múltiplos registros significativos;
-    // caso contrário, exibe a distribuição de referência para visualização imediata.
-    const hasMeaningfulFiles = files.length > 1;
-
-    if (!hasMeaningfulFiles) {
-      const used = DEFAULT_CATEGORIES.reduce((acc, c) => acc + c.sizeBytes, 0);
-      return {
-        categories: DEFAULT_CATEGORIES,
-        usedBytes: used,
-        percent: 76,
-      };
-    }
-
     const grouped: Record<StorageCategorySummary['id'], { count: number; bytes: number }> = {
       images: { count: 0, bytes: 0 },
       media: { count: 0, bytes: 0 },
@@ -127,7 +109,7 @@ export function IpfsStorageOverviewCard({
       grouped[cat].bytes += file.size_bytes || 0;
     }
 
-    const mapped = DEFAULT_CATEGORIES.map((base) => ({
+    const mapped: StorageCategorySummary[] = CATEGORY_TEMPLATES.map((base) => ({
       ...base,
       filesCount: grouped[base.id].count,
       sizeBytes: grouped[base.id].bytes,
@@ -143,7 +125,6 @@ export function IpfsStorageOverviewCard({
     };
   }, [files, totalQuotaBytes]);
 
-  // Geometria do arco semicircular (180 graus)
   const radius = 84;
   const strokeWidth = 18;
   const cx = 112;
@@ -153,6 +134,9 @@ export function IpfsStorageOverviewCard({
   const arcPath = `M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}`;
 
   const gradId = `ipfs-storage-gauge-${uid}`;
+  const trackStroke = theme.vars
+    ? varAlpha(theme.vars.palette.grey['500Channel'], 0.18)
+    : theme.palette.divider;
 
   return (
     <Box
@@ -202,16 +186,14 @@ export function IpfsStorageOverviewCard({
             </linearGradient>
           </defs>
 
-          {/* Trilha de fundo */}
           <path
             d={arcPath}
             fill="none"
-            stroke="rgba(var(--palette-grey-500Channel) / 0.18)"
+            stroke={trackStroke}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
           />
 
-          {/* Progresso em gradiente violeta */}
           <path
             d={arcPath}
             fill="none"
@@ -224,7 +206,6 @@ export function IpfsStorageOverviewCard({
           />
         </Box>
 
-        {/* Valor central + legenda */}
         <Box sx={{ mt: -5.25, textAlign: 'center' }}>
           <Typography
             variant="h4"
@@ -247,12 +228,14 @@ export function IpfsStorageOverviewCard({
               fontVariantNumeric: 'tabular-nums',
             }}
           >
-            Usado de {formatSize(usedBytes)} / {formatSize(totalQuotaBytes)}
+            {totalQuotaBytes > 0
+              ? `Usado ${formatSize(usedBytes)} / ${formatSize(totalQuotaBytes)}`
+              : `${formatSize(usedBytes)} publicados (${files.length} pins)`}
           </Typography>
         </Box>
       </Box>
 
-      {/* Lista das 4 categorias de arquivos */}
+      {/* Lista real das 4 categorias de arquivos */}
       <Stack spacing={2.25} sx={{ mt: 2 }}>
         {categories.map((cat) => (
           <Stack
@@ -296,7 +279,7 @@ export function IpfsStorageOverviewCard({
                   variant="caption"
                   sx={{ color: 'text.secondary', fontSize: '0.76rem' }}
                 >
-                  {cat.filesCount} arquivos
+                  {`${cat.filesCount} ${cat.filesCount === 1 ? 'arquivo' : 'arquivos'}`}
                 </Typography>
               </Box>
             </Stack>
