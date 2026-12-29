@@ -16,11 +16,12 @@ pub use daemon::{DaemonManager, DaemonOrigin};
 pub use integrity::{verify_all_pins, verify_cid_custody};
 pub use models::{
     AvailabilityState, CustodyState, IntegrityState, IpfsAllPinsVerifyResult, IpfsBandwidthStats,
-    IpfsCidCustodyStatus, IpfsDaemonStatus, IpfsDownloadOptions, IpfsDownloadResult,
-    IpfsPeerDirection, IpfsPinRequest, IpfsPinResult, IpfsPinType, IpfsProviderPeer,
-    IpfsProvidersResult, IpfsSwarmPeer, IpfsSwarmPeersSnapshot, IpfsUnpinRequest, IpfsUnpinResult,
-    IpfsUploadOptions, IpfsUploadResult, ManagedPinRecord, StorageProofChallenge,
-    StorageProofResponse,
+    IpfsCidCustodyStatus, IpfsDaemonStatus, IpfsDownloadOptions, IpfsDownloadPublicResponse,
+    IpfsDownloadResult, IpfsPeerDirection, IpfsPinRequest, IpfsPinResult, IpfsPinType,
+    IpfsProviderPeer, IpfsProvidersResult, IpfsPublishPublicResponse, IpfsSwarmPeer,
+    IpfsSwarmPeersSnapshot, IpfsUnpinNativeResponse, IpfsUnpinRequest, IpfsUnpinResult,
+    IpfsUploadOptions, IpfsUploadResult, ManagedPinRecord, PublicPublicationRecord,
+    StorageProofChallenge, StorageProofResponse,
 };
 pub use pinning::{
     find_managed_pin_in_context, find_managed_pin_in_context_async, is_managed_pin,
