@@ -336,7 +336,10 @@ async fn test_ipfs_upload_rejects_missing_file() {
 
     let client = KuboClient::with_base_url("http://127.0.0.1:59999/api/v0").unwrap();
     let missing_file_options = IpfsUploadOptions {
-        file_path: "/tmp/non_existent_devos_file_9999.xyz".to_string(),
+        file_path: std::env::temp_dir()
+            .join("non_existent_devos_file_9999.xyz")
+            .to_string_lossy()
+            .into_owned(),
         pin: true,
         expected_sha256: None,
     };
