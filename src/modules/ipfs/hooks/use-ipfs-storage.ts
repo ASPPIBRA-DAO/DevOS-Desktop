@@ -1,8 +1,11 @@
 import type {
-  IpfsUploadResult,
   ManagedPinRecord,
   IpfsDownloadResult,
   IpfsCidCustodyStatus,
+  IpfsUnpinNativeResponse,
+  PublicPublicationRecord,
+  IpfsPublishPublicResponse,
+  IpfsDownloadPublicResponse,
 } from '../../../platform/tauri';
 
 import { useState, useEffect, useCallback } from 'react';
@@ -17,25 +20,27 @@ export interface UseIpfsStorageReturn {
   verifying: boolean;
   unpinning: boolean;
   error: string | null;
-  lastUploadResult: IpfsUploadResult | null;
+  lastPublication: PublicPublicationRecord | null;
   lastDownloadResult: IpfsDownloadResult | null;
   custodyMap: Record<string, IpfsCidCustodyStatus>;
   refreshFiles: () => Promise<void>;
-  uploadFile: (filePath: string, pin?: boolean, expectedSha256?: string) => Promise<IpfsUploadResult>;
-  downloadFile: (
+  publishPublic: (pin?: boolean, fileId?: string) => Promise<IpfsPublishPublicResponse>;
+  downloadPublicNative: (
     cid: string,
-    targetPath: string,
-    overwrite?: boolean,
     expectedSha256?: string
-  ) => Promise<IpfsDownloadResult>;
+  ) => Promise<IpfsDownloadPublicResponse>;
   pinCid: (cid: string, recursive?: boolean) => Promise<void>;
-  unpinCid: (cid: string, forceExternal?: boolean, confirmShared?: boolean) => Promise<void>;
+  unpinCid: (
+    cid: string,
+    forceExternal?: boolean,
+    confirmShared?: boolean
+  ) => Promise<IpfsUnpinNativeResponse>;
   verifyCustody: (cid: string, expectedSha256?: string) => Promise<IpfsCidCustodyStatus>;
   clearError: () => void;
 }
 
 /**
- * Hook para gerenciamento de operações reais de armazenamento do DevOS no IPFS.
+ * Hook para gerenciamento de operações reais de publicação pública e pins do DevOS no IPFS.
  */
 export function useIpfsStorage(): UseIpfsStorageReturn {
   const [files, setFiles] = useState<ManagedPinRecord[]>([]);
@@ -45,7 +50,7 @@ export function useIpfsStorage(): UseIpfsStorageReturn {
   const [verifying, setVerifying] = useState<boolean>(false);
   const [unpinning, setUnpinning] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastUploadResult, setLastUploadResult] = useState<IpfsUploadResult | null>(null);
+  const [lastPublication, setLastPublication] = useState<PublicPublicationRecord | null>(null);
   const [lastDownloadResult, setLastDownloadResult] = useState<IpfsDownloadResult | null>(null);
   const [custodyMap, setCustodyMap] = useState<Record<string, IpfsCidCustodyStatus>>({});
 
@@ -58,19 +63,7 @@ export function useIpfsStorage(): UseIpfsStorageReturn {
         const managed = await IpfsBridge.listManagedPins();
         setFiles(managed);
       } else {
-        // Fallback ilustrativo exclusivo de visualização web
-        setFiles([
-          {
-            cid: 'QmbuBwD15hcuFFTJTAjcmNTpi6S7d8dEBSZZbGjqXd1Hc4',
-            name: 'arquivo_texto.txt',
-            original_sha256: '0x869d57418e4eddc6dc38e3af397ae37e0a4215222febd0120ae81818cebf1d3f',
-            size_bytes: 51,
-            pinned_at_utc: '2026-11-01T15:00:00Z',
-            pin_type: 'recursive',
-            origin: 'devos_upload',
-            repo_context: 'devos_repo_dedicated',
-          },
-        ]);
+        setFiles([]);
       }
       setError(null);
     } catch (err) {
@@ -84,18 +77,16 @@ export function useIpfsStorage(): UseIpfsStorageReturn {
     refreshFiles();
   }, [refreshFiles]);
 
-  const uploadFile = useCallback(
-    async (filePath: string, pin = true, expectedSha256?: string): Promise<IpfsUploadResult> => {
+  const publishPublic = useCallback(
+    async (pin = true, fileId?: string): Promise<IpfsPublishPublicResponse> => {
       setUploading(true);
       setError(null);
       try {
-        const res = await IpfsBridge.uploadFile({
-          file_path: filePath,
-          pin,
-          expected_sha256: expectedSha256,
-        });
-        setLastUploadResult(res);
-        await refreshFiles();
+        const res = await IpfsBridge.publishPublic({ fileId, pin });
+        if (!res.cancelled && res.publication) {
+          setLastPublication(res.publication);
+          await refreshFiles();
+        }
         return res;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -108,23 +99,15 @@ export function useIpfsStorage(): UseIpfsStorageReturn {
     [refreshFiles]
   );
 
-  const downloadFile = useCallback(
-    async (
-      cid: string,
-      targetPath: string,
-      overwrite = false,
-      expectedSha256?: string
-    ): Promise<IpfsDownloadResult> => {
+  const downloadPublicNative = useCallback(
+    async (cid: string, expectedSha256?: string): Promise<IpfsDownloadPublicResponse> => {
       setDownloading(true);
       setError(null);
       try {
-        const res = await IpfsBridge.downloadFile({
-          cid,
-          target_path: targetPath,
-          overwrite,
-          expected_sha256: expectedSha256,
-        });
-        setLastDownloadResult(res);
+        const res = await IpfsBridge.downloadPublicNative({ cid, expectedSha256 });
+        if (!res.cancelled && res.result) {
+          setLastDownloadResult(res.result);
+        }
         return res;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -153,17 +136,24 @@ export function useIpfsStorage(): UseIpfsStorageReturn {
   );
 
   const unpinCid = useCallback(
-    async (cid: string, forceExternal = false, confirmShared = false): Promise<void> => {
+    async (
+      cid: string,
+      forceExternal = false,
+      confirmShared = false
+    ): Promise<IpfsUnpinNativeResponse> => {
       setUnpinning(true);
       setError(null);
       try {
-        await IpfsBridge.unpinCid({
+        const res = await IpfsBridge.unpinCid({
           cid,
           recursive: true,
           force_external_unpin: forceExternal,
           confirm_shared_repo_unpin: confirmShared,
         });
-        await refreshFiles();
+        if (!res.cancelled) {
+          await refreshFiles();
+        }
+        return res;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         setError(msg);
@@ -204,12 +194,12 @@ export function useIpfsStorage(): UseIpfsStorageReturn {
     verifying,
     unpinning,
     error,
-    lastUploadResult,
+    lastPublication,
     lastDownloadResult,
     custodyMap,
     refreshFiles,
-    uploadFile,
-    downloadFile,
+    publishPublic,
+    downloadPublicNative,
     pinCid,
     unpinCid,
     verifyCustody,
