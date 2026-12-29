@@ -96,47 +96,54 @@ pub fn list_properties(
         .map_err(|e| e.to_string())
 }
 
-/// Abre o seletor nativo do sistema operacional para escolha de arquivo XLSX (suporta GNOME/GTK via zenity e KDE/Qt via kdialog)
+pub(crate) async fn select_spreadsheet_file_with_dialog(
+    dialog: &dyn crate::shared::dialog_port::DialogPort,
+) -> Result<Option<String>, String> {
+    use crate::modules::ipfs::content::validate_user_file_path;
+    use crate::shared::dialog_port::DialogFilter;
+
+    let filters = [DialogFilter {
+        name: "Planilhas Excel",
+        extensions: &["xlsx", "xls"],
+    }];
+
+    let Some(selected) = dialog
+        .pick_open_file("Selecionar Planilha Cadastral", &filters)
+        .await?
+    else {
+        return Ok(None);
+    };
+
+    let ext_ok = selected
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx") || e.eq_ignore_ascii_case("xls"));
+    if !ext_ok {
+        return Err(
+            "Arquivo inválido: selecione uma planilha com extensão '.xlsx' ou '.xls'.".to_string(),
+        );
+    }
+
+    tokio::task::spawn_blocking({
+        let path_check = selected.clone();
+        move || validate_user_file_path(&path_check, true)
+    })
+    .await
+    .map_err(|e| format!("Falha ao validar caminho da planilha selecionada: {e}"))??;
+
+    Ok(Some(selected.to_string_lossy().into_owned()))
+}
+
+/// Abre o seletor nativo multiplataforma (`tauri-plugin-dialog` no Rust) para escolha de planilha XLSX/XLS.
 #[tauri::command]
-pub fn select_spreadsheet_file() -> Result<Option<String>, String> {
-    // 1. Tenta zenity (comum em GNOME / XFCE / distribuições baseadas em GTK)
-    let zenity_res = std::process::Command::new("zenity")
-        .args([
-            "--file-selection",
-            "--title=Selecionar Planilha Cadastral",
-            "--file-filter=Planilhas Excel (*.xlsx *.xls) | *.xlsx *.xls",
-        ])
-        .output();
+pub async fn select_spreadsheet_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use crate::modules::ipfs::content::register_runtime_app_data_dir;
+    use crate::shared::dialog_port::TauriNativeDialog;
+    use tauri::Manager;
 
-    if let Ok(out) = zenity_res
-        && out.status.success()
-    {
-        let path_str = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if !path_str.is_empty() {
-            return Ok(Some(path_str));
-        }
+    if let Ok(dir) = app.path().app_data_dir() {
+        register_runtime_app_data_dir(dir);
     }
-
-    // 2. Fallback para kdialog (comum em KDE Plasma / Qt)
-    let kdialog_res = std::process::Command::new("kdialog")
-        .args([
-            "--getopenfilename",
-            ".",
-            "*.xlsx *.xls | Planilhas Excel (*.xlsx, *.xls)",
-            "--title",
-            "Selecionar Planilha Cadastral",
-        ])
-        .output();
-
-    if let Ok(out) = kdialog_res
-        && out.status.success()
-    {
-        let path_str = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if !path_str.is_empty() {
-            return Ok(Some(path_str));
-        }
-    }
-
-    // 3. Se nenhum diálogo gráfico estiver disponível, retorna None permitindo inserção manual
-    Ok(None)
+    let dialog = TauriNativeDialog::new(app);
+    select_spreadsheet_file_with_dialog(&dialog).await
 }
