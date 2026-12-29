@@ -31,13 +31,14 @@ export interface StorageProviderItem {
   iconColor: string;
   usedBytes: number;
   totalBytes: number;
+  statusLabel?: string;
   barColor?: string;
 }
 
 export interface IpfsStorageProvidersProps {
   /** Bytes reais ocupados pelo repositório local Kubo (IPFS) */
   localRepoBytes?: number;
-  /** Cota configurada para o armazenamento IPFS (padrão: 10 GB) */
+  /** Cota real reportada pelo Kubo (`storage_max_bytes`, 0 quando indisponível) */
   localQuotaBytes?: number;
   /** Lista customizada de provedores (opcional) */
   providers?: StorageProviderItem[];
@@ -175,7 +176,7 @@ function formatStorageSize(bytes: number): string {
 
 export function IpfsStorageProviders({
   localRepoBytes = 0,
-  localQuotaBytes = 10 * GB,
+  localQuotaBytes = 0,
   providers,
   onRefreshLocal,
   onSelectProvider,
@@ -191,16 +192,18 @@ export function IpfsStorageProviders({
       name: 'Armazenamento Local',
       brandIcon: 'local',
       iconColor: theme.palette.primary.main,
-      usedBytes: 2.24 * GB,
-      totalBytes: 22.35 * GB,
+      usedBytes: 0,
+      totalBytes: 0,
+      statusLabel: '0 MB catalogados',
     },
     {
       id: 'drive',
       name: 'Google Drive',
       brandIcon: 'drive',
       iconColor: theme.palette.info.main,
-      usedBytes: 4.47 * GB,
-      totalBytes: 22.35 * GB,
+      usedBytes: 0,
+      totalBytes: 0,
+      statusLabel: 'Não conectado',
     },
     {
       id: 'ipfs',
@@ -209,6 +212,7 @@ export function IpfsStorageProviders({
       iconColor: theme.palette.success.main,
       usedBytes: localRepoBytes,
       totalBytes: localQuotaBytes,
+      statusLabel: localQuotaBytes <= 0 ? `${formatStorageSize(localRepoBytes)} no nó local` : undefined,
     },
   ];
 
@@ -316,7 +320,9 @@ export function IpfsStorageProviders({
                 sx={{
                   height: 6,
                   borderRadius: 3,
-                  bgcolor: varAlpha(theme.vars.palette.grey['500Channel'], 0.2),
+                  bgcolor: theme.vars
+                    ? varAlpha(theme.vars.palette.grey['500Channel'], 0.2)
+                    : alpha(theme.palette.grey[500], 0.2),
                   '& .MuiLinearProgress-bar': {
                     borderRadius: 3,
                     bgcolor: item.barColor ?? 'primary.main',
@@ -324,7 +330,7 @@ export function IpfsStorageProviders({
                 }}
               />
 
-              {/* Leitura usado / total alinhada à direita */}
+              {/* Leitura honesta usado / total ou status real alinhada à direita */}
               <Stack
                 direction="row"
                 spacing={0.5}
@@ -335,18 +341,26 @@ export function IpfsStorageProviders({
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.8rem' }}>
-                  {formatStorageSize(item.usedBytes)}
-                </Typography>
-                <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.8rem' }}>
-                  /
-                </Typography>
-                <Typography
-                  variant="caption"
-                  sx={{ color: 'text.primary', fontWeight: 700, fontSize: '0.8rem' }}
-                >
-                  {formatStorageSize(item.totalBytes)}
-                </Typography>
+                {item.statusLabel && item.totalBytes <= 0 ? (
+                  <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.8rem' }}>
+                    {item.statusLabel}
+                  </Typography>
+                ) : (
+                  <>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.8rem' }}>
+                      {formatStorageSize(item.usedBytes)}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.8rem' }}>
+                      /
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{ color: 'text.primary', fontWeight: 700, fontSize: '0.8rem' }}
+                    >
+                      {formatStorageSize(item.totalBytes)}
+                    </Typography>
+                  </>
+                )}
               </Stack>
             </Box>
           );
