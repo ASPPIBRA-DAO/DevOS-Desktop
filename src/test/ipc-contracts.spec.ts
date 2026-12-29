@@ -180,6 +180,26 @@ describe('Onda 5 — IPC Contracts & Bridges Test Suite', () => {
       const res = await VaultBridge.unlock('secretPassword123');
       expect(res).toBe(true);
     });
+
+    it('deve exportar e restaurar backup do cofre via comandos nativos sem caminhos livres', async () => {
+      mockIpcResponse('export_vault_backup_native', {
+        cancelled: false,
+        ok: true,
+        bytes: 8192,
+      });
+      const exported = await VaultBridge.exportBackup('secretPassword123');
+      expect(exported.cancelled).toBe(false);
+      expect(exported.ok).toBe(true);
+      expect(exported.bytes).toBe(8192);
+
+      mockIpcResponse('restore_vault_backup_native', {
+        cancelled: false,
+        ok: true,
+      });
+      const restored = await WalletBridge.restoreVaultBackup('secretPassword123');
+      expect(restored.cancelled).toBe(false);
+      expect(restored.ok).toBe(true);
+    });
   });
 
   describe('WalletBridge Contracts', () => {
