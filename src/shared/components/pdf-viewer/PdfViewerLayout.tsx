@@ -327,7 +327,10 @@ export function PdfViewerLayout({
         borderRadius: variant === 'dialog' ? 0 : 2,
         p: variant === 'dialog' ? 0 : { xs: 1.5, sm: 2, md: 3 },
         boxShadow: variant === 'dialog' ? 'none' : '0 8px 32px rgba(0, 0, 0, 0.2)',
-        border: variant === 'dialog' ? 'none' : `1px solid ${theme.vars.borders.subtle}`,
+        border:
+          variant === 'dialog'
+            ? 'none'
+            : `1px solid ${theme.vars?.borders.subtle ?? theme.palette.divider}`,
         overflow: variant === 'dialog' ? 'hidden' : 'visible',
         '@media print': {
           p: 0,
