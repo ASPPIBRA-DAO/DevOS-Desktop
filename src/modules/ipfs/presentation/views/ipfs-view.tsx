@@ -74,6 +74,7 @@ export function IpfsView() {
       <Box sx={{ mb: 3 }}>
         <IpfsStorageProviders
           localRepoBytes={status?.repo_size_bytes ?? 0}
+          localQuotaBytes={status?.storage_max_bytes ?? 0}
           onRefreshLocal={refreshDaemon}
           onSelectProvider={(providerId) => navigate(`/devos/ipfs/${providerId}`)}
         />
@@ -93,7 +94,10 @@ export function IpfsView() {
         }}
       >
         <IpfsDataActivityCard />
-        <IpfsStorageOverviewCard files={files} />
+        <IpfsStorageOverviewCard
+          files={files}
+          totalQuotaBytes={status?.storage_max_bytes ?? 0}
+        />
       </Box>
     </Box>
   );
