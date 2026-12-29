@@ -69,8 +69,8 @@ macro_rules! app_invoke_handler {
             commands::confirm_and_save_wallets,
             commands::list_stored_wallets,
             commands::export_authorized_secret,
-            commands::export_vault_backup,
-            commands::restore_vault_backup,
+            commands::export_vault_backup_native,
+            commands::restore_vault_backup_native,
             commands::fetch_wallet_balance,
             commands::batch_fetch_wallet_balances,
             commands::generate_document,
@@ -78,8 +78,8 @@ macro_rules! app_invoke_handler {
             commands::export_previewed_document,
             commands::get_ipfs_daemon_status,
             commands::execute_storage_proof,
-            commands::ipfs_upload_file,
-            commands::ipfs_download_file,
+            commands::ipfs_publish_public,
+            commands::ipfs_download_public_native,
             commands::ipfs_pin_cid,
             commands::ipfs_unpin_cid,
             commands::ipfs_verify_cid_custody,
@@ -142,20 +142,22 @@ pub fn run() {
         }
     };
 
-    let builder = tauri::Builder::default().setup(move |app| {
-        let log_level = if cfg!(debug_assertions) {
-            log::LevelFilter::Info
-        } else {
-            log::LevelFilter::Warn
-        };
-        app.handle().plugin(
-            tauri_plugin_log::Builder::default()
-                .level(log_level)
-                .build(),
-        )?;
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(move |app| {
+            let log_level = if cfg!(debug_assertions) {
+                log::LevelFilter::Info
+            } else {
+                log::LevelFilter::Warn
+            };
+            app.handle().plugin(
+                tauri_plugin_log::Builder::default()
+                    .level(log_level)
+                    .build(),
+            )?;
 
-        // 0. Inicializar imutavelmente a edição do módulo de documentos no boot
-        modules::documents::initialize_application_edition(edition).map_err(|error| {
+            // 0. Inicializar imutavelmente a edição do módulo de documentos no boot
+            modules::documents::initialize_application_edition(edition).map_err(|error| {
             log::error!(
                 "[Startup] Falha crítica ao inicializar a edição de documentos da aplicação: {}",
                 error
@@ -166,89 +168,89 @@ pub fn run() {
             )
         })?;
 
-        // 1. Resolver diretórios de dados nativos
-        let app_handle = app.handle();
-        let app_data_dir = app_handle.path().app_data_dir().map_err(|error| {
-            log::error!(
-                "[Startup] Falha ao resolver o diretório de dados: {}",
-                error
-            );
-            startup_error("Falha ao resolver o diretório de dados", error)
-        })?;
+            // 1. Resolver diretórios de dados nativos
+            let app_handle = app.handle();
+            let app_data_dir = app_handle.path().app_data_dir().map_err(|error| {
+                log::error!(
+                    "[Startup] Falha ao resolver o diretório de dados: {}",
+                    error
+                );
+                startup_error("Falha ao resolver o diretório de dados", error)
+            })?;
 
-        // 2. Inicializar banco do cofre (devos_vault.sqlite) com migrações centralizadas
-        let vault_dir = app_data_dir.join("devos_vault");
-        let vault_db = storage::LocalDatabase::new(vault_dir);
-        storage::MigrationManager::run_migrations(&vault_db).map_err(|error| {
-            log::error!("[Startup] Falha nas migrações do cofre: {}", error);
-            startup_error("Falha nas migrações do cofre", error)
-        })?;
+            // 2. Inicializar banco do cofre (devos_vault.sqlite) com migrações centralizadas
+            let vault_dir = app_data_dir.join("devos_vault");
+            let vault_db = storage::LocalDatabase::new(vault_dir);
+            storage::MigrationManager::run_migrations(&vault_db).map_err(|error| {
+                log::error!("[Startup] Falha nas migrações do cofre: {}", error);
+                startup_error("Falha nas migrações do cofre", error)
+            })?;
 
-        if !app.manage(vault_db) {
-            let error = startup_error(
-                "Falha ao registrar o banco do cofre",
-                "o estado LocalDatabase já estava registrado",
-            );
-            log::error!("[Startup] {}", error);
-            return Err(Box::new(error) as Box<dyn Error>);
-        }
-
-        if !app.manage(modules::vault::VaultSession::new()) {
-            let error = startup_error(
-                "Falha ao registrar a sessão do cofre",
-                "o estado VaultSession já estava registrado",
-            );
-            log::error!("[Startup] {}", error);
-            return Err(Box::new(error) as Box<dyn Error>);
-        }
-
-        if !app.manage(commands::step_up::StepUpLimiter::default()) {
-            let error = startup_error(
-                "Falha ao registrar o limitador de step-up",
-                "o estado StepUpLimiter já estava registrado",
-            );
-            log::error!("[Startup] {}", error);
-            return Err(Box::new(error) as Box<dyn Error>);
-        }
-
-        if !app.manage(commands::step_up::MaintenanceLock::default()) {
-            let error = startup_error(
-                "Falha ao registrar o lock de manutenção do cofre",
-                "o estado MaintenanceLock já estava registrado",
-            );
-            log::error!("[Startup] {}", error);
-            return Err(Box::new(error) as Box<dyn Error>);
-        }
-
-        // Inicia varredura periódica de sessões efêmeras de criação expiradas na RAM
-        modules::wallets::CreationSessionStore::spawn_sweeper(
-            &modules::wallets::GLOBAL_CREATION_STORE,
-            std::time::Duration::from_secs(15),
-        );
-
-        // 3. Inicializar banco do Cadastro Imobiliário (real_estate.sqlite) exclusivamente na edição Cockpit
-        if is_cockpit {
-            let real_estate_dir = app_data_dir.join("real_estate");
-            let real_estate_db = storage::RealEstateDatabase::new(real_estate_dir);
-            storage::RealEstateMigrationManager::run_migrations(&real_estate_db).map_err(
-                |error| {
-                    log::error!("[Startup] Falha nas migrações imobiliárias: {}", error);
-                    startup_error("Falha nas migrações do cadastro imobiliário", error)
-                },
-            )?;
-
-            if !app.manage(real_estate_db) {
+            if !app.manage(vault_db) {
                 let error = startup_error(
-                    "Falha ao registrar o banco imobiliário",
-                    "o estado RealEstateDatabase já estava registrado",
+                    "Falha ao registrar o banco do cofre",
+                    "o estado LocalDatabase já estava registrado",
                 );
                 log::error!("[Startup] {}", error);
                 return Err(Box::new(error) as Box<dyn Error>);
             }
-        }
 
-        Ok(())
-    });
+            if !app.manage(modules::vault::VaultSession::new()) {
+                let error = startup_error(
+                    "Falha ao registrar a sessão do cofre",
+                    "o estado VaultSession já estava registrado",
+                );
+                log::error!("[Startup] {}", error);
+                return Err(Box::new(error) as Box<dyn Error>);
+            }
+
+            if !app.manage(commands::step_up::StepUpLimiter::default()) {
+                let error = startup_error(
+                    "Falha ao registrar o limitador de step-up",
+                    "o estado StepUpLimiter já estava registrado",
+                );
+                log::error!("[Startup] {}", error);
+                return Err(Box::new(error) as Box<dyn Error>);
+            }
+
+            if !app.manage(commands::step_up::MaintenanceLock::default()) {
+                let error = startup_error(
+                    "Falha ao registrar o lock de manutenção do cofre",
+                    "o estado MaintenanceLock já estava registrado",
+                );
+                log::error!("[Startup] {}", error);
+                return Err(Box::new(error) as Box<dyn Error>);
+            }
+
+            // Inicia varredura periódica de sessões efêmeras de criação expiradas na RAM
+            modules::wallets::CreationSessionStore::spawn_sweeper(
+                &modules::wallets::GLOBAL_CREATION_STORE,
+                std::time::Duration::from_secs(15),
+            );
+
+            // 3. Inicializar banco do Cadastro Imobiliário (real_estate.sqlite) exclusivamente na edição Cockpit
+            if is_cockpit {
+                let real_estate_dir = app_data_dir.join("real_estate");
+                let real_estate_db = storage::RealEstateDatabase::new(real_estate_dir);
+                storage::RealEstateMigrationManager::run_migrations(&real_estate_db).map_err(
+                    |error| {
+                        log::error!("[Startup] Falha nas migrações imobiliárias: {}", error);
+                        startup_error("Falha nas migrações do cadastro imobiliário", error)
+                    },
+                )?;
+
+                if !app.manage(real_estate_db) {
+                    let error = startup_error(
+                        "Falha ao registrar o banco imobiliário",
+                        "o estado RealEstateDatabase já estava registrado",
+                    );
+                    log::error!("[Startup] {}", error);
+                    return Err(Box::new(error) as Box<dyn Error>);
+                }
+            }
+
+            Ok(())
+        });
 
     let builder = if is_cockpit {
         builder.invoke_handler(app_invoke_handler!(
