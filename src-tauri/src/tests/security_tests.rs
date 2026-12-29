@@ -769,3 +769,186 @@ fn test_stage1_sqlcipher_vacuum_into_vault_roundtrip_real_estate_and_online_back
         "PRAGMA cipher_integrity_check deve detectar adulteração de bytes no arquivo SQLCipher"
     );
 }
+
+// -----------------------------------------------------------------------------
+// Etapa 2 do Saneamento — Ausência de Comandos Legados/dialog:* e Backups _native (.devosvault)
+// -----------------------------------------------------------------------------
+
+#[test]
+fn test_stage2_legacy_free_path_commands_and_dialog_acl_absent_everywhere() {
+    for rel in [
+        "src/lib.rs",
+        "build.rs",
+        "capabilities/default.json",
+        "capabilities/desktop-vault.json",
+        "capabilities/cockpit-real-estate.json",
+        "../src/platform/tauri/ipfs/ipfs-bridge.ts",
+        "../src/platform/tauri/vault/vault-bridge.ts",
+    ] {
+        let full = manifest_path(rel);
+        let content = fs::read_to_string(&full)
+            .unwrap_or_else(|e| panic!("Falha ao ler '{}': {e}", full.display()));
+
+        for forbidden in [
+            "ipfs_upload_file",
+            "ipfs_download_file",
+            "allow-ipfs-upload-file",
+            "allow-ipfs-download-file",
+            "allow-export-vault-backup\"",
+            "allow-restore-vault-backup\"",
+        ] {
+            assert!(
+                !content.contains(forbidden),
+                "Critério B.4 #7 violado: '{forbidden}' ainda aparece em '{}'",
+                full.display()
+            );
+        }
+
+        if rel.starts_with("capabilities/") {
+            assert!(
+                !content.contains("dialog:"),
+                "Critério B.4 #7 violado: permissão WebView 'dialog:*' não pode existir em '{}'",
+                full.display()
+            );
+        }
+    }
+
+    let desktop_vault = read_json(&manifest_path("capabilities/desktop-vault.json"));
+    let perms = desktop_vault["permissions"]
+        .as_array()
+        .expect("permissions deve ser array");
+    for required in [
+        "allow-export-vault-backup-native",
+        "allow-restore-vault-backup-native",
+        "allow-ipfs-publish-public",
+        "allow-ipfs-download-public-native",
+    ] {
+        assert!(
+            perms.iter().any(|p| p.as_str() == Some(required)),
+            "desktop-vault.json deve declarar '{required}'"
+        );
+    }
+}
+
+#[tokio::test]
+async fn test_stage2_vault_backup_native_enforces_devosvault_extension_sidecar_and_cancellation() {
+    use crate::commands::real_estate_commands::select_spreadsheet_file_with_dialog;
+    use crate::commands::step_up::{MaintenanceLock, StepUpLimiter};
+    use crate::commands::vault_commands::{
+        export_vault_backup_native_with_dialog, restore_vault_backup_native_with_dialog,
+    };
+    use crate::modules::vault::VaultSession;
+    use crate::modules::vault::access_control::VaultHeaderV2;
+    use crate::shared::dialog_port::FakeDialogPort;
+    use zeroize::Zeroizing;
+
+    let temp_dir = TestTempDir::new("stage2_vault_native");
+    let vault_db = LocalDatabase::new(temp_dir.path().join("devos_vault"));
+    MigrationManager::run_migrations(&vault_db).unwrap();
+
+    let pw = "DevOS#Stage2!NativeDialog2026";
+    let (header_v2, dek) = VaultHeaderV2::init(pw, "devos-desktop").unwrap();
+    vault_db.save_header_v2(&header_v2).unwrap();
+
+    let session = VaultSession::new();
+    let epoch = session.current_epoch();
+    session
+        .unlock_with_dek(epoch, Zeroizing::new(*dek))
+        .unwrap();
+
+    let limiter = StepUpLimiter::default();
+    let maintenance = MaintenanceLock::default();
+
+    // 1. Cancelar diálogo de exportação retorna `cancelled: true, ok: false`
+    let cancel_export = FakeDialogPort::new(None, None, false);
+    let r_cancel = export_vault_backup_native_with_dialog(
+        &vault_db,
+        &session,
+        &limiter,
+        &cancel_export,
+        pw.to_string(),
+    )
+    .await
+    .unwrap();
+    assert!(r_cancel.cancelled && !r_cancel.ok && r_cancel.bytes.is_none());
+
+    // 2. Extensão inválida (.bak) é rejeitada no export_vault_backup_native
+    let bad_ext_dlg = FakeDialogPort::new(None, Some(temp_dir.path().join("wrong.bak")), true);
+    assert!(
+        export_vault_backup_native_with_dialog(
+            &vault_db,
+            &session,
+            &limiter,
+            &bad_ext_dlg,
+            pw.to_string(),
+        )
+        .await
+        .is_err()
+    );
+
+    // 3. Exportação válida com `.devosvault` gera arquivo e sidecar `.manifest.json`
+    let valid_backup = temp_dir.path().join("cofre_stage2.devosvault");
+    let ok_export_dlg = FakeDialogPort::new(None, Some(valid_backup.clone()), true);
+    let exported = export_vault_backup_native_with_dialog(
+        &vault_db,
+        &session,
+        &limiter,
+        &ok_export_dlg,
+        pw.to_string(),
+    )
+    .await
+    .unwrap();
+    assert!(!exported.cancelled && exported.ok && exported.bytes.unwrap_or(0) > 0);
+    let sidecar = valid_backup.with_extension("manifest.json");
+    assert!(valid_backup.is_file() && sidecar.is_file());
+
+    // 4. Restauração nativa concluída com sucesso quando `.devosvault` + `.manifest.json` presentes e confirmada
+    let confirm_restore_dlg = FakeDialogPort::new(Some(valid_backup.clone()), None, true);
+    let restored = restore_vault_backup_native_with_dialog(
+        &vault_db,
+        &session,
+        &maintenance,
+        &limiter,
+        &confirm_restore_dlg,
+        pw.to_string(),
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(!restored.cancelled && restored.ok);
+
+    // 5. Se o sidecar `.manifest.json` for removido, `restore_vault_backup_native` recusa antes mesmo de pedir confirmação
+    fs::remove_file(&sidecar).unwrap();
+    let missing_sidecar_dlg = FakeDialogPort::new(Some(valid_backup.clone()), None, true);
+    assert!(
+        restore_vault_backup_native_with_dialog(
+            &vault_db,
+            &session,
+            &maintenance,
+            &limiter,
+            &missing_sidecar_dlg,
+            pw.to_string(),
+            None,
+        )
+        .await
+        .is_err()
+    );
+
+    // 6. `select_spreadsheet_file_with_dialog` aceita `.xlsx` legítimo e recusa extensão inválida
+    let valid_xlsx = temp_dir.path().join("loteamento.xlsx");
+    fs::write(&valid_xlsx, b"xlsx-placeholder").unwrap();
+    let xlsx_dlg = FakeDialogPort::new(Some(valid_xlsx.clone()), None, true);
+    let picked = select_spreadsheet_file_with_dialog(&xlsx_dlg)
+        .await
+        .unwrap();
+    assert_eq!(picked, Some(valid_xlsx.to_string_lossy().into_owned()));
+
+    let bad_sheet = temp_dir.path().join("nao_planilha.csv");
+    fs::write(&bad_sheet, b"a,b").unwrap();
+    let bad_sheet_dlg = FakeDialogPort::new(Some(bad_sheet), None, true);
+    assert!(
+        select_spreadsheet_file_with_dialog(&bad_sheet_dlg)
+            .await
+            .is_err()
+    );
+}
