@@ -362,9 +362,9 @@ pub struct IpfsUnpinRequest {
     pub cid: String,
     #[serde(default = "default_true")]
     pub recursive: bool,
-    #[serde(default)]
+    #[serde(default, alias = "forceExternalUnpin")]
     pub force_external_unpin: bool,
-    #[serde(default)]
+    #[serde(default, alias = "confirmSharedRepoUnpin")]
     pub confirm_shared_repo_unpin: bool,
 }
 
@@ -374,6 +374,48 @@ pub struct IpfsUnpinResult {
     pub cid: String,
     pub unpinned: bool,
     pub was_managed_by_devos: bool,
+}
+
+/// Resposta do comando `ipfs_unpin_cid` com confirmação modal nativa.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct IpfsUnpinNativeResponse {
+    #[serde(default)]
+    pub cancelled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<IpfsUnpinResult>,
+}
+
+/// Registro retornado por `ipfs_publish_public` após publicação pública explícita no IPFS.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicPublicationRecord {
+    pub cid: String,
+    pub name: String,
+    pub size_bytes: u64,
+    pub sha256_checksum: String,
+    pub pinned: bool,
+    pub published_at_utc: String,
+}
+
+/// Resposta do comando `ipfs_publish_public` com seletor nativo e confirmação explícita.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct IpfsPublishPublicResponse {
+    #[serde(default)]
+    pub cancelled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub publication: Option<PublicPublicationRecord>,
+}
+
+/// Resposta do comando `ipfs_download_public_native` com seletor nativo de destino.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct IpfsDownloadPublicResponse {
+    #[serde(default)]
+    pub cancelled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<IpfsDownloadResult>,
 }
 
 /// Estado da integridade de conteúdo do DevOS.
