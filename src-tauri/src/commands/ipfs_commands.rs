@@ -417,13 +417,10 @@ pub(crate) async fn ipfs_unpin_cid_with_dialog_inner(
 ) -> Result<IpfsUnpinNativeResponse, String> {
     require_unlocked_vault_session(session)?;
 
-    let trimmed_cid = request.cid.trim();
-    if trimmed_cid.is_empty() {
-        return Err("CID ausente ou vazio.".to_string());
-    }
+    let valid_cid = validate_cid(request.cid.trim())?.to_string();
 
     let prompt = format!(
-        "Deseja remover a fixação local (unpin) do CID '{trimmed_cid}' no repositório Kubo?\n\nNota: desfixar libera a retenção local para o futuro Garbage Collector, mas não apaga cópias já replicadas em outros nós IPFS."
+        "Deseja remover a fixação local (unpin) do CID '{valid_cid}' no repositório Kubo?\n\nNota: desfixar libera a retenção local para o futuro Garbage Collector, mas não apaga cópias já replicadas em outros nós IPFS."
     );
     let confirmed = dialog
         .confirm_warning(
@@ -446,7 +443,7 @@ pub(crate) async fn ipfs_unpin_cid_with_dialog_inner(
     }
     let res = safe_unpin(
         client,
-        trimmed_cid,
+        &valid_cid,
         request.recursive,
         request.force_external_unpin,
         request.confirm_shared_repo_unpin,
