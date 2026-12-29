@@ -64,26 +64,37 @@ export interface ExportAuthorizedSecretPayload {
 
 /**
  * Dados necessários para solicitar a exportação de um backup
- * criptografado do cofre local.
+ * criptografado (`.devosvault` + `.manifest.json`) via diálogo nativo no Rust.
  */
 export interface ExportVaultBackupPayload {
   /** Senha mestre exigida pela operação nativa. */
   masterPassword: string;
-
-  /** Caminho de destino do arquivo de backup. */
-  destinationPath: string;
 }
 
 /**
  * Dados necessários para solicitar a restauração do cofre
- * a partir de um arquivo de backup.
+ * a partir de um backup selecionado via diálogo nativo no Rust.
  */
 export interface RestoreVaultBackupPayload {
-  /** Senha mestre exigida pela operação nativa. */
+  /** Senha mestre do cofre atual exigida pela operação nativa. */
   masterPassword: string;
 
-  /** Caminho do arquivo de backup que será restaurado. */
-  sourcePath: string;
+  /** Senha opcional do backup quando distinta da senha atual (Fase 1A+). */
+  backupPassword?: string;
+}
+
+/**
+ * Resposta estruturada dos comandos `export_vault_backup_native` e `restore_vault_backup_native`.
+ */
+export interface VaultBackupNativeResponse {
+  /** Verdadeiro quando o usuário cancelou o diálogo nativo de arquivo ou confirmação. */
+  cancelled?: boolean;
+
+  /** Indica conclusão bem-sucedida da exportação ou restauração. */
+  ok?: boolean;
+
+  /** Tamanho total em bytes do arquivo `.devosvault` exportado. */
+  bytes?: number;
 }
 
 /**
