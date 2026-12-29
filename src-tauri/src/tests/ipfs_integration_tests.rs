@@ -15,6 +15,13 @@ use std::time::Duration;
 use sha2::Digest;
 
 use crate::commands::ipfs_commands::*;
+use crate::modules::vault::VaultSession;
+
+fn unlocked_vault_session_for_test() -> VaultSession {
+    let session = VaultSession::new();
+    session.set_dek_for_test(&[0x5Au8; 32]);
+    session
+}
 use crate::modules::ipfs::client::{
     KuboClient, decode_chunked_response, parse_http_target, parse_kubo_pin_type,
     parse_pin_verify_ndjson, parse_routing_findprovs_ndjson, validate_cid, validate_multiaddr,
@@ -115,6 +122,7 @@ async fn test_kubo_client_offline_graceful_fallback() {
 
 #[tokio::test]
 async fn test_storage_proof_computation_deterministic() {
+    let session = unlocked_vault_session_for_test();
     let challenge = StorageProofChallenge {
         challenge_id: "challenge-test-001".to_string(),
         cid: "bafybeic565qw6cvdr27vdikq4pqsh7v54d3d5267121b".to_string(),
@@ -122,7 +130,7 @@ async fn test_storage_proof_computation_deterministic() {
         deadline_utc: "2026-11-01T15:00:00Z".to_string(),
     };
 
-    let res = execute_storage_proof(challenge.clone())
+    let res = execute_storage_proof_inner(&session, challenge.clone())
         .await
         .expect("Computação da prova deve ser bem-sucedida");
     assert_eq!(res.challenge_id, "challenge-test-001");
@@ -131,7 +139,7 @@ async fn test_storage_proof_computation_deterministic() {
     assert!(res.signature.starts_with("0x"));
     assert!(!res.node_operational_pubkey.is_empty());
 
-    let res2 = execute_storage_proof(challenge)
+    let res2 = execute_storage_proof_inner(&session, challenge)
         .await
         .expect("Segunda computação deve ter sucesso");
     assert_eq!(res.proof_hash, res2.proof_hash);
@@ -140,6 +148,7 @@ async fn test_storage_proof_computation_deterministic() {
 
 #[tokio::test]
 async fn test_storage_proof_different_nonces_produce_different_hashes() {
+    let session = unlocked_vault_session_for_test();
     let challenge_a = StorageProofChallenge {
         challenge_id: "challenge-001".to_string(),
         cid: "bafybeic565qw6cvdr27vdikq4pqsh7v54d3d5267121b".to_string(),
@@ -154,8 +163,12 @@ async fn test_storage_proof_different_nonces_produce_different_hashes() {
         deadline_utc: "2026-11-01T15:00:00Z".to_string(),
     };
 
-    let res_a = execute_storage_proof(challenge_a).await.unwrap();
-    let res_b = execute_storage_proof(challenge_b).await.unwrap();
+    let res_a = execute_storage_proof_inner(&session, challenge_a)
+        .await
+        .unwrap();
+    let res_b = execute_storage_proof_inner(&session, challenge_b)
+        .await
+        .unwrap();
 
     assert_ne!(
         res_a.proof_hash, res_b.proof_hash,
@@ -165,13 +178,18 @@ async fn test_storage_proof_different_nonces_produce_different_hashes() {
 
 #[tokio::test]
 async fn test_storage_proof_rejects_empty_inputs() {
+    let session = unlocked_vault_session_for_test();
     let empty_cid = StorageProofChallenge {
         challenge_id: "test".to_string(),
         cid: "   ".to_string(),
         server_nonce: "nonce".to_string(),
         deadline_utc: "2026-11-01T15:00:00Z".to_string(),
     };
-    assert!(execute_storage_proof(empty_cid).await.is_err());
+    assert!(
+        execute_storage_proof_inner(&session, empty_cid)
+            .await
+            .is_err()
+    );
 
     let empty_nonce = StorageProofChallenge {
         challenge_id: "test".to_string(),
@@ -179,7 +197,11 @@ async fn test_storage_proof_rejects_empty_inputs() {
         server_nonce: "".to_string(),
         deadline_utc: "2026-11-01T15:00:00Z".to_string(),
     };
-    assert!(execute_storage_proof(empty_nonce).await.is_err());
+    assert!(
+        execute_storage_proof_inner(&session, empty_nonce)
+            .await
+            .is_err()
+    );
 
     let empty_id = StorageProofChallenge {
         challenge_id: "".to_string(),
@@ -187,7 +209,11 @@ async fn test_storage_proof_rejects_empty_inputs() {
         server_nonce: "nonce".to_string(),
         deadline_utc: "2026-11-01T15:00:00Z".to_string(),
     };
-    assert!(execute_storage_proof(empty_id).await.is_err());
+    assert!(
+        execute_storage_proof_inner(&session, empty_id)
+            .await
+            .is_err()
+    );
 }
 
 #[test]
@@ -246,7 +272,8 @@ async fn test_managed_pins_catalog_lifecycle() {
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].cid, cid);
 
-    let ipc_list = ipfs_list_managed_pins()
+    let unlocked_session = unlocked_vault_session_for_test();
+    let ipc_list = ipfs_list_managed_pins_inner(&unlocked_session)
         .await
         .expect("Comando IPC ipfs_list_managed_pins deve responder com sucesso");
     assert_eq!(ipc_list.len(), 1);
@@ -3193,58 +3220,78 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
     let k256_sha256 = compute_sha256(&file_256k_path);
     let mb2_sha256 = compute_sha256(&file_2mb_path);
 
-    let upload_text = ipfs_upload_file(IpfsUploadOptions {
-        file_path: file_text_path.to_string_lossy().to_string(),
-        pin: true,
-        expected_sha256: Some(text_sha256.clone()),
-    })
+    let unlocked_session = unlocked_vault_session_for_test();
+
+    let upload_text = ipfs_upload_file_inner(
+        &unlocked_session,
+        IpfsUploadOptions {
+            file_path: file_text_path.to_string_lossy().to_string(),
+            pin: true,
+            expected_sha256: Some(text_sha256.clone()),
+        },
+    )
     .await
     .expect("Upload de arquivo_texto.txt deve suceder");
     assert_eq!(upload_text.sha256_checksum, text_sha256);
     assert!(upload_text.pinned);
     assert!(is_managed_pin(&upload_text.cid).await.unwrap());
 
-    let upload_special = ipfs_upload_file(IpfsUploadOptions {
-        file_path: file_special_path.to_string_lossy().to_string(),
-        pin: false,
-        expected_sha256: Some(special_sha256.clone()),
-    })
+    let upload_special = ipfs_upload_file_inner(
+        &unlocked_session,
+        IpfsUploadOptions {
+            file_path: file_special_path.to_string_lossy().to_string(),
+            pin: false,
+            expected_sha256: Some(special_sha256.clone()),
+        },
+    )
     .await
     .expect("Upload de relatório especial sem pin deve suceder");
     assert_eq!(upload_special.sha256_checksum, special_sha256);
     assert!(!upload_special.pinned);
 
-    let upload_bin = ipfs_upload_file(IpfsUploadOptions {
-        file_path: file_bin_path.to_string_lossy().to_string(),
-        pin: true,
-        expected_sha256: None,
-    })
+    let upload_bin = ipfs_upload_file_inner(
+        &unlocked_session,
+        IpfsUploadOptions {
+            file_path: file_bin_path.to_string_lossy().to_string(),
+            pin: true,
+            expected_sha256: None,
+        },
+    )
     .await
     .expect("Upload binario deve suceder");
     assert_eq!(upload_bin.sha256_checksum, bin_sha256);
 
-    let upload_256k = ipfs_upload_file(IpfsUploadOptions {
-        file_path: file_256k_path.to_string_lossy().to_string(),
-        pin: true,
-        expected_sha256: None,
-    })
+    let upload_256k = ipfs_upload_file_inner(
+        &unlocked_session,
+        IpfsUploadOptions {
+            file_path: file_256k_path.to_string_lossy().to_string(),
+            pin: true,
+            expected_sha256: None,
+        },
+    )
     .await
     .expect("Upload 256k deve suceder");
     assert_eq!(upload_256k.sha256_checksum, k256_sha256);
 
-    let upload_2mb = ipfs_upload_file(IpfsUploadOptions {
-        file_path: file_2mb_path.to_string_lossy().to_string(),
-        pin: true,
-        expected_sha256: None,
-    })
+    let upload_2mb = ipfs_upload_file_inner(
+        &unlocked_session,
+        IpfsUploadOptions {
+            file_path: file_2mb_path.to_string_lossy().to_string(),
+            pin: true,
+            expected_sha256: None,
+        },
+    )
     .await
     .expect("Upload 2mb deve suceder");
     assert_eq!(upload_2mb.sha256_checksum, mb2_sha256);
 
-    let pin_res = ipfs_pin_cid(IpfsPinRequest {
-        cid: upload_special.cid.clone(),
-        recursive: true,
-    })
+    let pin_res = ipfs_pin_cid_inner(
+        &unlocked_session,
+        IpfsPinRequest {
+            cid: upload_special.cid.clone(),
+            recursive: true,
+        },
+    )
     .await
     .expect("Pin do relatório especial deve suceder");
     assert!(pin_res.pinned);
@@ -3256,9 +3303,13 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         .expect("pin/ls deve suceder");
     assert_eq!(pin_ls, Some(IpfsPinType::Recursive));
 
-    let custody = ipfs_verify_cid_custody(upload_text.cid.clone(), Some(text_sha256.clone()))
-        .await
-        .expect("Verificação de custódia deve suceder");
+    let custody = ipfs_verify_cid_custody_inner(
+        &unlocked_session,
+        upload_text.cid.clone(),
+        Some(text_sha256.clone()),
+    )
+    .await
+    .expect("Verificação de custódia deve suceder");
     assert_eq!(custody.integrity, IntegrityState::Confirmed);
     assert_eq!(custody.custody, CustodyState::RecursivePin);
 
@@ -3266,12 +3317,15 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
     if dest_down1.exists() {
         let _ = fs::remove_file(&dest_down1);
     }
-    let down_res1 = ipfs_download_file(IpfsDownloadOptions {
-        cid: upload_text.cid.clone(),
-        target_path: dest_down1.to_string_lossy().to_string(),
-        expected_sha256: Some(text_sha256.clone()),
-        overwrite: false,
-    })
+    let down_res1 = ipfs_download_file_inner(
+        &unlocked_session,
+        IpfsDownloadOptions {
+            cid: upload_text.cid.clone(),
+            target_path: dest_down1.to_string_lossy().to_string(),
+            expected_sha256: Some(text_sha256.clone()),
+            overwrite: false,
+        },
+    )
     .await
     .expect("Download para novo arquivo com overwrite=false deve ter sucesso");
     assert_eq!(down_res1.recovered_sha256, text_sha256);
@@ -3280,23 +3334,29 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         fs::read(&file_text_path).unwrap()
     );
 
-    let down_res2 = ipfs_download_file(IpfsDownloadOptions {
-        cid: upload_text.cid.clone(),
-        target_path: dest_down1.to_string_lossy().to_string(),
-        expected_sha256: Some(text_sha256.clone()),
-        overwrite: true,
-    })
+    let down_res2 = ipfs_download_file_inner(
+        &unlocked_session,
+        IpfsDownloadOptions {
+            cid: upload_text.cid.clone(),
+            target_path: dest_down1.to_string_lossy().to_string(),
+            expected_sha256: Some(text_sha256.clone()),
+            overwrite: true,
+        },
+    )
     .await
     .expect("Download com overwrite=true deve ter sucesso");
     assert_eq!(down_res2.recovered_sha256, text_sha256);
 
     let fake_sha = "0000000000000000000000000000000000000000000000000000000000000000".to_string();
-    let down_err = ipfs_download_file(IpfsDownloadOptions {
-        cid: upload_text.cid.clone(),
-        target_path: dest_down1.to_string_lossy().to_string(),
-        expected_sha256: Some(fake_sha),
-        overwrite: true,
-    })
+    let down_err = ipfs_download_file_inner(
+        &unlocked_session,
+        IpfsDownloadOptions {
+            cid: upload_text.cid.clone(),
+            target_path: dest_down1.to_string_lossy().to_string(),
+            expected_sha256: Some(fake_sha),
+            overwrite: true,
+        },
+    )
     .await;
     assert!(down_err.is_err());
     assert_eq!(
@@ -3304,43 +3364,52 @@ async fn test_full_operational_kubo_homologation_lifecycle() {
         fs::read(&file_text_path).unwrap()
     );
 
-    let unpin_managed = ipfs_unpin_cid(IpfsUnpinRequest {
-        cid: upload_text.cid.clone(),
-        recursive: true,
-        force_external_unpin: false,
-        confirm_shared_repo_unpin: false,
-    })
+    let unpin_managed = ipfs_unpin_cid_inner(
+        &unlocked_session,
+        IpfsUnpinRequest {
+            cid: upload_text.cid.clone(),
+            recursive: true,
+            force_external_unpin: false,
+            confirm_shared_repo_unpin: false,
+        },
+    )
     .await
     .expect("Unpin de pin gerenciado em repo exclusivo deve ter sucesso sem confirmacao");
     assert!(unpin_managed.unpinned);
     assert!(unpin_managed.was_managed_by_devos);
 
-    let unpin_unmanaged_blocked = ipfs_unpin_cid(IpfsUnpinRequest {
-        cid: upload_special.cid.clone(),
-        recursive: true,
-        force_external_unpin: false,
-        confirm_shared_repo_unpin: false,
-    })
+    let unpin_unmanaged_blocked = ipfs_unpin_cid_inner(
+        &unlocked_session,
+        IpfsUnpinRequest {
+            cid: upload_special.cid.clone(),
+            recursive: true,
+            force_external_unpin: false,
+            confirm_shared_repo_unpin: false,
+        },
+    )
     .await;
     assert!(unpin_unmanaged_blocked.is_err());
 
-    let unpin_forced = ipfs_unpin_cid(IpfsUnpinRequest {
-        cid: upload_special.cid.clone(),
-        recursive: true,
-        force_external_unpin: true,
-        confirm_shared_repo_unpin: false,
-    })
+    let unpin_forced = ipfs_unpin_cid_inner(
+        &unlocked_session,
+        IpfsUnpinRequest {
+            cid: upload_special.cid.clone(),
+            recursive: true,
+            force_external_unpin: true,
+            confirm_shared_repo_unpin: false,
+        },
+    )
     .await
     .expect("Unpin de conteudo nao gerenciado com force_external_unpin=true deve ter sucesso");
     assert!(unpin_forced.unpinned);
 
-    let all_pins_verify = ipfs_verify_all_pins()
+    let all_pins_verify = ipfs_verify_all_pins_inner(&unlocked_session)
         .await
         .expect("Auditoria global de pins deve responder");
     assert!(all_pins_verify.total_pins_audited >= 1);
     assert_eq!(all_pins_verify.bad_nodes_count, 0);
 
-    let provs = ipfs_query_providers(upload_bin.cid.clone())
+    let provs = ipfs_query_providers_inner(&unlocked_session, upload_bin.cid.clone())
         .await
         .expect("Consulta de provedores deve executar");
     assert_eq!(provs.cid, upload_bin.cid);
@@ -3445,7 +3514,8 @@ fn test_resolve_ipfs_binary_finds_kubo_executable() {
 async fn test_daemon_control_ipc_commands_lifecycle() {
     let _guard = GlobalIpfsTestGuard::acquire().await;
     let status_before = crate::commands::get_ipfs_daemon_status().await.unwrap();
-    let stop_res = crate::commands::ipfs_stop_daemon().await;
+    let unlocked_session = unlocked_vault_session_for_test();
+    let stop_res = crate::commands::ipfs_stop_daemon_inner(&unlocked_session).await;
     assert!(
         stop_res.is_ok(),
         "ipfs_stop_daemon deve executar sem erros: {:?}",
@@ -5659,19 +5729,23 @@ async fn test_h1_f5_ipc_async_list_pins_storage_proof_and_app_shutting_down_bloc
     })
     .unwrap();
 
-    let listed = ipfs_list_managed_pins()
+    let unlocked_session = unlocked_vault_session_for_test();
+    let listed = ipfs_list_managed_pins_inner(&unlocked_session)
         .await
         .expect("XF-04a: ipfs_list_managed_pins deve retornar catálogo assíncrono");
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].name, "f5_ipc.bin");
 
     // 2. XF-05 F1: execute_storage_proof preserva contrato determinístico v1
-    let proof = execute_storage_proof(StorageProofChallenge {
-        challenge_id: "chg-f5-01".to_string(),
-        cid: "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco".to_string(),
-        server_nonce: "nonce-123".to_string(),
-        deadline_utc: "2026-12-17T01:00:00Z".to_string(),
-    })
+    let proof = execute_storage_proof_inner(
+        &unlocked_session,
+        StorageProofChallenge {
+            challenge_id: "chg-f5-01".to_string(),
+            cid: "QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco".to_string(),
+            server_nonce: "nonce-123".to_string(),
+            deadline_utc: "2026-12-17T01:00:00Z".to_string(),
+        },
+    )
     .await
     .expect("execute_storage_proof stub v1 deve manter contrato");
     assert_eq!(proof.challenge_id, "chg-f5-01");
@@ -5929,4 +6003,382 @@ fn test_bw_05_desktop_vault_capability_allows_ipfs_get_bandwidth_stats() {
             .any(|p| p.as_str() == Some("allow-ipfs-get-bandwidth-stats")),
         "capabilities/desktop-vault.json deve conter allow-ipfs-get-bandwidth-stats"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Etapa 0 — Correção Urgente de Segurança (Cadeia Ancestral, Hardlinks, Denylist & VaultSession)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn test_stage0_all_12_active_ipfs_commands_reject_locked_vault_session() {
+    let _guard = GlobalIpfsTestGuard::acquire_with_temp_catalog("devos_stage0_locked").await;
+    let locked = VaultSession::new();
+    assert!(!locked.is_unlocked());
+
+    let cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
+
+    let r1 = ipfs_upload_file_inner(
+        &locked,
+        IpfsUploadOptions {
+            file_path: "/tmp/nonexistent_stage0.txt".to_string(),
+            pin: true,
+            expected_sha256: None,
+        },
+    )
+    .await;
+    assert!(r1.is_err() && r1.unwrap_err().contains("desbloqueado"));
+
+    let r2 = ipfs_download_file_inner(
+        &locked,
+        IpfsDownloadOptions {
+            cid: cid.to_string(),
+            target_path: "/tmp/nonexistent_stage0_out.txt".to_string(),
+            expected_sha256: None,
+            overwrite: false,
+        },
+    )
+    .await;
+    assert!(r2.is_err() && r2.unwrap_err().contains("desbloqueado"));
+
+    let r3 = ipfs_pin_cid_inner(
+        &locked,
+        IpfsPinRequest {
+            cid: cid.to_string(),
+            recursive: true,
+        },
+    )
+    .await;
+    assert!(r3.is_err() && r3.unwrap_err().contains("desbloqueado"));
+
+    let r4 = ipfs_unpin_cid_inner(
+        &locked,
+        IpfsUnpinRequest {
+            cid: cid.to_string(),
+            recursive: true,
+            force_external_unpin: false,
+            confirm_shared_repo_unpin: false,
+        },
+    )
+    .await;
+    assert!(r4.is_err() && r4.unwrap_err().contains("desbloqueado"));
+
+    let r5 = ipfs_verify_cid_custody_inner(&locked, cid.to_string(), None).await;
+    assert!(r5.is_err() && r5.unwrap_err().contains("desbloqueado"));
+
+    let r6 = ipfs_verify_all_pins_inner(&locked).await;
+    assert!(r6.is_err() && r6.unwrap_err().contains("desbloqueado"));
+
+    let r7 = ipfs_list_managed_pins_inner(&locked).await;
+    assert!(r7.is_err() && r7.unwrap_err().contains("desbloqueado"));
+
+    let r8 = ipfs_query_providers_inner(&locked, cid.to_string()).await;
+    assert!(r8.is_err() && r8.unwrap_err().contains("desbloqueado"));
+
+    let r9 = execute_storage_proof_inner(
+        &locked,
+        StorageProofChallenge {
+            challenge_id: "chg-locked".to_string(),
+            cid: cid.to_string(),
+            server_nonce: "nonce-locked".to_string(),
+            deadline_utc: "2026-12-29T00:00:00Z".to_string(),
+        },
+    )
+    .await;
+    assert!(r9.is_err() && r9.unwrap_err().contains("desbloqueado"));
+
+    let r10 = ipfs_start_daemon_inner(&locked).await;
+    assert!(r10.is_err() && r10.unwrap_err().contains("desbloqueado"));
+
+    let r11 = ipfs_stop_daemon_inner(&locked).await;
+    assert!(r11.is_err() && r11.unwrap_err().contains("desbloqueado"));
+
+    let r12 = ipfs_restart_daemon_inner(&locked).await;
+    assert!(r12.is_err() && r12.unwrap_err().contains("desbloqueado"));
+
+    // Transição de desbloqueado -> bloqueado revoga acesso imediatamente
+    let transitioning = unlocked_vault_session_for_test();
+    assert!(ipfs_list_managed_pins_inner(&transitioning).await.is_ok());
+    transitioning.lock();
+    assert!(ipfs_list_managed_pins_inner(&transitioning).await.is_err());
+}
+
+#[tokio::test]
+async fn test_stage0_denylist_blocks_editions_config_dot_ipfs_ipfs_path_and_mixed_case() {
+    use crate::modules::ipfs::content::validate_user_file_path;
+
+    let _guard = GlobalIpfsTestGuard::acquire().await;
+
+    // 1. Diretórios reais resolvidos por `dirs` (data_dir, data_local_dir, config_dir, home_dir/.ipfs)
+    for base in [dirs::data_dir(), dirs::data_local_dir(), dirs::config_dir()]
+        .into_iter()
+        .flatten()
+    {
+        for edition in ["devos", "br.aspp.devos.node", "br.aspp.devos.cockpit"] {
+            for rel in [
+                "devos_vault/devos_vault.sqlite",
+                "devos_vault/devos_vault.sqlite-wal",
+                "devos_vault/devos_vault.sqlite-shm",
+                "real_estate/real_estate.sqlite",
+            ] {
+                let target = base.join(edition).join(rel);
+                assert!(
+                    validate_user_file_path(&target, true).is_err(),
+                    "Upload deveria bloquear '{}'",
+                    target.display()
+                );
+                assert!(
+                    validate_user_file_path(&target, false).is_err(),
+                    "Download deveria bloquear '{}'",
+                    target.display()
+                );
+            }
+
+            // Caixa mista (*fail-closed* mesmo em FS case-sensitive)
+            let mixed_edition = edition.to_uppercase();
+            let mixed_target = base
+                .join(mixed_edition)
+                .join("DEVOS_VAULT")
+                .join("DEVOS_VAULT.SQLITE");
+            assert!(
+                validate_user_file_path(&mixed_target, true).is_err(),
+                "Upload deveria bloquear variação de caixa '{}'",
+                mixed_target.display()
+            );
+            assert!(
+                validate_user_file_path(&mixed_target, false).is_err(),
+                "Download deveria bloquear variação de caixa '{}'",
+                mixed_target.display()
+            );
+        }
+    }
+
+    if let Some(home) = dirs::home_dir() {
+        for ipfs_dir in [".ipfs", ".IPFS"] {
+            let cfg = home.join(ipfs_dir).join("config");
+            let key = home.join(ipfs_dir).join("keystore").join("peer_key");
+            assert!(validate_user_file_path(&cfg, true).is_err());
+            assert!(validate_user_file_path(&cfg, false).is_err());
+            assert!(validate_user_file_path(&key, true).is_err());
+            assert!(validate_user_file_path(&key, false).is_err());
+        }
+    }
+
+    // 2. `$IPFS_PATH` customizado apontando para diretório temporário real com `config` e `keystore`
+    let sandbox =
+        std::env::temp_dir().join(format!("devos_stage0_ipfspath_{}", uuid::Uuid::new_v4()));
+    let custom_ipfs = sandbox.join("custom_kubo_repo");
+    let external_dir = sandbox.join("external_public");
+    std::fs::create_dir_all(custom_ipfs.join("keystore")).unwrap();
+    std::fs::create_dir_all(&external_dir).unwrap();
+
+    let ipfs_cfg = custom_ipfs.join("config");
+    let ipfs_key = custom_ipfs.join("keystore").join("self");
+    std::fs::write(&ipfs_cfg, b"{\"Identity\":{\"PrivKey\":\"secret\"}}").unwrap();
+    std::fs::write(&ipfs_key, b"ed25519-priv-bytes").unwrap();
+
+    let prev_ipfs_path = std::env::var_os("IPFS_PATH");
+    // SAFETY: serializado por `GlobalIpfsTestGuard` neste processo de testes.
+    unsafe {
+        std::env::set_var("IPFS_PATH", &custom_ipfs);
+    }
+
+    let cfg_up = validate_user_file_path(&ipfs_cfg, true);
+    let cfg_dl = validate_user_file_path(&ipfs_cfg, false);
+    let key_up = validate_user_file_path(&ipfs_key, true);
+
+    // Hardlink externo para `$IPFS_PATH/config` fora do diretório protegido também deve ser bloqueado
+    let hardlink_ipfs_cfg = external_dir.join("harmless_notes.txt");
+    std::fs::hard_link(&ipfs_cfg, &hardlink_ipfs_cfg).unwrap();
+    let hardlink_up = validate_user_file_path(&hardlink_ipfs_cfg, true);
+    let hardlink_dl = validate_user_file_path(&hardlink_ipfs_cfg, false);
+
+    // Restaura IPFS_PATH antes de qualquer assert potencialmente falho
+    unsafe {
+        match prev_ipfs_path {
+            Some(val) => std::env::set_var("IPFS_PATH", val),
+            None => std::env::remove_var("IPFS_PATH"),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&sandbox);
+
+    assert!(
+        cfg_up.is_err(),
+        "$IPFS_PATH/config upload deve ser recusado"
+    );
+    assert!(
+        cfg_dl.is_err(),
+        "$IPFS_PATH/config download deve ser recusado"
+    );
+    assert!(
+        key_up.is_err(),
+        "$IPFS_PATH/keystore/self upload deve ser recusado"
+    );
+    assert!(
+        hardlink_up.is_err(),
+        "Hardlink externo para $IPFS_PATH/config deve ser recusado via PhysicalFileId"
+    );
+    assert!(
+        hardlink_dl.is_err(),
+        "Download sobrescrevendo hardlink para $IPFS_PATH/config deve ser recusado"
+    );
+}
+
+#[tokio::test]
+async fn test_stage0_blocks_protected_files_hardlinks_intermediate_symlinks_and_fifo() {
+    use crate::modules::ipfs::content::{
+        ExtraProtectedRootsTestGuard, open_validated_upload_file, validate_user_file_path,
+    };
+
+    let _guard = GlobalIpfsTestGuard::acquire().await;
+
+    let root = std::env::temp_dir().join(format!("devos_stage0_fs_{}", uuid::Uuid::new_v4()));
+    let fake_node_data = root.join("br.aspp.devos.node");
+    let fake_cockpit_data = root.join("br.aspp.devos.cockpit");
+    let fake_dot_ipfs = root.join(".ipfs");
+    let user_workspace = root.join("user_docs");
+
+    std::fs::create_dir_all(fake_node_data.join("devos_vault")).unwrap();
+    std::fs::create_dir_all(fake_cockpit_data.join("real_estate")).unwrap();
+    std::fs::create_dir_all(fake_dot_ipfs.join("keystore")).unwrap();
+    std::fs::create_dir_all(user_workspace.join("real_sub")).unwrap();
+
+    let _roots_guard = ExtraProtectedRootsTestGuard::new(vec![
+        fake_node_data.clone(),
+        fake_cockpit_data.clone(),
+        fake_dot_ipfs.clone(),
+    ]);
+
+    let vault_db = fake_node_data
+        .join("devos_vault")
+        .join("devos_vault.sqlite");
+    let vault_wal = fake_node_data
+        .join("devos_vault")
+        .join("devos_vault.sqlite-wal");
+    let vault_shm = fake_node_data
+        .join("devos_vault")
+        .join("devos_vault.sqlite-shm");
+    let real_estate_db = fake_cockpit_data
+        .join("real_estate")
+        .join("real_estate.sqlite");
+    let dot_ipfs_cfg = fake_dot_ipfs.join("config");
+
+    for protected in [
+        &vault_db,
+        &vault_wal,
+        &vault_shm,
+        &real_estate_db,
+        &dot_ipfs_cfg,
+    ] {
+        std::fs::write(protected, b"sensitive-internal-payload").unwrap();
+        // Direto
+        assert!(validate_user_file_path(protected, true).is_err());
+        assert!(validate_user_file_path(protected, false).is_err());
+    }
+
+    // 1. Hardlinks externos apontando para devos_vault.sqlite, -wal, -shm, real_estate.sqlite e .ipfs/config
+    for (idx, protected) in [
+        &vault_db,
+        &vault_wal,
+        &vault_shm,
+        &real_estate_db,
+        &dot_ipfs_cfg,
+    ]
+    .iter()
+    .enumerate()
+    {
+        let hl_path = user_workspace.join(format!("hardlink_leak_{idx}.dat"));
+        std::fs::hard_link(protected, &hl_path).unwrap();
+        assert!(
+            open_validated_upload_file(&hl_path).is_err(),
+            "Hardlink '{}' para '{}' deve ser bloqueado por PhysicalFileId",
+            hl_path.display(),
+            protected.display()
+        );
+        assert!(
+            validate_user_file_path(&hl_path, false).is_err(),
+            "Download sobre hardlink '{}' deve ser bloqueado",
+            hl_path.display()
+        );
+    }
+
+    // 2. Arquivo regular legítimo fora da denylist funciona normalmente
+    let legit = user_workspace.join("real_sub").join("public_report.txt");
+    std::fs::write(&legit, b"public-ok").unwrap();
+    assert!(open_validated_upload_file(&legit).is_ok());
+    assert!(
+        validate_user_file_path(&user_workspace.join("real_sub").join("dl.txt"), false).is_ok()
+    );
+
+    // 3. Travessia '..' rejeitada
+    let traversal = user_workspace
+        .join("real_sub")
+        .join("..")
+        .join("real_sub")
+        .join("public_report.txt");
+    assert!(validate_user_file_path(&traversal, true).is_err());
+    assert!(validate_user_file_path(&traversal, false).is_err());
+
+    // 4. Symlink intermediário na cadeia ancestral, symlink folha e FIFO (Unix)
+    #[cfg(unix)]
+    {
+        use crate::modules::ipfs::content::open_unix_progressive_no_symlinks;
+
+        // Symlink intermediário para subdiretório legítimo (deve ser bloqueado na travessia ancestral!)
+        let intermediate_sym = user_workspace.join("sym_sub_dir");
+        std::os::unix::fs::symlink(user_workspace.join("real_sub"), &intermediate_sym).unwrap();
+        let via_intermediate_upload = intermediate_sym.join("public_report.txt");
+        let via_intermediate_download = intermediate_sym.join("new_download.txt");
+
+        assert!(
+            validate_user_file_path(&via_intermediate_upload, true).is_err(),
+            "Symlink intermediário no upload deve ser bloqueado por openat2/openat"
+        );
+        assert!(
+            validate_user_file_path(&via_intermediate_download, false).is_err(),
+            "Symlink intermediário no download deve ser bloqueado por openat2/openat"
+        );
+        assert!(
+            open_unix_progressive_no_symlinks(&via_intermediate_upload, false).is_err(),
+            "Fallback progressivo openat também deve bloquear symlink intermediário"
+        );
+        assert!(
+            open_unix_progressive_no_symlinks(&legit, false).is_ok(),
+            "Fallback progressivo openat deve aceitar caminho sem symlinks"
+        );
+
+        // Symlink intermediário apontando para devos_vault
+        let vault_dir_sym = user_workspace.join("sym_to_vault");
+        std::os::unix::fs::symlink(fake_node_data.join("devos_vault"), &vault_dir_sym).unwrap();
+        assert!(validate_user_file_path(&vault_dir_sym.join("devos_vault.sqlite"), true).is_err());
+        assert!(validate_user_file_path(&vault_dir_sym.join("injected.sqlite"), false).is_err());
+
+        // Symlink folha apontando para arquivo legítimo
+        let leaf_sym = user_workspace.join("leaf_symlink.txt");
+        std::os::unix::fs::symlink(&legit, &leaf_sym).unwrap();
+        assert!(validate_user_file_path(&leaf_sym, true).is_err());
+        assert!(validate_user_file_path(&leaf_sym, false).is_err());
+
+        // Named pipe (FIFO): deve falhar imediatamente sem travar em `open()` graças a `O_NONBLOCK`
+        let fifo_path = user_workspace.join("attack_pipe.fifo");
+        let c_fifo = std::ffi::CString::new(std::os::unix::ffi::OsStrExt::as_bytes(
+            fifo_path.as_os_str(),
+        ))
+        .unwrap();
+        let mk_rc = unsafe { libc::mkfifo(c_fifo.as_ptr(), 0o600) };
+        assert_eq!(mk_rc, 0, "mkfifo deve suceder no diretório temporário");
+        assert!(
+            open_validated_upload_file(&fifo_path).is_err(),
+            "FIFO não deve bloquear nem ser aceita como arquivo regular"
+        );
+
+        // LocalDatabase::stage_copy também rejeita symlink via libc::O_NOFOLLOW simbólico
+        let tmp_vault_dir = root.join("stage_copy_vault");
+        let local_db = crate::storage::LocalDatabase::new(tmp_vault_dir);
+        assert!(
+            local_db.stage_copy(&leaf_sym).is_err(),
+            "LocalDatabase::stage_copy deve rejeitar symlink com libc::O_NOFOLLOW"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&root);
 }
