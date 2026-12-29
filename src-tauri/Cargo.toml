@@ -53,6 +53,9 @@ ring = "0.17"
 hmac = "0.12"
 sysinfo = "0.33"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [profile.dev.package."*"]
 opt-level = 3
 
