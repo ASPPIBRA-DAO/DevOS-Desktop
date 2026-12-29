@@ -835,38 +835,64 @@ async fn test_stage2_vault_backup_native_enforces_devosvault_extension_sidecar_a
     use crate::commands::real_estate_commands::select_spreadsheet_file_with_dialog;
     use crate::commands::step_up::{MaintenanceLock, StepUpLimiter};
     use crate::commands::vault_commands::{
-        export_vault_backup_native_with_dialog, restore_vault_backup_native_with_dialog,
+        export_vault_backup_inner, export_vault_backup_native_with_dialog,
+        restore_vault_backup_inner, restore_vault_backup_native_with_dialog,
+    };
+    use crate::modules::ipfs::content::{
+        clear_runtime_app_data_dir_for_test, register_runtime_app_data_dir, validate_user_file_path,
     };
     use crate::modules::vault::VaultSession;
     use crate::modules::vault::access_control::VaultHeaderV2;
     use crate::shared::dialog_port::FakeDialogPort;
+    use std::sync::Arc;
     use zeroize::Zeroizing;
 
     let temp_dir = TestTempDir::new("stage2_vault_native");
-    let vault_db = LocalDatabase::new(temp_dir.path().join("devos_vault"));
+
+    // 0. Verifica que o `setup()` do `lib.rs` registra `app_data_dir` no boot e que `register_runtime_app_data_dir` bloqueia upload/download
+    let lib_rs = fs::read_to_string(manifest_path("src/lib.rs")).unwrap();
+    assert!(
+        lib_rs.contains("register_runtime_app_data_dir(app_data_dir.clone())"),
+        "setup() de src/lib.rs deve registrar app_data_dir na denylist logo no boot"
+    );
+    let boot_app_data = temp_dir.path().join("custom_boot_app_data");
+    fs::create_dir_all(&boot_app_data).unwrap();
+    let boot_secret = boot_app_data.join("boot_secret.sqlite");
+    fs::write(&boot_secret, b"boot-protected").unwrap();
+    register_runtime_app_data_dir(boot_app_data.clone());
+    let boot_up_blocked = validate_user_file_path(&boot_secret, true).is_err();
+    let boot_dl_blocked = validate_user_file_path(&boot_app_data.join("out.bin"), false).is_err();
+    clear_runtime_app_data_dir_for_test();
+    assert!(boot_up_blocked && boot_dl_blocked);
+
+    let vault_db = Arc::new(LocalDatabase::new(temp_dir.path().join("devos_vault")));
     MigrationManager::run_migrations(&vault_db).unwrap();
 
     let pw = "DevOS#Stage2!NativeDialog2026";
     let (header_v2, dek) = VaultHeaderV2::init(pw, "devos-desktop").unwrap();
     vault_db.save_header_v2(&header_v2).unwrap();
 
-    let session = VaultSession::new();
+    let session = Arc::new(VaultSession::new());
     let epoch = session.current_epoch();
     session
         .unlock_with_dek(epoch, Zeroizing::new(*dek))
         .unwrap();
 
-    let limiter = StepUpLimiter::default();
-    let maintenance = MaintenanceLock::default();
+    let limiter = Arc::new(StepUpLimiter::default());
+    let maintenance = Arc::new(MaintenanceLock::default());
 
     // 1. Cancelar diálogo de exportação retorna `cancelled: true, ok: false`
     let cancel_export = FakeDialogPort::new(None, None, false);
     let r_cancel = export_vault_backup_native_with_dialog(
-        &vault_db,
-        &session,
-        &limiter,
+        session.is_unlocked(),
         &cancel_export,
         pw.to_string(),
+        {
+            let db = Arc::clone(&vault_db);
+            let sess = Arc::clone(&session);
+            let lim = Arc::clone(&limiter);
+            move |p, dest| export_vault_backup_inner(&db, &sess, &lim, p, dest)
+        },
     )
     .await
     .unwrap();
@@ -876,25 +902,33 @@ async fn test_stage2_vault_backup_native_enforces_devosvault_extension_sidecar_a
     let bad_ext_dlg = FakeDialogPort::new(None, Some(temp_dir.path().join("wrong.bak")), true);
     assert!(
         export_vault_backup_native_with_dialog(
-            &vault_db,
-            &session,
-            &limiter,
+            session.is_unlocked(),
             &bad_ext_dlg,
             pw.to_string(),
+            {
+                let db = Arc::clone(&vault_db);
+                let sess = Arc::clone(&session);
+                let lim = Arc::clone(&limiter);
+                move |p, dest| export_vault_backup_inner(&db, &sess, &lim, p, dest)
+            },
         )
         .await
         .is_err()
     );
 
-    // 3. Exportação válida com `.devosvault` gera arquivo e sidecar `.manifest.json`
+    // 3. Exportação válida com `.devosvault` executa em `spawn_blocking` e gera arquivo + sidecar `.manifest.json`
     let valid_backup = temp_dir.path().join("cofre_stage2.devosvault");
     let ok_export_dlg = FakeDialogPort::new(None, Some(valid_backup.clone()), true);
     let exported = export_vault_backup_native_with_dialog(
-        &vault_db,
-        &session,
-        &limiter,
+        session.is_unlocked(),
         &ok_export_dlg,
         pw.to_string(),
+        {
+            let db = Arc::clone(&vault_db);
+            let sess = Arc::clone(&session);
+            let lim = Arc::clone(&limiter);
+            move |p, dest| export_vault_backup_inner(&db, &sess, &lim, p, dest)
+        },
     )
     .await
     .unwrap();
@@ -902,34 +936,31 @@ async fn test_stage2_vault_backup_native_enforces_devosvault_extension_sidecar_a
     let sidecar = valid_backup.with_extension("manifest.json");
     assert!(valid_backup.is_file() && sidecar.is_file());
 
-    // 4. Restauração nativa concluída com sucesso quando `.devosvault` + `.manifest.json` presentes e confirmada
+    // 4. Restauração nativa concluída em `spawn_blocking` quando `.devosvault` + `.manifest.json` presentes e confirmada
     let confirm_restore_dlg = FakeDialogPort::new(Some(valid_backup.clone()), None, true);
-    let restored = restore_vault_backup_native_with_dialog(
-        &vault_db,
-        &session,
-        &maintenance,
-        &limiter,
-        &confirm_restore_dlg,
-        pw.to_string(),
-        None,
-    )
-    .await
-    .unwrap();
+    let restored =
+        restore_vault_backup_native_with_dialog(&confirm_restore_dlg, pw.to_string(), None, {
+            let db = Arc::clone(&vault_db);
+            let sess = Arc::clone(&session);
+            let maint = Arc::clone(&maintenance);
+            let lim = Arc::clone(&limiter);
+            move |p, src| restore_vault_backup_inner(&db, &sess, &maint, &lim, p, src)
+        })
+        .await
+        .unwrap();
     assert!(!restored.cancelled && restored.ok);
 
     // 5. Se o sidecar `.manifest.json` for removido, `restore_vault_backup_native` recusa antes mesmo de pedir confirmação
     fs::remove_file(&sidecar).unwrap();
     let missing_sidecar_dlg = FakeDialogPort::new(Some(valid_backup.clone()), None, true);
     assert!(
-        restore_vault_backup_native_with_dialog(
-            &vault_db,
-            &session,
-            &maintenance,
-            &limiter,
-            &missing_sidecar_dlg,
-            pw.to_string(),
-            None,
-        )
+        restore_vault_backup_native_with_dialog(&missing_sidecar_dlg, pw.to_string(), None, {
+            let db = Arc::clone(&vault_db);
+            let sess = Arc::clone(&session);
+            let maint = Arc::clone(&maintenance);
+            let lim = Arc::clone(&limiter);
+            move |p, src| restore_vault_backup_inner(&db, &sess, &maint, &lim, p, src)
+        },)
         .await
         .is_err()
     );
