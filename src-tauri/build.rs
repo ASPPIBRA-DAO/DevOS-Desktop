@@ -24,8 +24,8 @@ const TAURI_APP_COMMANDS: &[&str] = &[
     "confirm_and_save_wallets",
     "list_stored_wallets",
     "export_authorized_secret",
-    "export_vault_backup",
-    "restore_vault_backup",
+    "export_vault_backup_native",
+    "restore_vault_backup_native",
     // Monitoramento e consultas financeiras
     "fetch_wallet_balance",
     "batch_fetch_wallet_balances",
@@ -36,8 +36,8 @@ const TAURI_APP_COMMANDS: &[&str] = &[
     // Armazenamento descentralizado e DePIN (IPFS / Kubo)
     "get_ipfs_daemon_status",
     "execute_storage_proof",
-    "ipfs_upload_file",
-    "ipfs_download_file",
+    "ipfs_publish_public",
+    "ipfs_download_public_native",
     "ipfs_pin_cid",
     "ipfs_unpin_cid",
     "ipfs_verify_cid_custody",
