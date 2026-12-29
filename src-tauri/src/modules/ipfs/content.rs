@@ -9,11 +9,13 @@
 
 use chrono::Utc;
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs::{self, File};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::task::{Context, Poll};
 use tokio::fs::File as TokioFile;
 use tokio::io::{AsyncRead, ReadBuf};
@@ -285,11 +287,68 @@ pub(crate) fn atomic_rename_noreplace(src: &Path, dst: &Path) -> std::io::Result
     }
 }
 
+/// Raiz adicional de `app_data_dir()` registrada em tempo de execução via `AppHandle`.
+static RUNTIME_APP_DATA_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+/// Registra o diretório real de dados da edição ativa resolvido por `app.path().app_data_dir()`.
+pub(crate) fn register_runtime_app_data_dir(dir: PathBuf) {
+    if dir.as_os_str().is_empty() {
+        return;
+    }
+    if let Ok(mut guard) = RUNTIME_APP_DATA_DIR.write() {
+        *guard = Some(dir);
+    }
+}
+
+#[cfg(test)]
+static TEST_EXTRA_PROTECTED_ROOTS: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
+
+/// Guard RAII exclusivo para testes que injeta raízes protegidas temporárias sem tocar em `$HOME` real.
+#[cfg(test)]
+pub(crate) struct ExtraProtectedRootsTestGuard {
+    added: Vec<PathBuf>,
+}
+
+#[cfg(test)]
+impl ExtraProtectedRootsTestGuard {
+    pub(crate) fn new(roots: Vec<PathBuf>) -> Self {
+        if let Ok(mut guard) = TEST_EXTRA_PROTECTED_ROOTS.write() {
+            for r in &roots {
+                guard.push(r.clone());
+            }
+        }
+        Self { added: roots }
+    }
+}
+
+#[cfg(test)]
+impl Drop for ExtraProtectedRootsTestGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = TEST_EXTRA_PROTECTED_ROOTS.write() {
+            guard.retain(|existing| !self.added.contains(existing));
+        }
+    }
+}
+
+const PROTECTED_DEVOS_APP_IDS: [&str; 3] = ["devos", "br.aspp.devos.node", "br.aspp.devos.cockpit"];
+
+/// Identidade física real de um arquivo aberto no sistema de arquivos (anti-hardlink / anti-TOCTOU).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum PhysicalFileId {
+    #[cfg(unix)]
+    Unix { dev: u64, ino: u64 },
+    #[cfg(target_os = "windows")]
+    Windows {
+        volume_serial: u64,
+        file_id: [u8; 16],
+    },
+}
+
 /// Resolve um caminho possivelmente ainda inexistente canonicalizando o ancestral existente mais profundo
 /// e anexando os componentes restantes (compatível com prefixo `\\?\` no Windows e diretórios futuros).
 fn canonicalize_deepest_existing_ancestor(path: &Path) -> std::io::Result<PathBuf> {
     let mut existing = path;
-    let mut suffix = Vec::<std::ffi::OsString>::new();
+    let mut suffix = Vec::<OsString>::new();
     while !existing.exists() {
         let Some(name) = existing.file_name() else {
             break;
@@ -307,102 +366,1179 @@ fn canonicalize_deepest_existing_ancestor(path: &Path) -> std::io::Result<PathBu
     Ok(base)
 }
 
-/// Valida fronteira de segurança v1 para caminhos de arquivo informados via IPC (`upload_file` / `download_file`).
-///
-/// Regras:
-/// - Rejeita `Component::ParentDir` (`..`).
-/// - Bloqueia acesso a `$APP_DATA_DIR/devos` (cofre, catálogo `managed-pins.json`, chaves e repositório dedicado).
-/// - Em upload (`is_upload == true`): exige arquivo regular e rejeita symlink direto no alvo (`symlink_metadata`).
-/// - Em download (`is_upload == false`): rejeita symlink direto no destino (mesmo com `overwrite = true`),
-///   sem bloquear symlinks legítimos em diretórios ancestrais do SO (ex.: `/tmp -> /private/tmp` no macOS).
-///
-/// **Limitação TOCTOU conhecida (fronteira v1):** esta guarda atende ao modelo de ameaça v1 (WebView comprometida
-/// tentando acessar caminhos arbitrários, symlinks ou dados internos sem atacante local simultâneo correndo
-/// contra o filesystem), mas mantém janela TOCTOU residual entre a validação e o `open()`/`rename`. A eliminação
-/// completa dessa janela pertence à Fase 2 (`XF-02 F2`: picker nativo + handles/tokens efêmeros).
-pub(crate) fn validate_user_file_path(path: &Path, is_upload: bool) -> Result<(), String> {
+/// Normaliza segmentos de caminho removendo prefixos verbatim do Windows (`\\?\`, `\\?\UNC\`)
+/// para permitir comparação componente a componente *case-exact* e *case-folded*.
+fn normalized_comparable_segments(path: &Path) -> Vec<String> {
+    let raw = path.to_string_lossy();
+    let cleaned: String = if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        raw.into_owned()
+    };
+
+    let mut segments = Vec::new();
+    for comp in Path::new(&cleaned).components() {
+        match comp {
+            Component::Prefix(p) => {
+                segments.push(p.as_os_str().to_string_lossy().into_owned());
+            }
+            Component::RootDir => {
+                segments.push("/".to_string());
+            }
+            Component::Normal(s) => {
+                segments.push(s.to_string_lossy().into_owned());
+            }
+            Component::CurDir => {}
+            Component::ParentDir => {
+                segments.push("..".to_string());
+            }
+        }
+    }
+    segments
+}
+
+/// Verifica de forma *fail-closed* se `candidate` está contido em `root` por correspondência
+/// exata de bytes/componentes OU por correspondência *case-folded* Unicode/ASCII.
+fn path_starts_with_fail_closed(candidate: &Path, root: &Path) -> bool {
+    if root.as_os_str().is_empty() {
+        return false;
+    }
+    if candidate.starts_with(root) {
+        return true;
+    }
+    let cand_segs = normalized_comparable_segments(candidate);
+    let root_segs = normalized_comparable_segments(root);
+    if root_segs.is_empty() || cand_segs.len() < root_segs.len() {
+        return false;
+    }
+    root_segs
+        .iter()
+        .zip(cand_segs.iter())
+        .all(|(r, c)| r == c || r.to_lowercase() == c.to_lowercase())
+}
+
+fn is_path_in_protected_roots(candidate: &Path, roots: &[PathBuf]) -> bool {
+    roots
+        .iter()
+        .any(|root| path_starts_with_fail_closed(candidate, root))
+}
+
+fn push_root_with_canonical_variant(out: &mut Vec<PathBuf>, root: PathBuf) {
+    if root.as_os_str().is_empty() {
+        return;
+    }
+    if let Ok(canon) = canonicalize_deepest_existing_ancestor(&root)
+        && !out.contains(&canon)
+    {
+        out.push(canon);
+    }
+    if !out.contains(&root) {
+        out.push(root);
+    }
+}
+
+/// Constrói a denylist completa de diretórios internos protegidos do DevOS (Node + Cockpit + legado)
+/// e do Kubo/IPFS (`~/.ipfs` e `$IPFS_PATH`).
+pub(crate) fn collect_protected_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+
+    for base in [dirs::data_dir(), dirs::data_local_dir(), dirs::config_dir()]
+        .into_iter()
+        .flatten()
+    {
+        for app_id in PROTECTED_DEVOS_APP_IDS {
+            push_root_with_canonical_variant(&mut roots, base.join(app_id));
+        }
+    }
+
+    if let Ok(guard) = RUNTIME_APP_DATA_DIR.read()
+        && let Some(ref runtime_dir) = *guard
+    {
+        push_root_with_canonical_variant(&mut roots, runtime_dir.clone());
+    }
+
+    if let Some(home) = dirs::home_dir() {
+        push_root_with_canonical_variant(&mut roots, home.join(".ipfs"));
+    }
+
+    if let Some(ipfs_env) = std::env::var_os("IPFS_PATH")
+        && !ipfs_env.is_empty()
+    {
+        let env_path = PathBuf::from(ipfs_env);
+        let abs_env = if env_path.is_absolute() {
+            env_path
+        } else if let Ok(cwd) = std::env::current_dir() {
+            cwd.join(env_path)
+        } else {
+            env_path
+        };
+        push_root_with_canonical_variant(&mut roots, abs_env);
+    }
+
+    #[cfg(test)]
+    if let Ok(guard) = TEST_EXTRA_PROTECTED_ROOTS.read() {
+        for extra in guard.iter() {
+            push_root_with_canonical_variant(&mut roots, extra.clone());
+        }
+    }
+
+    roots
+}
+
+fn is_sensitive_protected_filename(name_lower: &str) -> bool {
+    name_lower.starts_with("devos_vault.sqlite")
+        || name_lower.starts_with("real_estate.sqlite")
+        || name_lower.starts_with("storage.sqlite")
+        || (name_lower.starts_with("storage-header") && name_lower.contains(".json"))
+        || name_lower.starts_with("backup-manifest.json")
+        || name_lower.starts_with("swap-journal.json")
+        || name_lower.starts_with("managed-pins.json")
+        || name_lower == "config"
+        || name_lower == "swarm.key"
+        || name_lower == "api"
+}
+
+#[cfg(unix)]
+fn physical_file_id_from_file(file: &File) -> std::io::Result<PhysicalFileId> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = file.metadata()?;
+    Ok(PhysicalFileId::Unix {
+        dev: meta.dev(),
+        ino: meta.ino(),
+    })
+}
+
+#[cfg(unix)]
+fn physical_file_id_from_existing_regular_no_follow(path: &Path) -> Option<PhysicalFileId> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = fs::symlink_metadata(path).ok()?;
+    if !meta.file_type().is_file() {
+        return None;
+    }
+    Some(PhysicalFileId::Unix {
+        dev: meta.dev(),
+        ino: meta.ino(),
+    })
+}
+
+#[cfg(target_os = "windows")]
+mod win_fs_guard {
+    use super::{File, Path, PathBuf, PhysicalFileId, encode_wide_nul_checked};
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
+
+    const GENERIC_READ: u32 = 0x8000_0000;
+    const FILE_SHARE_READ: u32 = 0x0000_0001;
+    const FILE_SHARE_WRITE: u32 = 0x0000_0002;
+    const FILE_SHARE_DELETE: u32 = 0x0000_0004;
+    const OPEN_EXISTING: u32 = 3;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x0000_0010;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+    const FILE_TYPE_DISK: u32 = 0x0001;
+    const VOLUME_NAME_DOS: u32 = 0x0;
+    const FILE_ID_INFO_CLASS: i32 = 18;
+
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct ByHandleFileInformation {
+        dwFileAttributes: u32,
+        ftCreationTimeLow: u32,
+        ftCreationTimeHigh: u32,
+        ftLastAccessTimeLow: u32,
+        ftLastAccessTimeHigh: u32,
+        ftLastWriteTimeLow: u32,
+        ftLastWriteTimeHigh: u32,
+        dwVolumeSerialNumber: u32,
+        nFileSizeHigh: u32,
+        nFileSizeLow: u32,
+        nNumberOfLinks: u32,
+        nFileIndexHigh: u32,
+        nFileIndexLow: u32,
+    }
+
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct WinFileIdInfo {
+        VolumeSerialNumber: u64,
+        FileId: [u8; 16],
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateFileW(
+            lpFileName: *const u16,
+            dwDesiredAccess: u32,
+            dwShareMode: u32,
+            lpSecurityAttributes: *const std::ffi::c_void,
+            dwCreationDisposition: u32,
+            dwFlagsAndAttributes: u32,
+            hTemplateFile: RawHandle,
+        ) -> RawHandle;
+
+        fn GetFileInformationByHandle(
+            hFile: RawHandle,
+            lpFileInformation: *mut ByHandleFileInformation,
+        ) -> i32;
+
+        fn GetFileInformationByHandleEx(
+            hFile: RawHandle,
+            FileInformationClass: i32,
+            lpFileInformation: *mut std::ffi::c_void,
+            dwBufferSize: u32,
+        ) -> i32;
+
+        fn GetFinalPathNameByHandleW(
+            hFile: RawHandle,
+            lpszFilePath: *mut u16,
+            cchFilePath: u32,
+            dwFlags: u32,
+        ) -> u32;
+
+        fn GetFileType(hFile: RawHandle) -> u32;
+    }
+
+    fn is_invalid_handle(h: RawHandle) -> bool {
+        h.is_null() || (h as isize) == -1
+    }
+
+    fn open_raw_handle_no_reparse(
+        path: &Path,
+        desired_access: u32,
+        backup_semantics: bool,
+    ) -> std::io::Result<OwnedHandle> {
+        let wide = encode_wide_nul_checked(path.as_os_str().encode_wide())?;
+        let mut flags = FILE_FLAG_OPEN_REPARSE_POINT;
+        if backup_semantics {
+            flags |= FILE_FLAG_BACKUP_SEMANTICS;
+        }
+        // SAFETY: `wide` é UTF-16 NUL-terminado sem zeros internos.
+        let raw = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                desired_access,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                flags,
+                std::ptr::null_mut(),
+            )
+        };
+        if is_invalid_handle(raw) {
+            return Err(std::io::Error::last_os_error());
+        }
+        // SAFETY: `raw` foi validado como handle aberto válido retornado por `CreateFileW`.
+        Ok(unsafe { OwnedHandle::from_raw_handle(raw) })
+    }
+
+    fn query_basic_info(handle: RawHandle) -> std::io::Result<ByHandleFileInformation> {
+        let mut info = std::mem::MaybeUninit::<ByHandleFileInformation>::zeroed();
+        // SAFETY: `handle` é válido e `info` aponta para struct `ByHandleFileInformation` alinhada.
+        let ok = unsafe { GetFileInformationByHandle(handle, info.as_mut_ptr()) };
+        if ok == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        // SAFETY: `GetFileInformationByHandle` retornou sucesso != 0 inicializando `info`.
+        Ok(unsafe { info.assume_init() })
+    }
+
+    pub(super) fn physical_id_from_handle(handle: RawHandle) -> std::io::Result<PhysicalFileId> {
+        let mut id_info = WinFileIdInfo {
+            VolumeSerialNumber: 0,
+            FileId: [0u8; 16],
+        };
+        // SAFETY: `id_info` possui layout C compatível com `FILE_ID_INFO` (24 bytes).
+        let ok_ex = unsafe {
+            GetFileInformationByHandleEx(
+                handle,
+                FILE_ID_INFO_CLASS,
+                (&mut id_info as *mut WinFileIdInfo).cast::<std::ffi::c_void>(),
+                std::mem::size_of::<WinFileIdInfo>() as u32,
+            )
+        };
+        if ok_ex != 0 {
+            return Ok(PhysicalFileId::Windows {
+                volume_serial: id_info.VolumeSerialNumber,
+                file_id: id_info.FileId,
+            });
+        }
+
+        let basic = query_basic_info(handle)?;
+        let mut fallback_id = [0u8; 16];
+        fallback_id[0..4].copy_from_slice(&basic.nFileIndexLow.to_le_bytes());
+        fallback_id[4..8].copy_from_slice(&basic.nFileIndexHigh.to_le_bytes());
+        Ok(PhysicalFileId::Windows {
+            volume_serial: u64::from(basic.dwVolumeSerialNumber),
+            file_id: fallback_id,
+        })
+    }
+
+    pub(super) fn query_final_path_by_handle(handle: RawHandle) -> std::io::Result<PathBuf> {
+        let mut buf = vec![0u16; 512];
+        // SAFETY: `buf` possui capacidade `buf.len()` em `u16`.
+        let len = unsafe {
+            GetFinalPathNameByHandleW(handle, buf.as_mut_ptr(), buf.len() as u32, VOLUME_NAME_DOS)
+        };
+        if len == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        if (len as usize) >= buf.len() {
+            buf.resize((len as usize) + 1, 0);
+            // SAFETY: buffer redimensionado para comportar `len + 1` unidades UTF-16.
+            let len2 = unsafe {
+                GetFinalPathNameByHandleW(
+                    handle,
+                    buf.as_mut_ptr(),
+                    buf.len() as u32,
+                    VOLUME_NAME_DOS,
+                )
+            };
+            if len2 == 0 || (len2 as usize) >= buf.len() {
+                return Err(std::io::Error::last_os_error());
+            }
+            return Ok(PathBuf::from(std::ffi::OsString::from_wide(
+                &buf[..len2 as usize],
+            )));
+        }
+        Ok(PathBuf::from(std::ffi::OsString::from_wide(
+            &buf[..len as usize],
+        )))
+    }
+
+    pub(super) fn verify_ancestor_chain_no_reparse(dir_path: &Path) -> Result<PathBuf, String> {
+        let mut chain = Vec::new();
+        let mut cur = Some(dir_path);
+        while let Some(p) = cur {
+            if p.as_os_str().is_empty() {
+                break;
+            }
+            chain.push(p.to_path_buf());
+            cur = p.parent().filter(|parent| *parent != p);
+        }
+        chain.reverse();
+
+        let mut deepest_final_path = None;
+        for ancestor in chain {
+            let handle = open_raw_handle_no_reparse(&ancestor, 0, true).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    format!(
+                        "Diretório inválido ou inexistente ('{}'): {e}",
+                        ancestor.display()
+                    )
+                } else {
+                    format!(
+                        "Falha ao validar ancestral '{}' no Windows: {e}",
+                        ancestor.display()
+                    )
+                }
+            })?;
+            let info = query_basic_info(handle.as_raw_handle()).map_err(|e| {
+                format!(
+                    "Falha ao inspecionar atributos do diretório '{}': {e}",
+                    ancestor.display()
+                )
+            })?;
+            if (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+                return Err(format!(
+                    "Acesso bloqueado: reparse point/symlink detectado no ancestral '{}'.",
+                    ancestor.display()
+                ));
+            }
+            if (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 {
+                return Err(format!(
+                    "Caminho ancestral não é um diretório válido: '{}'.",
+                    ancestor.display()
+                ));
+            }
+            deepest_final_path = Some(query_final_path_by_handle(handle.as_raw_handle()).map_err(
+                |e| {
+                    format!(
+                        "Falha ao resolver caminho final do handle '{}': {e}",
+                        ancestor.display()
+                    )
+                },
+            )?);
+        }
+
+        deepest_final_path.ok_or_else(|| "Caminho de diretório inválido.".to_string())
+    }
+
+    pub(super) fn open_validated_regular_file(
+        abs_path: &Path,
+    ) -> Result<(File, PathBuf, PhysicalFileId), String> {
+        let parent = abs_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .ok_or_else(|| format!("Caminho de arquivo inválido: '{}'", abs_path.display()))?;
+        let _ = verify_ancestor_chain_no_reparse(parent)?;
+
+        let handle = open_raw_handle_no_reparse(abs_path, GENERIC_READ, false).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                format!("Arquivo não encontrado: '{}'", abs_path.display())
+            } else {
+                format!(
+                    "Falha ao abrir arquivo '{}' com proteção anti-reparse: {e}",
+                    abs_path.display()
+                )
+            }
+        })?;
+
+        // SAFETY: `handle` é um handle aberto válido.
+        let file_type = unsafe { GetFileType(handle.as_raw_handle()) };
+        if file_type != FILE_TYPE_DISK {
+            return Err(format!(
+                "O caminho informado não é um arquivo regular em disco: '{}'",
+                abs_path.display()
+            ));
+        }
+
+        let info = query_basic_info(handle.as_raw_handle()).map_err(|e| {
+            format!(
+                "Falha ao consultar atributos do handle '{}': {e}",
+                abs_path.display()
+            )
+        })?;
+        if (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return Err(format!(
+                "Upload bloqueado: links simbólicos / reparse points não são permitidos ('{}').",
+                abs_path.display()
+            ));
+        }
+        if (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0 {
+            return Err(format!(
+                "O caminho informado não é um arquivo regular: '{}'",
+                abs_path.display()
+            ));
+        }
+
+        let final_path = query_final_path_by_handle(handle.as_raw_handle()).map_err(|e| {
+            format!(
+                "Falha ao resolver caminho final do arquivo aberto '{}': {e}",
+                abs_path.display()
+            )
+        })?;
+        let phys_id = physical_id_from_handle(handle.as_raw_handle()).map_err(|e| {
+            format!(
+                "Falha ao obter FILE_ID_INFO do arquivo aberto '{}': {e}",
+                abs_path.display()
+            )
+        })?;
+        let std_file = File::from(handle);
+        Ok((std_file, final_path, phys_id))
+    }
+
+    pub(super) fn inspect_existing_leaf_no_reparse(
+        leaf_path: &Path,
+    ) -> Result<Option<PhysicalFileId>, String> {
+        let handle = match open_raw_handle_no_reparse(leaf_path, 0, true) {
+            Ok(h) => h,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => {
+                return Err(format!(
+                    "Falha ao inspecionar destino existente '{}': {e}",
+                    leaf_path.display()
+                ));
+            }
+        };
+        let info = query_basic_info(handle.as_raw_handle()).map_err(|e| {
+            format!(
+                "Falha ao ler metadados do destino existente '{}': {e}",
+                leaf_path.display()
+            )
+        })?;
+        if (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return Err(format!(
+                "Download bloqueado: o destino é um link simbólico / reparse point ('{}').",
+                leaf_path.display()
+            ));
+        }
+        if (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0 {
+            return Err(format!(
+                "O caminho de destino é um diretório e não um arquivo: '{}'",
+                leaf_path.display()
+            ));
+        }
+        let phys_id = physical_id_from_handle(handle.as_raw_handle()).map_err(|e| {
+            format!(
+                "Falha ao consultar identidade física do destino '{}': {e}",
+                leaf_path.display()
+            )
+        })?;
+        Ok(Some(phys_id))
+    }
+
+    pub(super) fn physical_id_from_existing_regular_no_follow(
+        path: &Path,
+    ) -> Option<PhysicalFileId> {
+        let handle = open_raw_handle_no_reparse(path, 0, false).ok()?;
+        // SAFETY: `handle` válido.
+        if unsafe { GetFileType(handle.as_raw_handle()) } != FILE_TYPE_DISK {
+            return None;
+        }
+        let info = query_basic_info(handle.as_raw_handle()).ok()?;
+        if (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) != 0
+        {
+            return None;
+        }
+        physical_id_from_handle(handle.as_raw_handle()).ok()
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn physical_file_id_from_existing_regular_no_follow(path: &Path) -> Option<PhysicalFileId> {
+    win_fs_guard::physical_id_from_existing_regular_no_follow(path)
+}
+
+/// Coleta as identidades físicas (`(dev, ino)` no Unix; `FILE_ID_INFO` 128 bits no Windows)
+/// de todos os arquivos internos sensíveis existentes do DevOS e do Kubo/IPFS para impedir
+/// publicação ou sobrescrita via *hardlinks* externos.
+pub(crate) fn collect_protected_physical_file_ids(roots: &[PathBuf]) -> HashSet<PhysicalFileId> {
+    let mut ids = HashSet::new();
+    let mut record_file = |candidate: &Path| {
+        if let Some(id) = physical_file_id_from_existing_regular_no_follow(candidate) {
+            ids.insert(id);
+        }
+    };
+
+    let scan_dir = |dir: &Path, all_files: bool, record: &mut dyn FnMut(&Path)| {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let entry_path = entry.path();
+            if all_files {
+                record(&entry_path);
+            } else if let Some(name) = entry_path.file_name() {
+                let lower = name.to_string_lossy().to_lowercase();
+                if is_sensitive_protected_filename(&lower) {
+                    record(&entry_path);
+                }
+            }
+        }
+    };
+
+    for root in roots {
+        for exact in [
+            "config",
+            "swarm.key",
+            "api",
+            "storage-header.bak.json",
+            "backup-manifest.json",
+            "swap-journal.json",
+            "managed-pins.json",
+        ] {
+            record_file(&root.join(exact));
+        }
+
+        scan_dir(root, false, &mut record_file);
+        scan_dir(&root.join("devos_vault"), true, &mut record_file);
+        scan_dir(&root.join("real_estate"), true, &mut record_file);
+        scan_dir(&root.join("db"), true, &mut record_file);
+        scan_dir(&root.join("db").join("backups"), true, &mut record_file);
+        scan_dir(&root.join("ipfs"), false, &mut record_file);
+        scan_dir(&root.join("keystore"), true, &mut record_file);
+        scan_dir(&root.join("ipfs").join("keystore"), true, &mut record_file);
+    }
+
+    ids
+}
+
+/// Converte um caminho de entrada em caminho absoluto normalizado sem `..`, recusando
+/// caminhos vazios, travessia `Component::ParentDir` e pseudo-filesystems do kernel.
+fn prepare_clean_absolute_path(path: &Path) -> Result<PathBuf, String> {
     if path.as_os_str().is_empty() {
         return Err("Caminho de arquivo vazio não é permitido.".to_string());
     }
-    if path
-        .components()
-        .any(|c| matches!(c, std::path::Component::ParentDir))
-    {
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
         return Err(format!(
             "Caminho inválido: travessia de diretório ('..') não é permitida ('{}').",
             path.display()
         ));
     }
 
-    let devos_dir_canon = dirs::data_dir()
-        .map(|d| d.join("devos"))
-        .and_then(|d| canonicalize_deepest_existing_ancestor(&d).ok());
+    let joined = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|e| format!("Falha ao resolver diretório de trabalho atual: {e}"))?
+            .join(path)
+    };
 
-    if is_upload {
-        let meta = fs::symlink_metadata(path).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                format!("Arquivo não encontrado: '{}'", path.display())
-            } else {
-                format!(
-                    "Falha ao inspecionar arquivo '{}' para upload: {e}",
+    let mut clean = PathBuf::new();
+    for comp in joined.components() {
+        match comp {
+            Component::ParentDir => {
+                return Err(format!(
+                    "Caminho inválido: travessia de diretório ('..') não é permitida ('{}').",
                     path.display()
-                )
+                ));
             }
+            Component::CurDir => {}
+            other => clean.push(other.as_os_str()),
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        for forbidden_virtual in ["/proc", "/sys", "/dev"] {
+            if clean.starts_with(forbidden_virtual) {
+                return Err(format!(
+                    "Acesso bloqueado a pseudo-filesystem do sistema ('{}').",
+                    path.display()
+                ));
+            }
+        }
+    }
+
+    Ok(clean)
+}
+
+#[cfg(unix)]
+fn is_unix_symlink_open_errno(raw: Option<i32>) -> bool {
+    match raw {
+        Some(code) if code == libc::ELOOP => true,
+        #[cfg(any(
+            target_os = "macos",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "openbsd",
+            target_os = "dragonfly"
+        ))]
+        Some(code) if code == libc::EFTYPE => true,
+        #[cfg(any(target_os = "freebsd", target_os = "dragonfly"))]
+        Some(code) if code == libc::EMLINK => true,
+        _ => false,
+    }
+}
+
+#[cfg(unix)]
+fn is_entry_symlink_at(dir_fd: std::os::fd::RawFd, c_name: &std::ffi::CStr) -> bool {
+    let mut st = std::mem::MaybeUninit::<libc::stat>::zeroed();
+    // SAFETY: `dir_fd` é descritor aberto válido, `c_name` é NUL-terminada e `st` é alinhada.
+    let rc = unsafe {
+        libc::fstatat(
+            dir_fd,
+            c_name.as_ptr(),
+            st.as_mut_ptr(),
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    };
+    if rc != 0 {
+        return false;
+    }
+    // SAFETY: `fstatat` retornou 0 inicializando `st`.
+    let st = unsafe { st.assume_init() };
+    (st.st_mode & libc::S_IFMT) == libc::S_IFLNK
+}
+
+#[cfg(target_os = "macos")]
+fn normalize_macos_root_system_alias(abs_path: &Path) -> PathBuf {
+    use std::os::unix::fs::MetadataExt;
+    for alias in ["tmp", "var", "etc"] {
+        let prefix = Path::new("/").join(alias);
+        if let Ok(rest) = abs_path.strip_prefix(&prefix)
+            && let Ok(meta) = fs::symlink_metadata(&prefix)
+            && meta.file_type().is_symlink()
+            && meta.uid() == 0
+        {
+            let mut resolved = PathBuf::from("/private").join(alias);
+            if !rest.as_os_str().is_empty() {
+                resolved.push(rest);
+            }
+            return resolved;
+        }
+    }
+    abs_path.to_path_buf()
+}
+
+/// Caminhada progressiva componente a componente via `openat(..., O_NOFOLLOW | O_CLOEXEC)` a partir de `/`.
+/// Utilizada no macOS e como fallback em kernels Linux sem `SYS_openat2` (`ENOSYS`).
+#[cfg(unix)]
+pub(crate) fn open_unix_progressive_no_symlinks(
+    abs_path: &Path,
+    expect_directory: bool,
+) -> Result<std::os::fd::OwnedFd, String> {
+    use std::ffi::CString;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
+
+    #[cfg(target_os = "macos")]
+    let effective_abs = normalize_macos_root_system_alias(abs_path);
+    #[cfg(not(target_os = "macos"))]
+    let effective_abs = abs_path.to_path_buf();
+
+    // SAFETY: literal NUL-terminado `"/"\0`.
+    let raw_root = unsafe {
+        libc::open(
+            c"/".as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+        )
+    };
+    if raw_root < 0 {
+        return Err(format!(
+            "Falha ao abrir descritor raiz '/' para travessia segura: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: `raw_root >= 0` validado acima.
+    let mut cur_fd = unsafe { OwnedFd::from_raw_fd(raw_root) };
+
+    let mut normal_segments = Vec::new();
+    for comp in effective_abs.components() {
+        if let Component::Normal(seg) = comp {
+            normal_segments.push(seg);
+        }
+    }
+
+    if normal_segments.is_empty() {
+        if expect_directory {
+            return Ok(cur_fd);
+        }
+        return Err(format!(
+            "O caminho informado não é um arquivo regular: '{}'",
+            abs_path.display()
+        ));
+    }
+
+    for seg in &normal_segments[..normal_segments.len() - 1] {
+        let c_seg = CString::new(seg.as_bytes()).map_err(|_| {
+            "Caminho contém byte nulo interno em componente de diretório.".to_string()
         })?;
-        if meta.file_type().is_symlink() {
-            return Err(format!(
-                "Upload bloqueado: links simbólicos não são permitidos ('{}').",
-                path.display()
-            ));
-        }
-        if !meta.file_type().is_file() {
-            return Err(format!(
-                "O caminho informado não é um arquivo regular: '{}'",
-                path.display()
-            ));
-        }
-        let canon_path = path.canonicalize().map_err(|e| {
-            format!(
-                "Falha ao resolver caminho canônico de '{}': {e}",
-                path.display()
+        // SAFETY: `cur_fd` aberto e `c_seg` NUL-terminada.
+        let next_raw = unsafe {
+            libc::openat(
+                cur_fd.as_raw_fd(),
+                c_seg.as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
             )
-        })?;
-        if let Some(ref devos_dir) = devos_dir_canon
-            && canon_path.starts_with(devos_dir)
+        };
+        if next_raw < 0 {
+            let err = std::io::Error::last_os_error();
+            if is_unix_symlink_open_errno(err.raw_os_error())
+                || is_entry_symlink_at(cur_fd.as_raw_fd(), &c_seg)
+            {
+                return Err(format!(
+                    "Acesso bloqueado: link simbólico intermediário não é permitido ('{}').",
+                    abs_path.display()
+                ));
+            }
+            if err.kind() == std::io::ErrorKind::NotFound {
+                return Err(if expect_directory {
+                    format!(
+                        "Diretório de destino inválido ou inexistente ('{}'): {err}",
+                        abs_path.display()
+                    )
+                } else {
+                    format!("Arquivo não encontrado: '{}'", abs_path.display())
+                });
+            }
+            return Err(format!(
+                "Falha na travessia segura de diretório em '{}': {err}",
+                abs_path.display()
+            ));
+        }
+        // SAFETY: `next_raw >= 0` validado acima.
+        cur_fd = unsafe { OwnedFd::from_raw_fd(next_raw) };
+    }
+
+    let leaf = normal_segments[normal_segments.len() - 1];
+    let c_leaf = CString::new(leaf.as_bytes())
+        .map_err(|_| "Caminho contém byte nulo interno no nome do arquivo.".to_string())?;
+    let leaf_flags = if expect_directory {
+        libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC
+    } else {
+        libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK
+    };
+
+    // SAFETY: `cur_fd` aberto e `c_leaf` NUL-terminada.
+    let leaf_raw = unsafe { libc::openat(cur_fd.as_raw_fd(), c_leaf.as_ptr(), leaf_flags) };
+    if leaf_raw < 0 {
+        let err = std::io::Error::last_os_error();
+        if is_unix_symlink_open_errno(err.raw_os_error())
+            || is_entry_symlink_at(cur_fd.as_raw_fd(), &c_leaf)
         {
             return Err(format!(
-                "Acesso bloqueado ao diretório interno protegido do DevOS ('{}').",
-                path.display()
+                "Acesso bloqueado: links simbólicos não são permitidos ('{}').",
+                abs_path.display()
+            ));
+        }
+        if err.kind() == std::io::ErrorKind::NotFound {
+            return Err(if expect_directory {
+                format!(
+                    "Diretório de destino inválido ou inexistente ('{}'): {err}",
+                    abs_path.display()
+                )
+            } else {
+                format!("Arquivo não encontrado: '{}'", abs_path.display())
+            });
+        }
+        return Err(format!(
+            "Falha ao abrir '{}' com proteção O_NOFOLLOW: {err}",
+            abs_path.display()
+        ));
+    }
+
+    // SAFETY: `leaf_raw >= 0` validado acima.
+    let leaf_fd = unsafe { OwnedFd::from_raw_fd(leaf_raw) };
+    finalize_unix_opened_fd(leaf_fd, abs_path, expect_directory)
+}
+
+#[cfg(unix)]
+fn finalize_unix_opened_fd(
+    fd: std::os::fd::OwnedFd,
+    abs_path: &Path,
+    expect_directory: bool,
+) -> Result<std::os::fd::OwnedFd, String> {
+    use std::os::fd::AsRawFd;
+
+    let mut st = std::mem::MaybeUninit::<libc::stat>::zeroed();
+    // SAFETY: `fd` válido e `st` alinhado.
+    let rc = unsafe { libc::fstat(fd.as_raw_fd(), st.as_mut_ptr()) };
+    if rc != 0 {
+        return Err(format!(
+            "Falha ao inspecionar metadados do descritor aberto '{}': {}",
+            abs_path.display(),
+            std::io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: `fstat` retornou 0 inicializando `st`.
+    let st = unsafe { st.assume_init() };
+    let mode_type = st.st_mode & libc::S_IFMT;
+
+    if expect_directory {
+        if mode_type != libc::S_IFDIR {
+            return Err(format!(
+                "O caminho informado não é um diretório válido: '{}'",
+                abs_path.display()
             ));
         }
     } else {
-        if let Ok(meta) = fs::symlink_metadata(path)
-            && meta.file_type().is_symlink()
-        {
+        if mode_type != libc::S_IFREG {
             return Err(format!(
-                "Download bloqueado: o destino é um link simbólico ('{}').",
+                "O caminho informado não é um arquivo regular: '{}'",
+                abs_path.display()
+            ));
+        }
+        // Limpa `O_NONBLOCK` após confirmar `S_IFREG` (evitou bloqueio indefinido caso fosse FIFO).
+        // SAFETY: `fcntl(F_GETFL/F_SETFL)` em descritor regular válido.
+        unsafe {
+            let cur_flags = libc::fcntl(fd.as_raw_fd(), libc::F_GETFL);
+            if cur_flags >= 0 && (cur_flags & libc::O_NONBLOCK) != 0 {
+                let _ = libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, cur_flags & !libc::O_NONBLOCK);
+            }
+        }
+    }
+
+    Ok(fd)
+}
+
+#[cfg(target_os = "linux")]
+fn open_linux_no_symlinks(
+    abs_path: &Path,
+    expect_directory: bool,
+) -> Result<std::os::fd::OwnedFd, String> {
+    use std::ffi::CString;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
+
+    #[repr(C)]
+    struct OpenHow {
+        flags: u64,
+        mode: u64,
+        resolve: u64,
+    }
+
+    const RESOLVE_NO_MAGICLINKS: u64 = 0x02;
+    const RESOLVE_NO_SYMLINKS: u64 = 0x04;
+    const RESOLVE_BENEATH: u64 = 0x08;
+
+    let rel = abs_path.strip_prefix("/").unwrap_or(abs_path);
+    if rel.as_os_str().is_empty() {
+        return open_unix_progressive_no_symlinks(abs_path, expect_directory);
+    }
+
+    let c_rel = CString::new(rel.as_os_str().as_bytes())
+        .map_err(|_| "Caminho contém byte nulo interno.".to_string())?;
+
+    // SAFETY: literal NUL-terminado `"/"\0`.
+    let raw_root = unsafe {
+        libc::open(
+            c"/".as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+        )
+    };
+    if raw_root < 0 {
+        return Err(format!(
+            "Falha ao abrir raiz '/' para openat2: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: `raw_root >= 0`.
+    let root_fd = unsafe { OwnedFd::from_raw_fd(raw_root) };
+
+    let leaf_flags = if expect_directory {
+        libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC
+    } else {
+        libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK
+    };
+    let how = OpenHow {
+        flags: leaf_flags as u64,
+        mode: 0,
+        resolve: RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS | RESOLVE_BENEATH,
+    };
+
+    // SAFETY: syscall `SYS_openat2` com `root_fd` válido, `c_rel` NUL-terminada e `OpenHow` `#[repr(C)]` de 24 bytes.
+    let rc = unsafe {
+        libc::syscall(
+            libc::SYS_openat2,
+            root_fd.as_raw_fd(),
+            c_rel.as_ptr(),
+            &how as *const OpenHow,
+            std::mem::size_of::<OpenHow>(),
+        )
+    };
+
+    if rc >= 0 {
+        // SAFETY: `rc` é descritor recém-aberto válido.
+        let owned = unsafe { OwnedFd::from_raw_fd(rc as std::os::fd::RawFd) };
+        return finalize_unix_opened_fd(owned, abs_path, expect_directory);
+    }
+
+    let err = std::io::Error::last_os_error();
+    match err.raw_os_error() {
+        Some(code) if code == libc::ENOSYS || code == libc::EPERM => {
+            open_unix_progressive_no_symlinks(abs_path, expect_directory)
+        }
+        Some(code) if code == libc::ELOOP || code == libc::EXDEV => Err(format!(
+            "Acesso bloqueado: links simbólicos, magiclinks ou travessia fora da raiz não são permitidos ('{}').",
+            abs_path.display()
+        )),
+        _ if err.kind() == std::io::ErrorKind::NotFound => Err(if expect_directory {
+            format!(
+                "Diretório de destino inválido ou inexistente ('{}'): {err}",
+                abs_path.display()
+            )
+        } else {
+            format!("Arquivo não encontrado: '{}'", abs_path.display())
+        }),
+        _ => Err(format!(
+            "Falha ao abrir '{}' com proteção openat2: {err}",
+            abs_path.display()
+        )),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn query_unix_fd_kernel_path(fd: std::os::fd::RawFd) -> Result<PathBuf, String> {
+    let proc_link = format!("/proc/self/fd/{fd}");
+    fs::read_link(&proc_link)
+        .map_err(|e| format!("Falha ao validar caminho real do descritor ({proc_link}): {e}"))
+}
+
+#[cfg(target_os = "macos")]
+fn query_unix_fd_kernel_path(fd: std::os::fd::RawFd) -> Result<PathBuf, String> {
+    use std::ffi::CStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut buf = vec![0u8; (libc::PATH_MAX as usize).max(1024)];
+    // SAFETY: `fd` válido e `buf` com tamanho `PATH_MAX` para `F_GETPATH`.
+    let rc = unsafe { libc::fcntl(fd, libc::F_GETPATH, buf.as_mut_ptr().cast::<libc::c_char>()) };
+    if rc < 0 {
+        return Err(format!(
+            "Falha ao consultar F_GETPATH no descritor aberto: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let c_str = CStr::from_bytes_until_nul(&buf)
+        .map_err(|_| "F_GETPATH retornou caminho sem terminador nulo.".to_string())?;
+    Ok(PathBuf::from(std::ffi::OsStr::from_bytes(c_str.to_bytes())))
+}
+
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
+fn query_unix_fd_kernel_path(_fd: std::os::fd::RawFd) -> Result<PathBuf, String> {
+    Err(
+        "Plataforma Unix sem suporte a validação de caminho por descritor (fail-closed)."
+            .to_string(),
+    )
+}
+
+/// Abre o arquivo de origem do upload uma única vez, protegendo toda a cadeia ancestral contra symlinks/reparse points,
+/// revalidando o caminho resolvido pelo kernel contra a denylist (*case-exact* e *case-folded*) e recusando
+/// *hardlinks* para arquivos internos sensíveis via `PhysicalFileId`.
+pub(crate) fn open_validated_upload_file(path: &Path) -> Result<File, String> {
+    let abs_path = prepare_clean_absolute_path(path)?;
+    let protected_roots = collect_protected_roots();
+
+    if is_path_in_protected_roots(&abs_path, &protected_roots) {
+        return Err(format!(
+            "Acesso bloqueado ao diretório interno protegido do DevOS/IPFS ('{}').",
+            path.display()
+        ));
+    }
+
+    #[cfg(unix)]
+    let (std_file, kernel_path, phys_id) = {
+        use std::os::fd::AsRawFd;
+
+        #[cfg(target_os = "linux")]
+        let owned_fd = open_linux_no_symlinks(&abs_path, false)?;
+        #[cfg(not(target_os = "linux"))]
+        let owned_fd = open_unix_progressive_no_symlinks(&abs_path, false)?;
+
+        let kernel_path = query_unix_fd_kernel_path(owned_fd.as_raw_fd())?;
+        let std_file = File::from(owned_fd);
+        let phys_id = physical_file_id_from_file(&std_file).map_err(|e| {
+            format!(
+                "Falha ao extrair identidade física (dev, ino) de '{}': {e}",
+                path.display()
+            )
+        })?;
+        (std_file, kernel_path, phys_id)
+    };
+
+    #[cfg(target_os = "windows")]
+    let (std_file, kernel_path, phys_id) = win_fs_guard::open_validated_regular_file(&abs_path)?;
+
+    if is_path_in_protected_roots(&kernel_path, &protected_roots) {
+        return Err(format!(
+            "Acesso bloqueado ao diretório interno protegido do DevOS/IPFS ('{}').",
+            path.display()
+        ));
+    }
+
+    let protected_ids = collect_protected_physical_file_ids(&protected_roots);
+    if protected_ids.contains(&phys_id) {
+        return Err(format!(
+            "Upload bloqueado: o arquivo aponta fisicamente (hardlink) para um arquivo interno sensível protegido ('{}').",
+            path.display()
+        ));
+    }
+
+    Ok(std_file)
+}
+
+/// Valida fronteira de segurança endurecida (Etapa 0) para caminhos de upload e download.
+///
+/// Regras:
+/// - Rejeita caminhos vazios, `Component::ParentDir` (`..`) e pseudo-filesystems.
+/// - Bloqueia (*case-exact* OU *case-folded*, *fail-closed*) `data_dir`, `data_local_dir`, `config_dir`
+///   (`devos`, `br.aspp.devos.node`, `br.aspp.devos.cockpit`), `app_data_dir()`, `~/.ipfs` e `$IPFS_PATH`.
+/// - Valida toda a cadeia ancestral sem seguir symlinks/reparse points (`openat2` / `openat` progressivo + `/proc/self/fd` ou `F_GETPATH` / `GetFinalPathNameByHandleW`).
+/// - Bloqueia *hardlinks* externos para arquivos internos sensíveis via `PhysicalFileId` (`(dev, ino)` / `FILE_ID_INFO`).
+pub(crate) fn validate_user_file_path(path: &Path, is_upload: bool) -> Result<(), String> {
+    if is_upload {
+        let _file = open_validated_upload_file(path)?;
+        return Ok(());
+    }
+
+    let abs_target = prepare_clean_absolute_path(path)?;
+    let protected_roots = collect_protected_roots();
+
+    if is_path_in_protected_roots(&abs_target, &protected_roots) {
+        return Err(format!(
+            "Gravação bloqueada no diretório interno protegido do DevOS/IPFS ('{}').",
+            path.display()
+        ));
+    }
+    if let Ok(canon_approx) = canonicalize_deepest_existing_ancestor(&abs_target)
+        && is_path_in_protected_roots(&canon_approx, &protected_roots)
+    {
+        return Err(format!(
+            "Gravação bloqueada no diretório interno protegido do DevOS/IPFS ('{}').",
+            path.display()
+        ));
+    }
+
+    let parent = abs_target
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .ok_or_else(|| "Caminho de destino inválido.".to_string())?;
+    let file_name = abs_target
+        .file_name()
+        .ok_or_else(|| "Caminho de destino inválido (nome de arquivo ausente).".to_string())?;
+
+    let protected_ids = collect_protected_physical_file_ids(&protected_roots);
+
+    #[cfg(unix)]
+    {
+        use std::ffi::CString;
+        use std::os::fd::AsRawFd;
+        use std::os::unix::ffi::OsStrExt;
+
+        #[cfg(target_os = "linux")]
+        let parent_fd = open_linux_no_symlinks(parent, true)?;
+        #[cfg(not(target_os = "linux"))]
+        let parent_fd = open_unix_progressive_no_symlinks(parent, true)?;
+
+        let kernel_parent = query_unix_fd_kernel_path(parent_fd.as_raw_fd())?;
+        let kernel_target = kernel_parent.join(file_name);
+        if is_path_in_protected_roots(&kernel_target, &protected_roots) {
+            return Err(format!(
+                "Gravação bloqueada no diretório interno protegido do DevOS/IPFS ('{}').",
                 path.display()
             ));
         }
-        let parent = path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .ok_or_else(|| "Caminho de destino inválido.".to_string())?;
-        let file_name = path
-            .file_name()
-            .ok_or_else(|| "Caminho de destino inválido (nome de arquivo ausente).".to_string())?;
-        let canon_parent = parent.canonicalize().map_err(|e| {
-            format!(
-                "Diretório de destino inválido ou inexistente ('{}'): {e}",
-                parent.display()
+
+        let c_leaf = CString::new(file_name.as_bytes())
+            .map_err(|_| "Nome do arquivo de destino contém byte nulo interno.".to_string())?;
+        let mut st = std::mem::MaybeUninit::<libc::stat>::zeroed();
+        // SAFETY: `parent_fd` aberto, `c_leaf` NUL-terminada e `st` alinhado.
+        let rc = unsafe {
+            libc::fstatat(
+                parent_fd.as_raw_fd(),
+                c_leaf.as_ptr(),
+                st.as_mut_ptr(),
+                libc::AT_SYMLINK_NOFOLLOW,
             )
-        })?;
-        let canon_target = canon_parent.join(file_name);
-        if let Some(ref devos_dir) = devos_dir_canon
-            && canon_target.starts_with(devos_dir)
+        };
+        if rc == 0 {
+            // SAFETY: `fstatat` retornou 0 inicializando `st`.
+            let st = unsafe { st.assume_init() };
+            let ftype = st.st_mode & libc::S_IFMT;
+            if ftype == libc::S_IFLNK {
+                return Err(format!(
+                    "Download bloqueado: o destino é um link simbólico ('{}').",
+                    path.display()
+                ));
+            }
+            if ftype == libc::S_IFDIR {
+                return Err(format!(
+                    "O caminho de destino é um diretório e não um arquivo: '{}'",
+                    path.display()
+                ));
+            }
+            #[allow(clippy::unnecessary_cast)]
+            let existing_id = PhysicalFileId::Unix {
+                dev: st.st_dev as u64,
+                ino: st.st_ino as u64,
+            };
+            if protected_ids.contains(&existing_id) {
+                return Err(format!(
+                    "Download bloqueado: o destino aponta fisicamente (hardlink) para um arquivo interno protegido ('{}').",
+                    path.display()
+                ));
+            }
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let kernel_parent = win_fs_guard::verify_ancestor_chain_no_reparse(parent)?;
+        let kernel_target = kernel_parent.join(file_name);
+        if is_path_in_protected_roots(&kernel_target, &protected_roots) {
+            return Err(format!(
+                "Gravação bloqueada no diretório interno protegido do DevOS/IPFS ('{}').",
+                path.display()
+            ));
+        }
+        if let Some(existing_id) = win_fs_guard::inspect_existing_leaf_no_reparse(&abs_target)?
+            && protected_ids.contains(&existing_id)
         {
             return Err(format!(
-                "Gravação bloqueada no diretório interno protegido do DevOS ('{}').",
+                "Download bloqueado: o destino aponta fisicamente (hardlink) para um arquivo interno protegido ('{}').",
                 path.display()
             ));
         }
@@ -525,11 +1661,6 @@ pub async fn upload_file(
     };
 
     let path = PathBuf::from(&options.file_path);
-    let path_for_guard = path.clone();
-    tokio::task::spawn_blocking(move || validate_user_file_path(&path_for_guard, true))
-        .await
-        .map_err(|e| format!("Falha na validação de caminho do upload: {e}"))??;
-
     let file_name = match path.file_name() {
         Some(os_name) => {
             let lossy = os_name.to_string_lossy();
@@ -544,30 +1675,15 @@ pub async fn upload_file(
         None => "unnamed_file".to_string(),
     };
 
-    // 1. Abrir arquivo com Tokio e validar metadata().is_file() diretamente no handle aberto (sem TOCTOU)
-    let tokio_file = TokioFile::open(&path).await.map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            format!("Arquivo não encontrado: '{}'", path.display())
-        } else {
-            format!(
-                "Falha ao abrir arquivo '{}' para streaming assíncrono: {e}",
-                path.display()
-            )
-        }
-    })?;
+    // 1. Abrir e validar descritor único com travessia segura da cadeia ancestral + PhysicalFileId,
+    //    convertendo diretamente via `TokioFile::from_std` (zero reabertura por caminho / zero TOCTOU).
+    let path_for_open = path.clone();
+    let validated_std_file =
+        tokio::task::spawn_blocking(move || open_validated_upload_file(&path_for_open))
+            .await
+            .map_err(|e| format!("Falha na validação e abertura segura do upload: {e}"))??;
 
-    let metadata = tokio_file.metadata().await.map_err(|e| {
-        format!(
-            "Falha ao consultar metadados do arquivo aberto '{}': {e}",
-            path.display()
-        )
-    })?;
-    if !metadata.is_file() {
-        return Err(format!(
-            "O caminho informado não é um arquivo regular: '{}'",
-            path.display()
-        ));
-    }
+    let tokio_file = TokioFile::from_std(validated_std_file);
 
     let hasher_arc = Arc::new(Mutex::new(Sha256::new()));
     let total_bytes_arc = Arc::new(AtomicU64::new(0));
@@ -830,6 +1946,13 @@ pub async fn download_file(
             .to_path_buf();
 
         if overwrite {
+            // Revalida cadeia ancestral, denylist, ausência de symlink e PhysicalFileId imediatamente antes do rename.
+            if let Err(guard_err) = validate_user_file_path(&target_for_pub, false) {
+                if let Some(p) = temp_guard.take() {
+                    remove_temp_file_logged(&p);
+                }
+                return Err(guard_err);
+            }
             if let Err(e) = fs::rename(&tmp_path, &target_for_pub) {
                 if let Some(p) = temp_guard.take() {
                     remove_temp_file_logged(&p);
