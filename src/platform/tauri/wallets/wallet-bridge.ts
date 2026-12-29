@@ -1,7 +1,7 @@
 import { VaultBridge } from '../vault/vault-bridge';
 import { invokeNative, isTauriDesktop } from '../core/invoke';
-import { type VaultStatus } from '../contracts/vault-contracts';
 import { MonitoringBridge } from '../monitoring/monitoring-bridge';
+import { type VaultStatus, type VaultBackupNativeResponse } from '../contracts/vault-contracts';
 import { type BalanceQueryItem, type WalletBalanceReport } from '../contracts/monitoring-contracts';
 import {
   type StoredWallet,
@@ -21,6 +21,7 @@ export type {
   WalletBalanceReport,
   DerivedWalletPreview,
   GeneratePreviewResponse,
+  VaultBackupNativeResponse,
 };
 
 export const WalletBridge = {
@@ -89,12 +90,15 @@ export const WalletBridge = {
     return VaultBridge.unlock(masterPassword);
   },
 
-  async exportVaultBackup(masterPassword: string, destinationPath: string): Promise<number> {
-    return VaultBridge.exportBackup(masterPassword, destinationPath);
+  async exportVaultBackup(masterPassword: string): Promise<VaultBackupNativeResponse> {
+    return VaultBridge.exportBackup(masterPassword);
   },
 
-  async restoreVaultBackup(masterPassword: string, sourcePath: string): Promise<boolean> {
-    return VaultBridge.restoreBackup(masterPassword, sourcePath);
+  async restoreVaultBackup(
+    masterPassword: string,
+    backupPassword?: string
+  ): Promise<VaultBackupNativeResponse> {
+    return VaultBridge.restoreBackup(masterPassword, backupPassword);
   },
 
   async exportAuthorizedSecret(masterPassword: string, vaultId: string): Promise<string> {
