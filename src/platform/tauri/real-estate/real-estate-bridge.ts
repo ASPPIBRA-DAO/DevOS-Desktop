@@ -564,13 +564,13 @@ export const RealEstateBridge = {
   },
 
   /**
-   * Abre o seletor nativo do sistema operacional para escolha de arquivo XLSX.
+   * Abre o seletor nativo multiplataforma (`tauri-plugin-dialog` no Rust) para escolha de planilha XLSX/XLS.
    */
   async selectFile(): Promise<string | null> {
     if (isTauriDesktop()) {
       return invokeNative<string | null>('select_spreadsheet_file');
     }
 
-    return '/home/sandro/Downloads/Mapa5.xlsx';
+    return null;
   },
 };
