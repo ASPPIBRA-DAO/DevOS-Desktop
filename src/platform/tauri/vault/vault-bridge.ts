@@ -1,4 +1,12 @@
 import type {
+  RecoveryWordCheck,
+  ConfirmRecoveryKeyResponse,
+  GenerateRecoveryKeyResponse,
+  BeginRecoveryRotationResponse,
+  CancelRecoveryRotationResponse,
+  ConfirmRecoveryRotationResponse,
+} from '../storage/contracts/storage-contracts';
+import type {
   VaultStatus,
   UnlockVaultPayload,
   ExportVaultBackupPayload,
@@ -138,5 +146,53 @@ export const VaultBridge = {
       newPassword,
     };
     return invokeNative<boolean>('rotate_vault_password', { ...payload });
+  },
+
+  // --------------------------------------------------------------------
+  // Fase 2 — Storage Recovery Key (24 palavras isoladas na SMK — Node)
+  // --------------------------------------------------------------------
+
+  async generateStorageRecoveryKey(
+    masterPassword: string
+  ): Promise<GenerateRecoveryKeyResponse> {
+    return invokeNative<GenerateRecoveryKeyResponse>('vault_generate_storage_recovery_key', {
+      masterPassword,
+    });
+  },
+
+  async confirmStorageRecoveryKey(
+    sessionId: string,
+    wordChecks: RecoveryWordCheck[]
+  ): Promise<ConfirmRecoveryKeyResponse> {
+    return invokeNative<ConfirmRecoveryKeyResponse>('vault_confirm_storage_recovery_key', {
+      sessionId,
+      wordChecks,
+    });
+  },
+
+  async beginRecoveryKeyRotation(
+    masterPassword: string
+  ): Promise<BeginRecoveryRotationResponse> {
+    return invokeNative<BeginRecoveryRotationResponse>('vault_begin_recovery_key_rotation', {
+      masterPassword,
+    });
+  },
+
+  async confirmRecoveryKeyRotation(
+    rotationId: string,
+    wordChecks: RecoveryWordCheck[]
+  ): Promise<ConfirmRecoveryRotationResponse> {
+    return invokeNative<ConfirmRecoveryRotationResponse>('vault_confirm_recovery_key_rotation', {
+      rotationId,
+      wordChecks,
+    });
+  },
+
+  async cancelRecoveryKeyRotation(
+    rotationId: string
+  ): Promise<CancelRecoveryRotationResponse> {
+    return invokeNative<CancelRecoveryRotationResponse>('vault_cancel_recovery_key_rotation', {
+      rotationId,
+    });
   },
 };
