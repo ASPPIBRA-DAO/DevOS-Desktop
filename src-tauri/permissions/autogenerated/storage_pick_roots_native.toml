@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-pick-roots-native"
+description = "Enables the storage_pick_roots_native command without any pre-configured scope."
+commands.allow = ["storage_pick_roots_native"]
+
+[[permission]]
+identifier = "deny-storage-pick-roots-native"
+description = "Denies the storage_pick_roots_native command without any pre-configured scope."
+commands.deny = ["storage_pick_roots_native"]
