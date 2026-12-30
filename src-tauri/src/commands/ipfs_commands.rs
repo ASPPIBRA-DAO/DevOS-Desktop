@@ -199,10 +199,175 @@ pub(crate) async fn ipfs_publish_public_with_dialog_and_storage_inner(
         }
 
         if candidate.protection_state == "ENCRYPTED" {
-            return Err(
-                "Publicação pública de item criptografado (.devosenc) com verificação GCM dry-run será habilitada na Fase 2."
-                    .to_string(),
+            let wrapped_fek = candidate
+                .wrapped_fek_aead
+                .as_deref()
+                .ok_or_else(|| {
+                    "STORAGE_ERR_CRYPTO: wrapped_fek_aead ausente para publicação pública decifrada."
+                        .to_string()
+                })?
+                .to_string();
+            let enc_root = rt.storage_db().store_dir().join("encrypted");
+            let rel_path = candidate.blob_rel_path.clone();
+            if rel_path.contains("..") || rel_path.starts_with('/') || rel_path.starts_with('\\') {
+                return Err(
+                    "STORAGE_ERR_SECURITY: Caminho relativo inválido para blob criptografado."
+                        .to_string(),
+                );
+            }
+            let enc_path = rt.storage_db().store_dir().join(&rel_path);
+            if !enc_path.starts_with(&enc_root) {
+                return Err(
+                    "STORAGE_ERR_SECURITY: Blob criptografado fora de store/encrypted/ recusado."
+                        .to_string(),
+                );
+            }
+
+            let lease = rt.session().acquire_key_lease(session)?;
+            let storage_key = zeroize::Zeroizing::new(*lease.storage_key());
+            drop(lease);
+            let fek = crate::modules::storage_manager::stream_crypto::unwrap_fek_with_storage_key(
+                &storage_key,
+                &candidate.object_id,
+                &wrapped_fek,
+            )
+            .map_err(|e| e.to_string())?;
+
+            // PASSO 1 OBRIGATÓRIO: dry-run GCM integral sobre 100% dos blocos ANTES de abrir HTTP ao Kubo!
+            let dry_run_path = enc_path.clone();
+            let dry_run_obj_id = candidate.object_id.clone();
+            let dry_run_size = candidate.plaintext_size_bytes;
+            let dry_run_sha = candidate.plaintext_sha256.clone();
+            let dry_run_fek = zeroize::Zeroizing::new(*fek);
+            tokio::task::spawn_blocking(move || {
+                crate::modules::storage_manager::stream_crypto::verify_full_devosenc_dry_run(
+                    &dry_run_path,
+                    &dry_run_obj_id,
+                    dry_run_size,
+                    &dry_run_sha,
+                    &dry_run_fek,
+                    None,
+                )
+                .map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|e| format!("Falha na tarefa de verificação GCM dry-run: {e}"))??;
+
+            let warning_msg = format!(
+                "ATENÇÃO — PUBLICAÇÃO PÚBLICA E IRREVERSÍVEL DE ARQUIVO CRIPTOGRAFADO\n\nArquivo: {}\nTamanho em claro: {} bytes\n\nEste item está PROTEGIDO (.devosenc), mas será DECIFRADO EM MEMÓRIA e enviado SEM CRIPTOGRAFIA à rede pública IPFS. Qualquer nó com o CID poderá replicá-lo permanentemente, e desfixá-lo depois NÃO apaga cópias de terceiros. Confirma a publicação pública?",
+                candidate.display_name, candidate.plaintext_size_bytes
             );
+            let confirmed = dialog
+                .confirm_warning(
+                    "Confirmar Publicação Pública de Arquivo Criptografado",
+                    &warning_msg,
+                    "Decifrar e Publicar Publicamente",
+                    "Cancelar",
+                )
+                .await?;
+
+            if !confirmed {
+                return Ok(IpfsPublishPublicResponse {
+                    cancelled: true,
+                    publication: None,
+                });
+            }
+
+            if !client.is_alive().await {
+                return Err(
+                    "Nó IPFS (Kubo) não está em execução. Inicie o daemon antes de publicar arquivos."
+                        .to_string(),
+                );
+            }
+
+            // Streaming decifrado em RAM via tokio::io::duplex (ZERO arquivo temporário em claro no disco!)
+            let (duplex_writer, duplex_reader) = tokio::io::duplex(256 * 1024);
+            let stream_path = enc_path;
+            let stream_obj_id = candidate.object_id.clone();
+            let stream_size = candidate.plaintext_size_bytes;
+            let stream_sha = candidate.plaintext_sha256.clone();
+            let stream_fek = zeroize::Zeroizing::new(*fek);
+
+            let producer_handle = tokio::task::spawn_blocking(move || -> Result<(), String> {
+                use tokio::io::AsyncWriteExt;
+                let mut async_writer = duplex_writer;
+                let rt_handle = tokio::runtime::Handle::current();
+                crate::modules::storage_manager::stream_crypto::verify_full_devosenc_dry_run(
+                    &stream_path,
+                    &stream_obj_id,
+                    stream_size,
+                    &stream_sha,
+                    &stream_fek,
+                    Some(&mut |chunk| {
+                        rt_handle
+                            .block_on(async_writer.write_all(chunk))
+                            .map_err(|e| {
+                                crate::modules::storage_manager::stream_crypto::StorageCryptoError::Io(
+                                    format!("Canal de streaming fechado durante envio ao Kubo: {e}"),
+                                )
+                            })
+                    }),
+                )
+                .map_err(|e| e.to_string())?;
+                rt_handle
+                    .block_on(async_writer.shutdown())
+                    .map_err(|e| format!("Falha ao encerrar canal de streaming decifrado: {e}"))?;
+                Ok(())
+            });
+
+            let upload_res = crate::modules::ipfs::content::upload_decrypted_async_reader_to_kubo(
+                client,
+                duplex_reader,
+                candidate.display_name.clone(),
+                &candidate.plaintext_sha256,
+                pin,
+            )
+            .await;
+
+            let producer_res = producer_handle
+                .await
+                .map_err(|e| format!("Falha na tarefa produtora de decifragem: {e}"))?;
+
+            let uploaded = match (upload_res, producer_res) {
+                (Ok(up), Ok(())) => up,
+                (Err(err), _) | (_, Err(err)) => {
+                    if DaemonManager::is_exclusive_devos_repo().await {
+                        let _ = client.repo_gc().await;
+                    }
+                    return Err(err);
+                }
+            };
+
+            let now_utc = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+            let repo_ctx = DaemonManager::get_repo_context_with_client(client).await;
+            let pin_type = if uploaded.pinned {
+                "recursive"
+            } else {
+                "direct"
+            };
+            let _ = rt.record_public_publication(
+                session,
+                &uploaded.name,
+                &uploaded.cid,
+                &repo_ctx,
+                pin_type,
+                &uploaded.sha256_checksum,
+                uploaded.size_bytes,
+                "user_publish",
+                &now_utc,
+            );
+
+            return Ok(IpfsPublishPublicResponse {
+                cancelled: false,
+                publication: Some(PublicPublicationRecord {
+                    cid: uploaded.cid,
+                    name: uploaded.name,
+                    size_bytes: uploaded.size_bytes,
+                    sha256_checksum: uploaded.sha256_checksum,
+                    pinned: uploaded.pinned,
+                    published_at_utc: now_utc,
+                }),
+            });
         }
 
         if candidate.protection_state != "PLAIN_MANAGED" {
