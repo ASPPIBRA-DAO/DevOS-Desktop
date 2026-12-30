@@ -370,3 +370,86 @@ export interface NativeExportFileResponse {
   cancelled: boolean;
   bytesWritten?: number;
 }
+
+// ----------------------------------------------------------------------
+// DTOs dos 11 Comandos IPC Reais da Fase 3 (Google Drive, .dvss & Original)
+// ----------------------------------------------------------------------
+
+export type ConflictResolutionStrategy = 'adopt_remote' | 'publish_local';
+
+export interface ConnectProviderResponse {
+  connected: boolean;
+  accountHint: string;
+}
+
+export interface DisconnectProviderResponse {
+  disconnected: boolean;
+  softDisabled: boolean;
+}
+
+export interface SyncItemsResult {
+  syncedObjectsCount: number;
+  snapshotId?: string | null;
+  snapshotSeq?: number | null;
+  conflictDetected: boolean;
+  conflictCode?: string | null;
+}
+
+export interface ResolveConflictResult {
+  resolved: boolean;
+  resolution: ConflictResolutionStrategy;
+  backupId?: string;
+  snapshotId?: string;
+}
+
+export interface ExpireRetainedSnapshotsResult {
+  expiredSnapshotsCount: number;
+  queuedDeletionsCount: number;
+}
+
+export interface RemoveOriginalSourceResponse {
+  removed: boolean;
+  warning?: string;
+}
+
+export interface RelinkOriginalSourceResponse {
+  cancelled: boolean;
+  linked: boolean;
+}
+
+export interface RestoreBeginResponse {
+  sessionId: string;
+  accountHint: string;
+}
+
+export interface RemoteSnapshotCandidateSummary {
+  snapshotId: string;
+  remoteRef: string;
+  vaultId: string;
+  snapshotSeq: number;
+  writerDeviceHint: string;
+  writerLeaseEpoch: number;
+  createdUtc: string;
+}
+
+export interface RemoteRestoreInspectionResult {
+  vaultId: string;
+  snapshotId: string;
+  snapshotSeq: number;
+  writerDeviceHint: string;
+  writerLeaseEpoch: number;
+  createdUtc: string;
+  existingLocalWalletsOrDids: boolean;
+  candidates: RemoteSnapshotCandidateSummary[];
+}
+
+export interface RemoteRestoreExecuteResult {
+  restoredVaultId: string;
+  restoredFilesCount: number;
+  markedUnlinkedRestored: boolean;
+  downloadJobId?: string | null;
+}
+
+export interface RestoreCancelResponse {
+  cleared: boolean;
+}
