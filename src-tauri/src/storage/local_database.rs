@@ -222,6 +222,24 @@ pub struct NewWalletData {
 // Banco de dados local SQLite seguro do DevOS
 // ----------------------------------------------------------------------
 
+/// Registro singleton (`id = 1`) de `storage_vault_header` em `devos_vault.sqlite` (Migração 6)
+/// e do seu espelho atômico externo `<app_data_dir>/db/storage-header.bak.json`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StorageVaultHeaderRecord {
+    pub vault_id: String,
+    pub writer_device_id: String,
+    pub writer_lease_epoch: u64,
+    pub last_manifest_seq: u64,
+    pub wrapped_smk_by_dek: String,
+    pub smk_recovery_envelope: Option<String>,
+    pub pending_smk_recovery_envelope: Option<String>,
+    pub recovery_confirmed: bool,
+    pub created_utc: String,
+    pub updated_utc: String,
+}
+
+#[derive(Clone)]
 pub struct LocalDatabase {
     db_path: PathBuf,
 }
@@ -229,6 +247,11 @@ pub struct LocalDatabase {
 impl LocalDatabase {
     pub fn new(base_dir: PathBuf) -> Self {
         let db_path = base_dir.join("devos_vault.sqlite");
+        Self { db_path }
+    }
+
+    /// Constrói uma referência direta sobre um arquivo SQLite específico (ex.: `staged_sqlite` durante restauração).
+    pub fn from_db_file(db_path: PathBuf) -> Self {
         Self { db_path }
     }
 
@@ -1758,6 +1781,238 @@ impl LocalDatabase {
             let _ = fs::remove_file(&staged);
         }
         result
+    }
+
+    // ------------------------------------------------------------------
+    // Cabeçalho Criptográfico Isolado do Storage (`storage_vault_header` — Migração 6)
+    // ------------------------------------------------------------------
+
+    /// Resolve o caminho canônico do espelho externo `<app_data_dir>/db/storage-header.bak.json`.
+    pub fn storage_header_mirror_path(&self) -> PathBuf {
+        let vault_dir = Self::parent_directory(&self.db_path);
+        let app_root = vault_dir
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(vault_dir);
+        app_root.join("db").join("storage-header.bak.json")
+    }
+
+    /// Persiste atomicamente o espelho externo `<app_data_dir>/db/storage-header.bak.json` (`0600` / DACL protegida).
+    pub fn sync_storage_header_mirror(
+        &self,
+        header: &StorageVaultHeaderRecord,
+    ) -> Result<(), StorageError> {
+        let mirror_path = self.storage_header_mirror_path();
+        let payload = serde_json::to_vec_pretty(header).map_err(|e| {
+            StorageError::InvalidData(format!("Falha ao serializar storage-header.bak.json: {e}"))
+        })?;
+        crate::shared::fs_atomic::write_atomic_private_bytes(&mirror_path, &payload)
+            .map_err(StorageError::Io)?;
+        Ok(())
+    }
+
+    /// Lê o cabeçalho `storage_vault_header` (`id = 1`) se a tabela e a linha existirem.
+    pub fn get_storage_vault_header(
+        &self,
+    ) -> Result<Option<StorageVaultHeaderRecord>, StorageError> {
+        if !self.db_path.exists() {
+            return Ok(None);
+        }
+        let conn = self.get_connection()?;
+        let has_table: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'storage_vault_header')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_table {
+            return Ok(None);
+        }
+
+        let mut stmt = conn.prepare(
+            "SELECT vault_id, writer_device_id, writer_lease_epoch, last_manifest_seq,
+                    wrapped_smk_by_dek, smk_recovery_envelope, pending_smk_recovery_envelope,
+                    recovery_confirmed, created_utc, updated_utc
+             FROM storage_vault_header
+             WHERE id = 1",
+        )?;
+
+        let mut rows = stmt.query([])?;
+        let Some(row) = rows.next()? else {
+            return Ok(None);
+        };
+
+        let lease_epoch_i64: i64 = row.get(2)?;
+        let last_seq_i64: i64 = row.get(3)?;
+        let confirmed_i64: i64 = row.get(7)?;
+
+        let writer_lease_epoch = u64::try_from(lease_epoch_i64).map_err(|_| {
+            StorageError::InvalidData(
+                "writer_lease_epoch inválido em storage_vault_header.".to_string(),
+            )
+        })?;
+        let last_manifest_seq = u64::try_from(last_seq_i64).map_err(|_| {
+            StorageError::InvalidData(
+                "last_manifest_seq inválido em storage_vault_header.".to_string(),
+            )
+        })?;
+
+        Ok(Some(StorageVaultHeaderRecord {
+            vault_id: row.get(0)?,
+            writer_device_id: row.get(1)?,
+            writer_lease_epoch,
+            last_manifest_seq,
+            wrapped_smk_by_dek: row.get(4)?,
+            smk_recovery_envelope: row.get(5)?,
+            pending_smk_recovery_envelope: row.get(6)?,
+            recovery_confirmed: confirmed_i64 != 0,
+            created_utc: row.get(8)?,
+            updated_utc: row.get(9)?,
+        }))
+    }
+
+    /// Grava ou atualiza o singleton `storage_vault_header` (`id = 1`) dentro de transação.
+    pub fn upsert_storage_vault_header(
+        &self,
+        header: &StorageVaultHeaderRecord,
+    ) -> Result<(), StorageError> {
+        let lease_epoch_i64 = i64::try_from(header.writer_lease_epoch).map_err(|_| {
+            StorageError::InvalidData("writer_lease_epoch excede limite SQLite.".to_string())
+        })?;
+        let last_seq_i64 = i64::try_from(header.last_manifest_seq).map_err(|_| {
+            StorageError::InvalidData("last_manifest_seq excede limite SQLite.".to_string())
+        })?;
+        let confirmed_i64: i64 = if header.recovery_confirmed { 1 } else { 0 };
+
+        let mut conn = self.get_connection()?;
+        let tx = conn.transaction()?;
+        tx.execute(
+            "INSERT INTO storage_vault_header (
+                id, vault_id, writer_device_id, writer_lease_epoch, last_manifest_seq,
+                wrapped_smk_by_dek, smk_recovery_envelope, pending_smk_recovery_envelope,
+                recovery_confirmed, created_utc, updated_utc
+             ) VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(id) DO UPDATE SET
+                vault_id = excluded.vault_id,
+                writer_device_id = excluded.writer_device_id,
+                writer_lease_epoch = excluded.writer_lease_epoch,
+                last_manifest_seq = excluded.last_manifest_seq,
+                wrapped_smk_by_dek = excluded.wrapped_smk_by_dek,
+                smk_recovery_envelope = excluded.smk_recovery_envelope,
+                pending_smk_recovery_envelope = excluded.pending_smk_recovery_envelope,
+                recovery_confirmed = excluded.recovery_confirmed,
+                created_utc = excluded.created_utc,
+                updated_utc = excluded.updated_utc",
+            params![
+                header.vault_id,
+                header.writer_device_id,
+                lease_epoch_i64,
+                last_seq_i64,
+                header.wrapped_smk_by_dek,
+                header.smk_recovery_envelope,
+                header.pending_smk_recovery_envelope,
+                confirmed_i64,
+                header.created_utc,
+                header.updated_utc,
+            ],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Avança monotonicamente `last_manifest_seq` em `storage_vault_header` e sincroniza `storage-header.bak.json`.
+    pub fn advance_storage_last_manifest_seq(
+        &self,
+        new_seq: u64,
+        updated_utc: &str,
+    ) -> Result<StorageVaultHeaderRecord, StorageError> {
+        let mut header = self.get_storage_vault_header()?.ok_or_else(|| {
+            StorageError::InvalidData("storage_vault_header ainda não inicializado.".to_string())
+        })?;
+        if new_seq < header.last_manifest_seq {
+            return Err(StorageError::InvalidData(format!(
+                "LOCAL_STATE_ROLLBACK_DETECTED: tentativa de regredir last_manifest_seq ({new_seq} < {}).",
+                header.last_manifest_seq
+            )));
+        }
+        header.last_manifest_seq = new_seq;
+        header.updated_utc = updated_utc.to_string();
+        self.upsert_storage_vault_header(&header)?;
+        self.sync_storage_header_mirror(&header)?;
+        Ok(header)
+    }
+
+    /// Desencapsula a `SMK` existente (do SQLite ou do espelho `storage-header.bak.json`) ou provisiona
+    /// uma nova `SMK` de 256 bits no primeiro desbloqueio do DevOS Node.
+    pub fn ensure_or_unlock_storage_smk(
+        &self,
+        dek: &[u8; 32],
+    ) -> Result<(StorageVaultHeaderRecord, Zeroizing<[u8; 32]>), StorageError> {
+        use crate::modules::vault::encryption::{SmkSubkeys, VaultCrypto};
+
+        if let Some(existing) = self.get_storage_vault_header()? {
+            let smk = VaultCrypto::unwrap_smk_with_dek(
+                dek,
+                &existing.vault_id,
+                &existing.wrapped_smk_by_dek,
+            )
+            .map_err(|_| {
+                StorageError::InvalidData(
+                    "STORAGE_ERR_CRYPTO: Falha ao desencapsular SMK ativa com a DEK do cofre."
+                        .to_string(),
+                )
+            })?;
+            if !self.storage_header_mirror_path().is_file() {
+                let _ = self.sync_storage_header_mirror(&existing);
+            }
+            return Ok((existing, smk));
+        }
+
+        let mirror_path = self.storage_header_mirror_path();
+        if mirror_path.is_file() {
+            let raw = fs::read_to_string(&mirror_path)?;
+            let mirrored: StorageVaultHeaderRecord = serde_json::from_str(&raw).map_err(|e| {
+                StorageError::InvalidData(format!(
+                    "STORAGE_ERR_CORRUPTED_HEADER_MIRROR: storage-header.bak.json inválido: {e}"
+                ))
+            })?;
+            let smk = VaultCrypto::unwrap_smk_with_dek(
+                dek,
+                &mirrored.vault_id,
+                &mirrored.wrapped_smk_by_dek,
+            )
+            .map_err(|_| {
+                StorageError::InvalidData(
+                    "STORAGE_ERR_CRYPTO: Falha ao autenticar espelho storage-header.bak.json com a DEK atual."
+                        .to_string(),
+                )
+            })?;
+            self.upsert_storage_vault_header(&mirrored)?;
+            return Ok((mirrored, smk));
+        }
+
+        let now_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let vault_id = uuid::Uuid::new_v4().to_string();
+        let writer_device_id = uuid::Uuid::new_v4().to_string();
+        let smk = SmkSubkeys::generate_smk()
+            .map_err(|e| StorageError::InvalidData(format!("STORAGE_ERR_ENTROPY: {e}")))?;
+        let wrapped_smk_by_dek = VaultCrypto::wrap_smk_with_dek(dek, &vault_id, &smk)
+            .map_err(|e| StorageError::InvalidData(format!("STORAGE_ERR_CRYPTO: {e}")))?;
+
+        let created = StorageVaultHeaderRecord {
+            vault_id,
+            writer_device_id,
+            writer_lease_epoch: 1,
+            last_manifest_seq: 0,
+            wrapped_smk_by_dek,
+            smk_recovery_envelope: None,
+            pending_smk_recovery_envelope: None,
+            recovery_confirmed: false,
+            created_utc: now_utc.clone(),
+            updated_utc: now_utc,
+        };
+        self.upsert_storage_vault_header(&created)?;
+        self.sync_storage_header_mirror(&created)?;
+        Ok((created, smk))
     }
 }
 
