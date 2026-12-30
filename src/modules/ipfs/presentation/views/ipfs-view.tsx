@@ -46,11 +46,41 @@ export function IpfsView() {
   } = useStorageJobs();
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveAccountHint, setDriveAccountHint] = useState<string | null>(null);
+  const [asppibraConnected, setAsppibraConnected] = useState(false);
+  const [asppibraAccountHint, setAsppibraAccountHint] = useState<string | null>(null);
+  const [asppibraQuotaBytes, setAsppibraQuotaBytes] = useState(0);
   const [syncBusy, setSyncBusy] = useState(false);
 
   const hasConflictAlert = alerts.some(
     (a) => a.code === 'CONFLICT' || a.code === 'WRITER_LEASE_SUPERSEDED'
   );
+  const hasRotationPendingAlert = alerts.some((a) => a.code === 'ROTATION_SYNC_PENDING');
+
+  const handleConnectAsppibra = async () => {
+    try {
+      const res = await StorageBridge.connectAsppibraProvider(true);
+      setAsppibraConnected(res.connected);
+      setAsppibraAccountHint(res.accountHint);
+      setAsppibraQuotaBytes(res.quotaBytes ?? 0);
+      toast.success(`Armazenamento Gerenciado ASPPIBRA conectado (${res.accountHint}).`);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'Falha ao conectar ao Armazenamento ASPPIBRA.'
+      );
+    }
+  };
+
+  const handleDisconnectAsppibra = async () => {
+    try {
+      await StorageBridge.disconnectProvider('asppibra_managed', false);
+      setAsppibraConnected(false);
+      setAsppibraAccountHint(null);
+      setAsppibraQuotaBytes(0);
+      toast.info('Armazenamento Gerenciado ASPPIBRA desconectado.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao desconectar ASPPIBRA.');
+    }
+  };
 
   const handleConnectDrive = async () => {
     try {
@@ -185,6 +215,14 @@ export function IpfsView() {
         </Stack>
       </Box>
 
+      {/* Banner de rotação multi-provedor pendente */}
+      {hasRotationPendingAlert && (
+        <Alert severity="warning" sx={{ mb: 2.5 }}>
+          Rotação da Recovery Key pendente em um dos provedores conectados. A Recovery Key anterior
+          permanece ativa até confirmação integral.
+        </Alert>
+      )}
+
       {/* Banner de reconciliação Single-Writer em conflito */}
       {hasConflictAlert && (
         <Alert
@@ -234,8 +272,13 @@ export function IpfsView() {
           managedLocalFilesCount={overview?.totalFiles ?? 0}
           googleDriveConnected={driveConnected}
           googleDriveAccountHint={driveAccountHint}
+          asppibraConnected={asppibraConnected}
+          asppibraAccountHint={asppibraAccountHint}
+          asppibraQuotaBytes={asppibraQuotaBytes}
           onConnectGoogleDrive={() => void handleConnectDrive()}
           onDisconnectGoogleDrive={() => void handleDisconnectDrive()}
+          onConnectAsppibra={() => void handleConnectAsppibra()}
+          onDisconnectAsppibra={() => void handleDisconnectAsppibra()}
           onRefreshLocal={refreshDaemon}
           onSelectProvider={(providerId) => navigate(`/devos/ipfs/${providerId}`)}
         />
