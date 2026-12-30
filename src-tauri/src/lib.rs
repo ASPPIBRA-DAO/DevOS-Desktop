@@ -187,6 +187,7 @@ pub fn run() {
                 startup_error("Falha nas migrações do cofre", error)
             })?;
 
+            let vault_db_for_storage = vault_db.clone();
             if !app.manage(vault_db) {
                 let error = startup_error(
                     "Falha ao registrar o banco do cofre",
@@ -196,7 +197,9 @@ pub fn run() {
                 return Err(Box::new(error) as Box<dyn Error>);
             }
 
-            if !app.manage(modules::vault::VaultSession::new()) {
+            let vault_session = modules::vault::VaultSession::new();
+            let vault_session_for_storage = vault_session.clone();
+            if !app.manage(vault_session) {
                 let error = startup_error(
                     "Falha ao registrar a sessão do cofre",
                     "o estado VaultSession já estava registrado",
@@ -229,7 +232,10 @@ pub fn run() {
                 std::time::Duration::from_secs(15),
             );
 
-            // 3. Inicializar banco do Cadastro Imobiliário (real_estate.sqlite) exclusivamente na edição Cockpit
+            // 3. Inicialização específica por edição:
+            //    - Cockpit: inicializa `real_estate.sqlite` e JAMAIS cria nem inicializa `storage.sqlite`.
+            //    - Node (!is_cockpit): registra `StorageRuntime` (o banco SQLCipher `storage.sqlite` abre sob `SMK` no unlock)
+            //      e inicia o watchdog de bloqueio automático por inatividade (padrão 15 min).
             if is_cockpit {
                 let real_estate_dir = app_data_dir.join("real_estate");
                 let real_estate_db = storage::RealEstateDatabase::new(real_estate_dir);
@@ -244,6 +250,33 @@ pub fn run() {
                     let error = startup_error(
                         "Falha ao registrar o banco imobiliário",
                         "o estado RealEstateDatabase já estava registrado",
+                    );
+                    log::error!("[Startup] {}", error);
+                    return Err(Box::new(error) as Box<dyn Error>);
+                }
+            } else {
+                let storage_db_dir = app_data_dir.join("db");
+                let storage_store_dir = app_data_dir.join("store");
+                let event_sink = std::sync::Arc::new(
+                    modules::storage_manager::models::TauriStorageEventSink::new(
+                        app.handle().clone(),
+                    ),
+                );
+                let storage_runtime = modules::storage_manager::StorageRuntime::new_default_anchor(
+                    std::sync::Arc::new(vault_db_for_storage),
+                    storage_db_dir,
+                    storage_store_dir,
+                    event_sink,
+                );
+                storage_runtime.spawn_inactivity_watchdog(
+                    std::sync::Arc::new(vault_session_for_storage),
+                    std::time::Duration::from_secs(5),
+                );
+
+                if !app.manage(storage_runtime) {
+                    let error = startup_error(
+                        "Falha ao registrar o runtime de armazenamento",
+                        "o estado StorageRuntime já estava registrado",
                     );
                     log::error!("[Startup] {}", error);
                     return Err(Box::new(error) as Box<dyn Error>);
@@ -264,15 +297,40 @@ pub fn run() {
             commands::select_spreadsheet_file,
         ))
     } else {
-        builder.invoke_handler(app_invoke_handler!())
+        builder.invoke_handler(app_invoke_handler!(
+            commands::storage_get_status,
+            commands::storage_list_folders,
+            commands::storage_create_folder,
+            commands::storage_delete_folder,
+            commands::storage_list_files,
+            commands::storage_import_files_native,
+            commands::storage_import_new_version_native,
+            commands::storage_list_local_catalog_backups,
+            commands::storage_restore_local_catalog_backup,
+            commands::storage_list_jobs,
+            commands::storage_pause_queue,
+            commands::storage_resume_queue,
+            commands::storage_cancel_job,
+            commands::storage_retry_job,
+            commands::storage_verify_integrity,
+        ))
     };
 
     let app = builder
         .build(context)
         .expect("Falha ao construir o aplicativo Tauri do DevOS Desktop");
 
-    app.run(|_app_handle, event| {
+    app.run(|app_handle, event| {
         if matches!(event, tauri::RunEvent::Exit) {
+            if let (Some(storage_rt), Some(vault_sess)) = (
+                app_handle.try_state::<modules::storage_manager::StorageRuntime>(),
+                app_handle.try_state::<modules::vault::VaultSession>(),
+            ) {
+                let _ = tauri::async_runtime::block_on(storage_rt.lock_all_sessions(
+                    &vault_sess,
+                    modules::storage_manager::models::LockReason::Maintenance,
+                ));
+            }
             tauri::async_runtime::block_on(modules::ipfs::DaemonManager::shutdown_for_app_exit(
                 std::time::Duration::from_secs(4),
             ));
