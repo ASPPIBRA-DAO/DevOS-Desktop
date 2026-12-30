@@ -155,6 +155,8 @@ export function PdfViewerLayout({
           loadingTask = pdfjsLib.getDocument({
             data: pdfBufferCopy,
             cMapPacked: true,
+            enableXfa: false,
+            maxImageSize: 100_000_000,
           });
 
           const doc = await loadingTask.promise;
