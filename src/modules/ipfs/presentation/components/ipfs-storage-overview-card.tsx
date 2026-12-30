@@ -1,4 +1,5 @@
 import type { ManagedPinRecord } from '../../../../platform/tauri';
+import type { StorageOverview } from '../../../../platform/tauri/storage/storage-bridge';
 
 import React, { useId, useMemo } from 'react';
 import { varAlpha } from 'minimal-shared/utils';
@@ -31,6 +32,8 @@ export interface StorageCategorySummary {
 export interface IpfsStorageOverviewCardProps {
   /** Lista real de conteúdos gerenciados no IPFS (zero dados simulados) */
   files?: ManagedPinRecord[];
+  /** Agregados reais do catálogo SQLCipher (DevOS Node — Fase 1B) */
+  overview?: StorageOverview | null;
   /** Espaço total da cota real em bytes (0 quando não reportado pelo daemon) */
   totalQuotaBytes?: number;
 }
@@ -90,12 +93,13 @@ const CATEGORY_TEMPLATES: Omit<StorageCategorySummary, 'filesCount' | 'sizeBytes
 
 export function IpfsStorageOverviewCard({
   files = [],
+  overview = null,
   totalQuotaBytes = 0,
 }: IpfsStorageOverviewCardProps) {
   const theme = useTheme();
   const uid = useId().replace(/:/g, '');
 
-  const { categories, usedBytes, percent } = useMemo(() => {
+  const { categories, percent, subtitleText } = useMemo(() => {
     const grouped: Record<StorageCategorySummary['id'], { count: number; bytes: number }> = {
       images: { count: 0, bytes: 0 },
       media: { count: 0, bytes: 0 },
@@ -103,10 +107,28 @@ export function IpfsStorageOverviewCard({
       other: { count: 0, bytes: 0 },
     };
 
-    for (const file of files) {
-      const cat = classifyFileName(file.name);
-      grouped[cat].count += 1;
-      grouped[cat].bytes += file.size_bytes || 0;
+    if (overview) {
+      for (const stat of overview.categories) {
+        if (stat.category === 'photos') {
+          grouped.images.count += stat.filesCount;
+          grouped.images.bytes += stat.totalBytes;
+        } else if (stat.category === 'videos' || stat.category === 'audio') {
+          grouped.media.count += stat.filesCount;
+          grouped.media.bytes += stat.totalBytes;
+        } else if (stat.category === 'documents') {
+          grouped.documents.count += stat.filesCount;
+          grouped.documents.bytes += stat.totalBytes;
+        } else {
+          grouped.other.count += stat.filesCount;
+          grouped.other.bytes += stat.totalBytes;
+        }
+      }
+    } else {
+      for (const file of files) {
+        const cat = classifyFileName(file.name);
+        grouped[cat].count += 1;
+        grouped[cat].bytes += file.size_bytes || 0;
+      }
     }
 
     const mapped: StorageCategorySummary[] = CATEGORY_TEMPLATES.map((base) => ({
@@ -115,15 +137,21 @@ export function IpfsStorageOverviewCard({
       sizeBytes: grouped[base.id].bytes,
     }));
 
-    const used = mapped.reduce((acc, c) => acc + c.sizeBytes, 0);
+    const used = overview ? overview.totalManagedBytes : mapped.reduce((acc, c) => acc + c.sizeBytes, 0);
     const pct = totalQuotaBytes > 0 ? Math.min(100, Math.round((used / totalQuotaBytes) * 100)) : 0;
+    const sub =
+      totalQuotaBytes > 0
+        ? `Usado ${formatSize(used)} / ${formatSize(totalQuotaBytes)}`
+        : overview
+          ? `${formatSize(used)} catalogados (${overview.totalFiles} ${overview.totalFiles === 1 ? 'arquivo' : 'arquivos'})`
+          : `${formatSize(used)} publicados (${files.length} pins)`;
 
     return {
       categories: mapped,
-      usedBytes: used,
       percent: pct,
+      subtitleText: sub,
     };
-  }, [files, totalQuotaBytes]);
+  }, [files, overview, totalQuotaBytes]);
 
   const radius = 84;
   const strokeWidth = 18;
@@ -228,10 +256,21 @@ export function IpfsStorageOverviewCard({
               fontVariantNumeric: 'tabular-nums',
             }}
           >
-            {totalQuotaBytes > 0
-              ? `Usado ${formatSize(usedBytes)} / ${formatSize(totalQuotaBytes)}`
-              : `${formatSize(usedBytes)} publicados (${files.length} pins)`}
+            {subtitleText}
           </Typography>
+          {overview && (
+            <Typography
+              variant="caption"
+              sx={{
+                display: 'block',
+                mt: 0.5,
+                color: 'text.disabled',
+                fontSize: '0.72rem',
+              }}
+            >
+              {`${overview.importedUnencryptedCount} sem criptografia · ${overview.protectedLocalCount} locais · ${overview.protectedSyncedCount} sincronizados`}
+            </Typography>
+          )}
         </Box>
       </Box>
 
