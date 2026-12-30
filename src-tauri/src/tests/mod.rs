@@ -12,3 +12,6 @@ mod ipfs_integration_tests;
 
 #[cfg(test)]
 mod storage_phase1a_tests;
+
+#[cfg(test)]
+mod storage_phase1b_tests;
