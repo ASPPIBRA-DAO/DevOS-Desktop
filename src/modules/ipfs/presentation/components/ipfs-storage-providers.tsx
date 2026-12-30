@@ -40,6 +40,10 @@ export interface IpfsStorageProvidersProps {
   localRepoBytes?: number;
   /** Cota real reportada pelo Kubo (`storage_max_bytes`, 0 quando indisponível) */
   localQuotaBytes?: number;
+  /** Bytes reais catalogados no `storage.sqlite` local (DevOS Node — Fase 1B) */
+  managedLocalBytes?: number;
+  /** Quantidade real de arquivos ativos catalogados no `storage.sqlite` local */
+  managedLocalFilesCount?: number;
   /** Lista customizada de provedores (opcional) */
   providers?: StorageProviderItem[];
   onRefreshLocal?: () => void;
@@ -177,6 +181,8 @@ function formatStorageSize(bytes: number): string {
 export function IpfsStorageProviders({
   localRepoBytes = 0,
   localQuotaBytes = 0,
+  managedLocalBytes = 0,
+  managedLocalFilesCount = 0,
   providers,
   onRefreshLocal,
   onSelectProvider,
@@ -186,15 +192,20 @@ export function IpfsStorageProviders({
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [activeProviderId, setActiveProviderId] = useState<string | null>(null);
 
+  const localStatusLabel =
+    managedLocalFilesCount > 0
+      ? `${formatStorageSize(managedLocalBytes)} (${managedLocalFilesCount} ${managedLocalFilesCount === 1 ? 'arquivo' : 'arquivos'})`
+      : '0 MB catalogados';
+
   const items: StorageProviderItem[] = providers ?? [
     {
       id: 'local',
       name: 'Armazenamento Local',
       brandIcon: 'local',
       iconColor: theme.palette.primary.main,
-      usedBytes: 0,
+      usedBytes: managedLocalBytes,
       totalBytes: 0,
-      statusLabel: '0 MB catalogados',
+      statusLabel: localStatusLabel,
     },
     {
       id: 'drive',
