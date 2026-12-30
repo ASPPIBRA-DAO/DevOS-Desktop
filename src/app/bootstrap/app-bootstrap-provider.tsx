@@ -1,5 +1,6 @@
 import type { VaultStatus } from 'src/platform/tauri/contracts/vault-contracts';
 
+import { listen } from '@tauri-apps/api/event';
 import React, {
   useRef,
   useMemo,
@@ -50,7 +51,11 @@ type Props = {
   children: React.ReactNode;
   timeoutMs?: number;
   enableThreeAnimation?: boolean;
+  inactivityAutoLockMs?: number;
 };
+
+const DEFAULT_INACTIVITY_AUTO_LOCK_MS = 15 * 60 * 1000;
+const STORAGE_VAULT_LOCKED_EVENT = 'storage://vault-locked';
 
 const BootstrapContext = createContext<BootstrapContextValue | null>(null);
 
@@ -289,6 +294,7 @@ export function AppBootstrapProvider({
   children,
   timeoutMs = 4500,
   enableThreeAnimation = false,
+  inactivityAutoLockMs = DEFAULT_INACTIVITY_AUTO_LOCK_MS,
 }: Props) {
   const [state, setState] =
     useState<BootstrapState>('INITIALIZING');
@@ -789,6 +795,114 @@ export function AppBootstrapProvider({
       refreshStatus,
     ]
   );
+
+  // ------------------------------------------------------------
+  // Sincronização de bloqueio nativo (`storage://vault-locked`) e
+  // auto-lock por inatividade na UI (padrão configurável: 15 min)
+  // ------------------------------------------------------------
+
+  useEffect(() => {
+    if (!isTauriDesktop()) {
+      return undefined;
+    }
+
+    let disposed = false;
+    let unlistenFn: (() => void) | null = null;
+
+    Promise.resolve(
+      listen(STORAGE_VAULT_LOCKED_EVENT, () => {
+        if (disposed) {
+          return;
+        }
+
+        beginStateOperation();
+        setVaultStatus((currentStatus) =>
+          currentStatus
+            ? {
+                ...currentStatus,
+                is_unlocked: false,
+              }
+            : currentStatus
+        );
+        setErrorMessage(null);
+        setState((currentState) =>
+          currentState === 'READY_UNLOCKED' ? 'READY_LOCKED' : currentState
+        );
+      })
+    )
+      .then((unlisten) => {
+        if (disposed) {
+          if (typeof unlisten === 'function') {
+            unlisten();
+          }
+          return;
+        }
+        if (typeof unlisten === 'function') {
+          unlistenFn = unlisten;
+        }
+      })
+      .catch(() => {
+        // Ambiente de teste sem mock de eventos ou WebView restrita: ignora de forma segura.
+      });
+
+    return () => {
+      disposed = true;
+      if (unlistenFn) {
+        try {
+          unlistenFn();
+        } catch {
+          // Cleanup best-effort.
+        }
+      }
+    };
+  }, [beginStateOperation]);
+
+  useEffect(() => {
+    if (
+      state !== 'READY_UNLOCKED' ||
+      !isTauriDesktop() ||
+      inactivityAutoLockMs <= 0
+    ) {
+      return undefined;
+    }
+
+    let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const resetInactivityTimer = () => {
+      if (inactivityTimer !== null) {
+        clearTimeout(inactivityTimer);
+      }
+
+      inactivityTimer = setTimeout(() => {
+        inactivityTimer = null;
+        void lock();
+      }, inactivityAutoLockMs);
+    };
+
+    const interactionEvents = [
+      'pointerdown',
+      'keydown',
+      'wheel',
+      'touchstart',
+      'focus',
+    ] as const;
+
+    resetInactivityTimer();
+
+    interactionEvents.forEach((eventName) => {
+      window.addEventListener(eventName, resetInactivityTimer, { passive: true });
+    });
+
+    return () => {
+      if (inactivityTimer !== null) {
+        clearTimeout(inactivityTimer);
+      }
+
+      interactionEvents.forEach((eventName) => {
+        window.removeEventListener(eventName, resetInactivityTimer);
+      });
+    };
+  }, [inactivityAutoLockMs, lock, state]);
 
   // ------------------------------------------------------------
   // Contexto memoizado
