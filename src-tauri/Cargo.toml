@@ -24,7 +24,11 @@ tauri-plugin-log = "2"
 bip39 = { version = "2.1", features = ["rand", "zeroize"] }
 bip32 = { version = "0.5", features = ["secp256k1"] }
 tiny-keccak = { version = "2.0", features = ["keccak"] }
-aes-gcm = "0.10"
+aes-gcm = { version = "=0.10.3", features = ["aes", "alloc", "getrandom", "zeroize"] }
+aes = { version = "=0.8.4", features = ["zeroize"] }
+ghash = { version = "=0.5.1", features = ["zeroize"] }
+polyval = { version = "=0.6.2", features = ["zeroize"] }
+tar = "0.4"
 argon2 = "0.5"
 rand = "0.8"
 hex = "0.4"
