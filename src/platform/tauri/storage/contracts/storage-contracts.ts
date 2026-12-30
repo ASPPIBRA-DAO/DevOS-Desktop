@@ -467,3 +467,26 @@ export interface ConnectAsppibraProviderResponse {
 export interface RestoreBeginAsppibraResponse {
   sessionId: string;
 }
+
+// ----------------------------------------------------------------------
+// DTOs dos 3 Novos Comandos IPC Reais da Fase 5 (Volumes Externos)
+// ----------------------------------------------------------------------
+
+export type VolumeState = 'ONLINE' | 'OFFLINE_VOLUME';
+
+export interface VolumeInfo {
+  id: string;
+  label: string;
+  rootPath: string;
+  fsType: string;
+  maxFileBytes?: number;
+  state: VolumeState;
+  blobCount: number;
+  usedBytes: number;
+  isInternal: boolean;
+}
+
+export interface RelocateBlobsResponse {
+  cancelled: boolean;
+  jobId?: string;
+}
