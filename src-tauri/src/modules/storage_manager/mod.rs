@@ -5,13 +5,17 @@
 //! protocolo transacional de 9 passos (`operation_journal` + `swap-journal.json`) e fila cooperativa de jobs.
 
 pub mod custody;
+pub mod dvbackup;
 pub mod job_queue;
 pub mod journal;
 pub mod local_backup;
 pub mod models;
+pub mod preview_protocol;
 pub mod providers;
+pub mod recovery;
 pub mod scanner;
 pub mod session;
+pub mod stream_crypto;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -22,17 +26,22 @@ use rusqlite::params;
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::modules::storage_manager::custody::{
-    CatalogPublishCandidate, create_folder_in_conn, delete_folder_in_conn,
-    delete_old_versions_in_conn, get_activity_series_in_conn, get_overview_in_conn,
-    list_file_versions_in_conn, list_files_in_conn, list_folders_in_conn,
-    list_public_publications_in_conn, migrate_legacy_managed_pins_in_conn, move_items_in_conn,
+    CatalogPublishCandidate, ResolvedVersionObject, collect_plain_object_ids_for_encryption,
+    create_folder_in_conn, delete_folder_in_conn, delete_old_versions_in_conn,
+    get_activity_series_in_conn, get_overview_in_conn, list_file_versions_in_conn,
+    list_files_in_conn, list_folders_in_conn, list_public_publications_in_conn,
+    migrate_legacy_managed_pins_in_conn, move_items_in_conn, purge_trash_in_conn,
     record_public_publication_in_conn, rename_item_in_conn,
-    resolve_catalog_publish_candidate_in_conn, toggle_favorite_in_conn,
+    resolve_catalog_publish_candidate_in_conn, resolve_version_object_in_conn,
+    restore_from_trash_in_conn, toggle_favorite_in_conn, trash_files_in_conn,
+};
+use crate::modules::storage_manager::dvbackup::{
+    export_dvbackup_blocking, restore_dvbackup_blocking,
 };
 use crate::modules::storage_manager::job_queue::{
-    JOB_TYPE_IMPORT_FILES, JOB_TYPE_IMPORT_NEW_VERSION, JOB_TYPE_VERIFY_INTEGRITY_LOCAL,
-    JobPayload, StorageJobQueue, insert_queued_job, list_jobs_in_conn, read_job_by_id,
-    spawn_job_worker,
+    JOB_TYPE_ENCRYPT_ITEMS, JOB_TYPE_IMPORT_FILES, JOB_TYPE_IMPORT_NEW_VERSION,
+    JOB_TYPE_VERIFY_INTEGRITY_LOCAL, JobPayload, StorageJobQueue, insert_queued_job,
+    list_jobs_in_conn, read_job_by_id, spawn_job_worker,
 };
 use crate::modules::storage_manager::journal::{
     SwapFaultInjectionPoint, execute_restore_local_catalog_backup_9_steps,
@@ -42,18 +51,30 @@ use crate::modules::storage_manager::local_backup::{
     ConfigDirMonotonicAnchor, MonotonicAnchorPort, load_and_authenticate_manifest,
 };
 use crate::modules::storage_manager::models::{
-    DeleteFolderResult, DeleteOldVersionsResult, EnqueuedJobResponse, FileVersionItem,
-    JobMutationResponse, ListFilesFilter, LocalCatalogBackupItem, LockReason, MoveItemsResult,
-    NativeImportJobResponse, PaginatedVaultFiles, PublicPublicationItem, QueuePauseResponse,
-    RenameItemResult, RestoreLocalCatalogBackupResult, RootSelectionResponse, ScanRootsResult,
-    StorageActivitySeries, StorageCatalogUpdatedEvent, StorageEventSink, StorageJobItem,
-    StorageOverview, StorageProviderAlertEvent, StorageRuntimeStatus, ToggleFavoriteResult,
+    BeginRecoveryRotationResponse, CancelRecoveryRotationResponse, ConfirmRecoveryKeyResponse,
+    ConfirmRecoveryRotationResponse, DeleteFolderResult, DeleteOldVersionsResult,
+    EnqueuedJobResponse, ExportDvbackupResult, FileVersionItem, JobMutationResponse,
+    ListFilesFilter, LocalCatalogBackupItem, LockReason, MoveItemsResult, NativeExportFileResponse,
+    NativeImportJobResponse, PaginatedVaultFiles, PublicPublicationItem, PurgeTrashResult,
+    QueuePauseResponse, RecoveryKitMetadata, RenameItemResult, RestoreFromLocalBackupResult,
+    RestoreFromTrashResult, RestoreLocalCatalogBackupResult, RestoreTargetPolicy,
+    RootSelectionResponse, ScanRootsResult, StorageActivitySeries, StorageCatalogUpdatedEvent,
+    StorageEventSink, StorageJobItem, StorageOverview, StoragePreviewDescriptor,
+    StorageProviderAlertEvent, StorageRuntimeStatus, ToggleFavoriteResult, TrashFilesResult,
     VaultFolderSummary, VaultLockedEventPayload,
+};
+use crate::modules::storage_manager::preview_protocol::PreviewTokenRegistry;
+use crate::modules::storage_manager::recovery::{
+    PendingRecoveryStore, RECOVERY_CIPHER_NAME, RECOVERY_KDF_NAME, RECOVERY_SESSION_TTL,
+    RecoveryWordCheck, SmkRecoveryEnvelope,
 };
 use crate::modules::storage_manager::scanner::{
     DiscoveredSourceEntry, MAX_SCAN_DEPTH, register_watched_roots_in_db, scan_roots_blocking,
 };
 use crate::modules::storage_manager::session::{GlobalMemoryBudget, StorageSession};
+use crate::modules::storage_manager::stream_crypto::{
+    decrypt_devosenc_to_writer, unwrap_fek_with_storage_key,
+};
 use crate::modules::vault::VaultSession;
 use crate::shared::dialog_port::DialogPort;
 use crate::storage::LocalDatabase;
@@ -71,6 +92,8 @@ pub struct StorageRuntime {
     event_sink: Arc<dyn StorageEventSink>,
     lifecycle_mutex: Arc<AsyncMutex<()>>,
     discovered_cache: Arc<Mutex<HashMap<String, DiscoveredSourceEntry>>>,
+    preview_registry: PreviewTokenRegistry,
+    recovery_store: PendingRecoveryStore,
 }
 
 impl StorageRuntime {
@@ -81,17 +104,38 @@ impl StorageRuntime {
         anchor: Arc<dyn MonotonicAnchorPort>,
         event_sink: Arc<dyn StorageEventSink>,
     ) -> Self {
+        let preview_registry = PreviewTokenRegistry::new();
+        let recovery_store = PendingRecoveryStore::new();
+        let session = StorageSession::new();
+        // Passo 1 de `lock_all_sessions()`: revoga instantaneamente previews e sessões Recovery em RAM!
+        let pr_clone = preview_registry.clone();
+        let rs_clone = recovery_store.clone();
+        session.register_preview_revoker(move || {
+            pr_clone.revoke_all();
+            rs_clone.purge_all();
+        });
+
         Self {
             vault_db,
             storage_db: Arc::new(StorageDatabase::new(db_dir, store_dir)),
-            session: StorageSession::new(),
+            session,
             memory_budget: GlobalMemoryBudget::new(),
             job_queue: Arc::new(StorageJobQueue::new()),
             anchor,
             event_sink,
             lifecycle_mutex: Arc::new(AsyncMutex::new(())),
             discovered_cache: Arc::new(Mutex::new(HashMap::new())),
+            preview_registry,
+            recovery_store,
         }
+    }
+
+    pub fn preview_registry(&self) -> &PreviewTokenRegistry {
+        &self.preview_registry
+    }
+
+    pub fn recovery_store(&self) -> &PendingRecoveryStore {
+        &self.recovery_store
     }
 
     pub fn new_default_anchor(
@@ -1295,5 +1339,501 @@ impl StorageRuntime {
         self.session.touch_activity();
         self.storage_db
             .with_writer(|conn| migrate_legacy_managed_pins_in_conn(conn, records))
+    }
+
+    // ------------------------------------------------------------------
+    // Operações dos 13 Comandos IPC Reais da Fase 2 (1ª Entrega Comercial)
+    // ------------------------------------------------------------------
+
+    pub async fn resolve_version_object(
+        &self,
+        vault_session: &VaultSession,
+        file_id: String,
+        version: Option<u32>,
+    ) -> Result<ResolvedVersionObject, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        drop(_lease);
+        self.storage_db
+            .with_reader(move |conn| resolve_version_object_in_conn(conn, &file_id, version))
+            .await
+    }
+
+    pub fn encrypt_items(
+        &self,
+        vault_session: Arc<VaultSession>,
+        file_ids: Vec<String>,
+        folder_ids: Vec<String>,
+    ) -> Result<EnqueuedJobResponse, String> {
+        let lease = self.session.acquire_key_lease(&vault_session)?;
+        let epoch = lease.vault_epoch();
+        self.session.touch_activity();
+
+        let items = self.storage_db.with_writer(|conn| {
+            collect_plain_object_ids_for_encryption(conn, &file_ids, &folder_ids)
+        })?;
+        if items.is_empty() {
+            return Err(
+                "STORAGE_ERR_VALIDATION: Nenhum item em estado PLAIN_MANAGED elegível para cifragem."
+                    .to_string(),
+            );
+        }
+        let total_bytes: u64 = items.iter().map(|i| i.3).sum();
+        let job_id = insert_queued_job(
+            &self.storage_db,
+            JOB_TYPE_ENCRYPT_ITEMS,
+            file_ids.first().map(String::as_str),
+            &JobPayload::EncryptObjects { items },
+            total_bytes,
+            self.job_queue.is_paused(),
+        )?;
+        drop(lease);
+
+        spawn_job_worker(
+            job_id.clone(),
+            Arc::clone(&self.job_queue),
+            self.session.clone(),
+            epoch,
+            Arc::clone(&self.vault_db),
+            Arc::clone(&self.storage_db),
+            self.memory_budget.clone(),
+            Arc::clone(&self.anchor),
+            Arc::clone(&self.event_sink),
+            Some(vault_session),
+        );
+
+        Ok(EnqueuedJobResponse { job_id })
+    }
+
+    pub async fn export_file_with_dialog(
+        &self,
+        vault_session: &VaultSession,
+        dialog: &dyn DialogPort,
+        file_id: String,
+        version: Option<u32>,
+    ) -> Result<NativeExportFileResponse, String> {
+        let lease = self.session.acquire_key_lease(vault_session)?;
+        let storage_key = zeroize::Zeroizing::new(*lease.storage_key());
+        self.session.touch_activity();
+        drop(lease);
+
+        let resolved = self
+            .resolve_version_object(vault_session, file_id, version)
+            .await?;
+        if resolved.local_state != "VERIFIED" {
+            return Err(
+                "STORAGE_ERR_VALIDATION: Objeto não está verificado localmente.".to_string(),
+            );
+        }
+
+        let Some(dest_path) = dialog
+            .pick_save_file(
+                "Exportar Cópia do Arquivo",
+                Some(&resolved.display_name),
+                &[],
+            )
+            .await?
+        else {
+            return Ok(NativeExportFileResponse {
+                cancelled: true,
+                bytes_written: None,
+            });
+        };
+
+        let check_dest = dest_path.clone();
+        tokio::task::spawn_blocking(move || {
+            crate::modules::ipfs::content::validate_user_file_path(&check_dest, false)
+        })
+        .await
+        .map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))??;
+
+        let blob_path = self.storage_db.store_dir().join(&resolved.blob_rel_path);
+        let bytes_written = tokio::task::spawn_blocking(move || -> Result<u64, String> {
+            let (mut tmp_file, tmp_path) =
+                crate::shared::fs_atomic::create_private_temp_sibling(&dest_path, "export")
+                    .map_err(|e| format!("STORAGE_ERR_IO: {e}"))?;
+
+            let copy_res = if resolved.protection_state == "ENCRYPTED" {
+                let wrapped = resolved
+                    .wrapped_fek_aead
+                    .as_deref()
+                    .ok_or_else(|| "STORAGE_ERR_CRYPTO: wrapped_fek_aead ausente.".to_string())?;
+                let fek = unwrap_fek_with_storage_key(&storage_key, &resolved.object_id, wrapped)
+                    .map_err(|e| e.to_string())?;
+                decrypt_devosenc_to_writer(
+                    &blob_path,
+                    &resolved.object_id,
+                    resolved.plaintext_size_bytes,
+                    &resolved.plaintext_sha256,
+                    &fek,
+                    &mut tmp_file,
+                )
+                .map_err(|e| e.to_string())
+            } else {
+                let mut src =
+                    std::fs::File::open(&blob_path).map_err(|e| format!("STORAGE_ERR_IO: {e}"))?;
+                std::io::copy(&mut src, &mut tmp_file)
+                    .map(|_| ())
+                    .map_err(|e| format!("STORAGE_ERR_IO: {e}"))
+            };
+
+            if let Err(err) = copy_res {
+                let _ = std::fs::remove_file(&tmp_path);
+                return Err(err);
+            }
+            tmp_file
+                .sync_all()
+                .map_err(|e| format!("STORAGE_ERR_IO: {e}"))?;
+            drop(tmp_file);
+            crate::shared::fs_atomic::atomic_replace_file(&tmp_path, &dest_path)
+                .map_err(|e| format!("STORAGE_ERR_IO: {e}"))?;
+            Ok(resolved.plaintext_size_bytes)
+        })
+        .await
+        .map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))??;
+
+        Ok(NativeExportFileResponse {
+            cancelled: false,
+            bytes_written: Some(bytes_written),
+        })
+    }
+
+    pub async fn get_preview_descriptor(
+        &self,
+        vault_session: &VaultSession,
+        file_id: String,
+        version: Option<u32>,
+    ) -> Result<StoragePreviewDescriptor, String> {
+        let lease = self.session.acquire_key_lease(vault_session)?;
+        let epoch = lease.vault_epoch();
+        let storage_key = zeroize::Zeroizing::new(*lease.storage_key());
+        self.session.touch_activity();
+        drop(lease);
+
+        let resolved = self
+            .resolve_version_object(vault_session, file_id, version)
+            .await?;
+        if resolved.local_state != "VERIFIED" {
+            return Err("STORAGE_ERR_VALIDATION: Objeto indisponível para preview.".to_string());
+        }
+
+        let is_encrypted = resolved.protection_state == "ENCRYPTED";
+        let fek = if is_encrypted {
+            let wrapped = resolved
+                .wrapped_fek_aead
+                .as_deref()
+                .ok_or_else(|| "STORAGE_ERR_CRYPTO: wrapped_fek_aead ausente.".to_string())?;
+            Some(
+                unwrap_fek_with_storage_key(&storage_key, &resolved.object_id, wrapped)
+                    .map_err(|e| e.to_string())?,
+            )
+        } else {
+            None
+        };
+
+        let blob_path = self.storage_db.store_dir().join(&resolved.blob_rel_path);
+        self.preview_registry.build_preview_descriptor(
+            epoch,
+            resolved.object_id,
+            blob_path,
+            is_encrypted,
+            fek,
+            resolved.plaintext_size_bytes,
+            &resolved.extension,
+            &resolved.mime_type,
+        )
+    }
+
+    pub fn trash_files(
+        &self,
+        vault_session: &VaultSession,
+        file_ids: Vec<String>,
+    ) -> Result<TrashFilesResult, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        let res = self
+            .storage_db
+            .with_writer(|conn| trash_files_in_conn(conn, &file_ids))?;
+        drop(_lease);
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "trash".to_string(),
+            });
+        Ok(res)
+    }
+
+    pub fn restore_from_trash(
+        &self,
+        vault_session: &VaultSession,
+        file_ids: Vec<String>,
+    ) -> Result<RestoreFromTrashResult, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        let res = self
+            .storage_db
+            .with_writer(|conn| restore_from_trash_in_conn(conn, &file_ids))?;
+        drop(_lease);
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "restore_trash".to_string(),
+            });
+        Ok(res)
+    }
+
+    pub fn purge_trash(
+        &self,
+        vault_session: &VaultSession,
+        file_ids: Option<Vec<String>>,
+        confirm_only_copy: bool,
+    ) -> Result<PurgeTrashResult, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        let res = self.storage_db.with_writer(|conn| {
+            purge_trash_in_conn(conn, file_ids.as_deref(), confirm_only_copy)
+        })?;
+        drop(_lease);
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "purge_trash".to_string(),
+            });
+        Ok(res)
+    }
+
+    pub fn generate_storage_recovery_key(
+        &self,
+        vault_session: &VaultSession,
+        master_password: &str,
+        is_rotation: bool,
+    ) -> Result<(String, Vec<String>, RecoveryKitMetadata), String> {
+        let hdr_v2 = self
+            .vault_db
+            .get_header_v2()
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+            .ok_or_else(|| "STORAGE_ERR_NOT_INITIALIZED: Cofre V2 ausente.".to_string())?;
+        let dek = hdr_v2
+            .unlock(master_password, "devos-desktop")
+            .map_err(|_| "STORAGE_ERR_CRYPTO: Senha mestre incorreta.".to_string())?;
+        let (storage_hdr, smk) = self
+            .vault_db
+            .ensure_or_unlock_storage_smk(&dek)
+            .map_err(|e| format!("STORAGE_ERR_CRYPTO: {e}"))?;
+
+        let _ = vault_session;
+        let (env, words) =
+            SmkRecoveryEnvelope::seal_smk_with_new_mnemonic(&storage_hdr.vault_id, &smk)?;
+        let env_json =
+            serde_json::to_string(&env).map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))?;
+        let session_id = self.recovery_store.insert_session(
+            storage_hdr.vault_id.clone(),
+            is_rotation,
+            env_json,
+            words.clone(),
+        )?;
+        let now_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let plain_words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+
+        Ok((
+            session_id,
+            plain_words,
+            RecoveryKitMetadata {
+                vault_id: storage_hdr.vault_id,
+                created_utc: now_utc,
+                ttl_seconds: RECOVERY_SESSION_TTL.as_secs(),
+                kdf: RECOVERY_KDF_NAME.to_string(),
+                cipher: RECOVERY_CIPHER_NAME.to_string(),
+            },
+        ))
+    }
+
+    pub fn confirm_storage_recovery_key(
+        &self,
+        vault_session: &VaultSession,
+        session_id: &str,
+        word_checks: &[RecoveryWordCheck],
+        is_rotation: bool,
+    ) -> Result<ConfirmRecoveryKeyResponse, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        let (vault_id, envelope_json) =
+            self.recovery_store
+                .verify_and_consume(session_id, is_rotation, word_checks)?;
+
+        let mut hdr = self
+            .vault_db
+            .get_storage_vault_header()
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+            .ok_or_else(|| {
+                "STORAGE_ERR_NOT_INITIALIZED: storage_vault_header ausente.".to_string()
+            })?;
+        if hdr.vault_id != vault_id {
+            return Err(
+                "STORAGE_ERR_CRYPTO: vault_id diverge da sessão de recuperação.".to_string(),
+            );
+        }
+        hdr.smk_recovery_envelope = Some(envelope_json);
+        hdr.pending_smk_recovery_envelope = None;
+        hdr.recovery_confirmed = true;
+        hdr.updated_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        self.vault_db
+            .upsert_storage_vault_header(&hdr)
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let _ = self.vault_db.sync_storage_header_mirror(&hdr);
+
+        Ok(ConfirmRecoveryKeyResponse { confirmed: true })
+    }
+
+    pub async fn export_local_vault_backup_with_dialog(
+        &self,
+        vault_session: &VaultSession,
+        dialog: &dyn DialogPort,
+        include_encrypted_only_confirm: bool,
+    ) -> Result<ExportDvbackupResult, String> {
+        if !include_encrypted_only_confirm {
+            return Err(
+                "STORAGE_ERR_VALIDATION: Confirme explicitamente que apenas itens criptografados entram no .dvbackup."
+                    .to_string(),
+            );
+        }
+        let lease = self.session.acquire_key_lease(vault_session)?;
+        let storage_key = zeroize::Zeroizing::new(*lease.storage_key());
+        let storage_db_key = zeroize::Zeroizing::new(*lease.storage_db_key());
+        let vault_id = lease.vault_id().to_string();
+        let source_device_id = lease.writer_device_id().to_string();
+        drop(lease);
+
+        let hdr = self
+            .vault_db
+            .get_storage_vault_header()
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+            .ok_or_else(|| {
+                "STORAGE_ERR_NOT_INITIALIZED: storage_vault_header ausente.".to_string()
+            })?;
+        let env_json = hdr.smk_recovery_envelope.ok_or_else(|| {
+            "STORAGE_ERR_RECOVERY_NOT_CONFIGURED: Gere e confirme a Storage Recovery Key antes de exportar .dvbackup."
+                .to_string()
+        })?;
+
+        let filters = [crate::shared::dialog_port::DialogFilter {
+            name: "Pacote de Custódia DevOS (.dvbackup)",
+            extensions: &["dvbackup"],
+        }];
+        let Some(chosen) = dialog
+            .pick_save_file(
+                "Exportar Backup Local de Custódia (.dvbackup)",
+                Some("devos-custody.dvbackup"),
+                &filters,
+            )
+            .await?
+        else {
+            return Ok(ExportDvbackupResult {
+                cancelled: true,
+                exported: false,
+                exported_objects_count: 0,
+                skipped_plain_count: 0,
+            });
+        };
+
+        let check_dest = chosen.clone();
+        tokio::task::spawn_blocking(move || {
+            crate::modules::ipfs::content::validate_user_file_path(&check_dest, false)
+        })
+        .await
+        .map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))??;
+
+        let storage_db = Arc::clone(&self.storage_db);
+        tokio::task::spawn_blocking(move || {
+            export_dvbackup_blocking(
+                &storage_db,
+                &vault_id,
+                &source_device_id,
+                &storage_key,
+                &storage_db_key,
+                &env_json,
+                &chosen,
+            )
+        })
+        .await
+        .map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))?
+    }
+
+    pub async fn restore_from_local_backup_with_dialog(
+        &self,
+        vault_session: &VaultSession,
+        dialog: &dyn DialogPort,
+        recovery_words: zeroize::Zeroizing<Vec<zeroize::Zeroizing<String>>>,
+        policy: RestoreTargetPolicy,
+    ) -> Result<RestoreFromLocalBackupResult, String> {
+        let filters = [crate::shared::dialog_port::DialogFilter {
+            name: "Pacote de Custódia DevOS (.dvbackup)",
+            extensions: &["dvbackup"],
+        }];
+        let Some(chosen) = dialog
+            .pick_open_file("Selecionar Pacote .dvbackup para Restauração", &filters)
+            .await?
+        else {
+            return Ok(RestoreFromLocalBackupResult {
+                cancelled: true,
+                restored_vault_id: None,
+                restored_files_count: None,
+                marked_unlinked_restored: false,
+            });
+        };
+
+        let active_dek = match policy {
+            RestoreTargetPolicy::ReplaceStorageOnly => {
+                let dek = vault_session
+                    .with_dek(|d| Ok(zeroize::Zeroizing::new(*d)))
+                    .map_err(|_| {
+                        "STORAGE_ERR_VAULT_LOCKED: Desbloqueie o cofre ativo para executar 'replace_storage_only'."
+                            .to_string()
+                    })?;
+                Some(dek)
+            }
+            RestoreTargetPolicy::Clean { .. } => None,
+        };
+
+        let vault_db = Arc::clone(&self.vault_db);
+        let storage_db = Arc::clone(&self.storage_db);
+        tokio::task::spawn_blocking(move || {
+            let dek_ref = active_dek.as_deref();
+            restore_dvbackup_blocking(
+                &vault_db,
+                &storage_db,
+                dek_ref,
+                &chosen,
+                &recovery_words,
+                &policy,
+            )
+        })
+        .await
+        .map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))?
+    }
+
+    /// Helpers diretos para comandos `vault_*recovery*` sem acoplar `vault_commands.rs` ao store.
+    pub fn cancel_recovery_rotation(&self, rotation_id: &str) -> CancelRecoveryRotationResponse {
+        let _ = self.recovery_store.cancel_session(rotation_id);
+        CancelRecoveryRotationResponse { cancelled: true }
+    }
+
+    pub fn begin_recovery_key_rotation(
+        &self,
+        vault_session: &VaultSession,
+        master_password: &str,
+    ) -> Result<BeginRecoveryRotationResponse, String> {
+        let (rotation_id, words, _) =
+            self.generate_storage_recovery_key(vault_session, master_password, true)?;
+        Ok(BeginRecoveryRotationResponse { rotation_id, words })
+    }
+
+    pub fn confirm_recovery_key_rotation(
+        &self,
+        vault_session: &VaultSession,
+        rotation_id: &str,
+        word_checks: &[RecoveryWordCheck],
+    ) -> Result<ConfirmRecoveryRotationResponse, String> {
+        let _ = self.confirm_storage_recovery_key(vault_session, rotation_id, word_checks, true)?;
+        Ok(ConfirmRecoveryRotationResponse {
+            status: "activated".to_string(),
+            recovery_confirmed: true,
+        })
     }
 }
