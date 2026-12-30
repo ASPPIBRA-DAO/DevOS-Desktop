@@ -19,6 +19,7 @@ pub mod restore_session;
 pub mod scanner;
 pub mod session;
 pub mod stream_crypto;
+pub mod volumes;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -1462,7 +1463,12 @@ impl StorageRuntime {
         .await
         .map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))??;
 
-        let blob_path = self.storage_db.store_dir().join(&resolved.blob_rel_path);
+        let blob_path = volumes::ensure_volume_online_and_resolve_blob(
+            &resolved.volume_id,
+            &resolved.volume_root_path,
+            &resolved.volume_state,
+            &resolved.blob_rel_path,
+        )?;
         let bytes_written = tokio::task::spawn_blocking(move || -> Result<u64, String> {
             let (mut tmp_file, tmp_path) =
                 crate::shared::fs_atomic::create_private_temp_sibling(&dest_path, "export")
@@ -1546,7 +1552,12 @@ impl StorageRuntime {
             None
         };
 
-        let blob_path = self.storage_db.store_dir().join(&resolved.blob_rel_path);
+        let blob_path = volumes::ensure_volume_online_and_resolve_blob(
+            &resolved.volume_id,
+            &resolved.volume_root_path,
+            &resolved.volume_state,
+            &resolved.blob_rel_path,
+        )?;
         self.preview_registry.build_preview_descriptor(
             epoch,
             resolved.object_id,
@@ -3243,5 +3254,111 @@ impl StorageRuntime {
                 recovery_confirmed: true,
             })
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Operações da Fase 5 (Volumes Externos — Final do Storage v1)
+    // ------------------------------------------------------------------
+
+    pub fn list_volumes(
+        &self,
+        vault_session: &VaultSession,
+    ) -> Result<Vec<models::VolumeInfo>, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        self.storage_db
+            .with_writer(|conn| volumes::list_volumes_in_conn(conn))
+    }
+
+    pub fn rescan_volumes(
+        &self,
+        vault_session: &VaultSession,
+    ) -> Result<Vec<models::VolumeInfo>, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        let list = volumes::rescan_volumes(&self.storage_db, self.event_sink.as_ref())?;
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "sync".to_string(),
+            });
+        Ok(list)
+    }
+
+    pub async fn relocate_blobs_with_dialog(
+        &self,
+        vault_session: Arc<VaultSession>,
+        dialog: &dyn DialogPort,
+        source_volume_id: String,
+    ) -> Result<models::RelocateBlobsResponse, String> {
+        let lease = self.session.acquire_key_lease(&vault_session)?;
+        let epoch = lease.vault_epoch();
+        self.session.touch_activity();
+        drop(lease);
+
+        let Some(picked_dirs) = dialog
+            .pick_open_folders("Selecionar Pasta do Volume Destino para Blobs")
+            .await?
+        else {
+            return Ok(models::RelocateBlobsResponse {
+                cancelled: true,
+                job_id: None,
+            });
+        };
+        let Some(dest_dir) = picked_dirs.into_iter().next() else {
+            return Ok(models::RelocateBlobsResponse {
+                cancelled: true,
+                job_id: None,
+            });
+        };
+
+        let target_vol = tokio::task::spawn_blocking({
+            let db = Arc::clone(&self.storage_db);
+            move || volumes::register_external_volume(&db, &dest_dir, None, None)
+        })
+        .await
+        .map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))??;
+
+        let target_vol_id = target_vol.id.clone();
+        let candidates = self.storage_db.with_writer(|conn| {
+            let (_, _, items) = volumes::collect_and_validate_relocation_candidates(
+                conn,
+                &source_volume_id,
+                &target_vol_id,
+            )?;
+            Ok(items)
+        })?;
+        let total_bytes: u64 = candidates
+            .iter()
+            .fold(0u64, |acc, c| acc.saturating_add(c.expected_size_bytes));
+
+        let job_id = insert_queued_job(
+            &self.storage_db,
+            job_queue::JOB_TYPE_RELOCATE_BLOBS,
+            Some(&target_vol_id),
+            &JobPayload::RelocateBlobs {
+                source_volume_id,
+                target_volume_id: target_vol.id,
+            },
+            total_bytes,
+            self.job_queue.is_paused(),
+        )?;
+
+        spawn_job_worker(
+            job_id.clone(),
+            Arc::clone(&self.job_queue),
+            self.session.clone(),
+            epoch,
+            Arc::clone(&self.vault_db),
+            Arc::clone(&self.storage_db),
+            self.memory_budget.clone(),
+            Arc::clone(&self.anchor),
+            Arc::clone(&self.event_sink),
+            Some(vault_session),
+        );
+
+        Ok(models::RelocateBlobsResponse {
+            cancelled: false,
+            job_id: Some(job_id),
+        })
     }
 }
