@@ -167,3 +167,116 @@ export interface JobMutationResponse {
 export interface EnqueuedJobResponse {
   jobId: string;
 }
+
+// ----------------------------------------------------------------------
+// DTOs dos 11 Comandos IPC Reais da Fase 1B
+// ----------------------------------------------------------------------
+
+export type StorageActivityPeriod = 'Semanal' | 'Mensal' | 'Anual';
+export type CatalogItemType = 'file' | 'folder';
+
+export interface StorageCategoryStat {
+  category: string;
+  filesCount: number;
+  totalBytes: number;
+}
+
+export interface StorageOverview {
+  totalFiles: number;
+  totalVersions: number;
+  totalManagedBytes: number;
+  importedUnencryptedCount: number;
+  protectedLocalCount: number;
+  protectedSyncedCount: number;
+  trashedFilesCount: number;
+  activeJobsCount: number;
+  publicPublicationsCount: number;
+  categories: StorageCategoryStat[];
+}
+
+export interface StorageActivityBucket {
+  label: string;
+  images: number;
+  media: number;
+  documents: number;
+  other: number;
+}
+
+export interface StorageActivitySeries {
+  period: StorageActivityPeriod;
+  buckets: StorageActivityBucket[];
+}
+
+export interface RootSelectionResponse {
+  cancelled: boolean;
+  rootsAdded: number;
+}
+
+export interface DiscoveredFileItem {
+  discoveredId: string;
+  displayName: string;
+  extension: string;
+  category: string;
+  sizeBytes: number;
+  mtimeMs: number;
+}
+
+export interface ScanRootsResult {
+  rootsScanned: number;
+  discoveredItems: DiscoveredFileItem[];
+  skippedSymlinks: number;
+  skippedReservedNames: number;
+  skippedCrossDevice: number;
+  skippedCloudPlaceholders: number;
+  skippedProtectedPaths: number;
+  skippedMaxDepth: number;
+  skippedSpecialFiles: number;
+}
+
+export interface ToggleFavoriteResult {
+  itemType: CatalogItemType;
+  itemId: string;
+  isFavorited: boolean;
+}
+
+export interface RenameItemResult {
+  itemType: CatalogItemType;
+  itemId: string;
+  newName: string;
+}
+
+export interface MoveItemsResult {
+  movedFilesCount: number;
+  movedFoldersCount: number;
+  targetFolderId: string;
+}
+
+export interface FileVersionItem {
+  fileId: string;
+  versionNumber: number;
+  objectId: string;
+  sizeBytes: number;
+  plaintextSha256: string;
+  localState: string;
+  protectionState: string;
+  createdUtc: string;
+}
+
+export interface DeleteOldVersionsResult {
+  fileId: string;
+  deletedVersionsCount: number;
+  tombstonedObjectsCount: number;
+  keptVersionNumber: number;
+}
+
+export interface PublicPublicationItem {
+  pubId: string;
+  displayName: string;
+  cid: string;
+  repoContext: string;
+  pinType: string;
+  plaintextSha256: string;
+  sizeBytes: number;
+  origin: string;
+  publishedUtc: string;
+}
