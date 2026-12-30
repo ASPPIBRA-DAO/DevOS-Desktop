@@ -31,6 +31,7 @@ import {
 } from 'src/theme/native';
 
 import { useIpfsStorage } from '../../hooks/use-ipfs-storage';
+import { LocalStorageCatalogPanel } from '../components/local-storage-catalog-panel';
 
 // ----------------------------------------------------------------------
 // Tipos de visualização dos pins públicos reais do Kubo (zero mocks)
@@ -205,6 +206,7 @@ export function IpfsFileManagerView() {
   const providerMeta = useMemo(() => getProviderMeta(theme.palette), [theme.palette]);
   const provider = providerMeta[providerId] ?? providerMeta.ipfs;
   const isPublicIpfs = providerId === 'ipfs';
+  const isLocalCatalog = providerId === 'local';
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<FileCategory>('all');
@@ -345,9 +347,14 @@ export function IpfsFileManagerView() {
         )}
       </Stack>
 
+      {/* Catálogo Local SQLCipher (DevOS Node — Fase 1B) */}
+      {isLocalCatalog && <LocalStorageCatalogPanel />}
+
       {/* Barra de Busca, Filtros e Alternância Lista / Grade */}
-      <Stack
-        direction={{ xs: 'column', md: 'row' }}
+      {!isLocalCatalog && (
+        <>
+          <Stack
+            direction={{ xs: 'column', md: 'row' }}
         spacing={2}
         sx={{ alignItems: { md: 'center' }, justifyContent: 'space-between', mb: 3.5 }}
       >
@@ -664,6 +671,8 @@ export function IpfsFileManagerView() {
           )}
         </Collapse>
       </Box>
+        </>
+      )}
     </Box>
   );
 }
