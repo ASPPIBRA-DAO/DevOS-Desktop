@@ -97,13 +97,6 @@ fn metadata_device_id(meta: &fs::Metadata) -> u64 {
     meta.dev()
 }
 
-#[cfg(target_os = "windows")]
-fn metadata_device_id(meta: &fs::Metadata) -> u64 {
-    use std::os::windows::fs::MetadataExt;
-    // Fallback estável quando sem handle; a checagem exata usa `PhysicalFileId` por volume serial.
-    u64::from(meta.file_attributes() & 0x0000_0000)
-}
-
 #[cfg(unix)]
 fn is_special_or_symlink(meta: &fs::Metadata) -> bool {
     let ft = meta.file_type();
