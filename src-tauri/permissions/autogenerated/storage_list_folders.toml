@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-list-folders"
+description = "Enables the storage_list_folders command without any pre-configured scope."
+commands.allow = ["storage_list_folders"]
+
+[[permission]]
+identifier = "deny-storage-list-folders"
+description = "Denies the storage_list_folders command without any pre-configured scope."
+commands.deny = ["storage_list_folders"]
