@@ -6,6 +6,7 @@ import { it, vi, expect, describe, beforeEach } from 'vitest';
 
 import { currentEdition as cockpitEdition } from 'src/app/editions/edition.cockpit';
 
+import { VaultBridge } from 'src/platform/tauri/vault/vault-bridge';
 import { StorageBridge } from 'src/platform/tauri/storage/storage-bridge';
 
 import {
@@ -180,5 +181,125 @@ describe('Fase 1B — 3 Selos Honestos, StorageBridge (26 cmds) e Isolamento Coc
     const html = renderToString(<CockpitIpfsView />);
     expect(html).toContain('Cockpit Isolado');
     expect(html).toContain('Kubo &amp; Pinagens (Admin)');
+  });
+});
+
+describe('Fase 2 — StorageBridge / VaultBridge (39 cmds), Preview Seguro e Higiene de Recovery', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('encaminha os 13 novos comandos IPC reais da Fase 2 (8 storage/restore + 5 vault recovery)', async () => {
+    const called: string[] = [];
+    const register = (cmd: string, result: unknown) => {
+      ipcHandlers.set(cmd, () => {
+        called.push(cmd);
+        return result;
+      });
+    };
+
+    register('storage_encrypt_items', { jobId: 'enc-1' });
+    register('storage_export_file_native', { cancelled: false, bytesWritten: 1024 });
+    register('storage_get_preview_descriptor', {
+      mode: 'protocol',
+      previewUrl: 'devos-preview://0123456789abcdef',
+      expiresUtc: '2026-12-30T00:00:00Z',
+      mimeType: 'text/plain; charset=utf-8',
+    });
+    register('storage_trash_files', { trashedCount: 1 });
+    register('storage_restore_from_trash', { restoredCount: 1 });
+    register('storage_purge_trash', {
+      purgedFilesCount: 1,
+      tombstonedObjectsCount: 1,
+      deferredByRetention: 0,
+    });
+    register('storage_export_local_vault_backup_native', {
+      cancelled: false,
+      exported: true,
+      exportedObjectsCount: 2,
+      skippedPlainCount: 0,
+    });
+    register('restore_from_local_backup_native', {
+      cancelled: false,
+      restoredVaultId: 'v-1',
+      restoredFilesCount: 2,
+      markedUnlinkedRestored: true,
+    });
+    register('vault_generate_storage_recovery_key', {
+      sessionId: 's-1',
+      words: Array.from({ length: 24 }, (_, i) => `word${i}`),
+      kitMetadata: {
+        vaultId: 'v-1',
+        createdUtc: '2026-12-30T00:00:00Z',
+        ttlSeconds: 300,
+        kdf: 'HKDF-SHA256-BIP39-ENTROPY-V1',
+        cipher: 'AES-256-GCM',
+      },
+    });
+    register('vault_confirm_storage_recovery_key', { confirmed: true });
+    register('vault_begin_recovery_key_rotation', {
+      rotationId: 'r-1',
+      words: Array.from({ length: 24 }, (_, i) => `new${i}`),
+    });
+    register('vault_confirm_recovery_key_rotation', {
+      status: 'activated',
+      recoveryConfirmed: true,
+    });
+    register('vault_cancel_recovery_key_rotation', { cancelled: true });
+
+    await StorageBridge.encryptItems(['f1'], []);
+    await StorageBridge.exportFileNative('f1', 1);
+    const previewDesc = await StorageBridge.getPreviewDescriptor('f1');
+    expect('textContent' in previewDesc).toBe(false);
+    await StorageBridge.trashFiles(['f1']);
+    await StorageBridge.restoreFromTrash(['f1']);
+    await StorageBridge.purgeTrash(['f1'], true);
+    await StorageBridge.exportLocalVaultBackupNative(true);
+    await StorageBridge.restoreFromLocalBackupNative({
+      recoveryWords: Array.from({ length: 24 }, () => 'abandon'),
+      targetVaultPolicy: 'replace_storage_only',
+    });
+
+    await VaultBridge.generateStorageRecoveryKey('MasterPassword!2026');
+    await VaultBridge.confirmStorageRecoveryKey('s-1', [{ index: 0, word: 'word0' }]);
+    await VaultBridge.beginRecoveryKeyRotation('MasterPassword!2026');
+    await VaultBridge.confirmRecoveryKeyRotation('r-1', [{ index: 0, word: 'new0' }]);
+    await VaultBridge.cancelRecoveryKeyRotation('r-1');
+
+    expect(called).toEqual([
+      'storage_encrypt_items',
+      'storage_export_file_native',
+      'storage_get_preview_descriptor',
+      'storage_trash_files',
+      'storage_restore_from_trash',
+      'storage_purge_trash',
+      'storage_export_local_vault_backup_native',
+      'restore_from_local_backup_native',
+      'vault_generate_storage_recovery_key',
+      'vault_confirm_storage_recovery_key',
+      'vault_begin_recovery_key_rotation',
+      'vault_confirm_recovery_key_rotation',
+      'vault_cancel_recovery_key_rotation',
+    ]);
+  });
+
+  it('garante higiene efêmera de use-storage-restore (zero localStorage/sessionStorage/textContent)', () => {
+    const hookSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/modules/ipfs/hooks/use-storage-restore.ts'),
+      'utf-8'
+    );
+    expect(hookSrc).not.toContain('localStorage');
+    expect(hookSrc).not.toContain('sessionStorage');
+    expect(hookSrc).toContain('onVaultLocked');
+    expect(hookSrc).toContain('wipeWordsArray');
+
+    const contractsSrc = fs.readFileSync(
+      path.resolve(
+        process.cwd(),
+        'src/platform/tauri/storage/contracts/storage-contracts.ts'
+      ),
+      'utf-8'
+    );
+    expect(contractsSrc).not.toMatch(/textContent\??:/);
   });
 });
