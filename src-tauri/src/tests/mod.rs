@@ -21,3 +21,6 @@ mod storage_phase2_tests;
 
 #[cfg(test)]
 mod storage_phase3_tests;
+
+#[cfg(test)]
+mod storage_phase4_tests;
