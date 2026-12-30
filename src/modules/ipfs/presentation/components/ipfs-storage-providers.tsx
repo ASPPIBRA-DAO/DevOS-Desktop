@@ -44,9 +44,14 @@ export interface IpfsStorageProvidersProps {
   managedLocalBytes?: number;
   /** Quantidade real de arquivos ativos catalogados no `storage.sqlite` local */
   managedLocalFilesCount?: number;
+  /** Estado opcional de conexão do Google Drive pessoal (Fase 3) */
+  googleDriveConnected?: boolean;
+  googleDriveAccountHint?: string | null;
   /** Lista customizada de provedores (opcional) */
   providers?: StorageProviderItem[];
   onRefreshLocal?: () => void;
+  onConnectGoogleDrive?: () => void;
+  onDisconnectGoogleDrive?: () => void;
   /** Callback acionado ao clicar em um card para abrir o gerenciador de arquivos do provedor */
   onSelectProvider?: (providerId: string) => void;
 }
@@ -183,8 +188,12 @@ export function IpfsStorageProviders({
   localQuotaBytes = 0,
   managedLocalBytes = 0,
   managedLocalFilesCount = 0,
+  googleDriveConnected = false,
+  googleDriveAccountHint = null,
   providers,
   onRefreshLocal,
+  onConnectGoogleDrive,
+  onDisconnectGoogleDrive,
   onSelectProvider,
 }: IpfsStorageProvidersProps) {
   const theme = useTheme();
@@ -214,7 +223,9 @@ export function IpfsStorageProviders({
       iconColor: theme.palette.info.main,
       usedBytes: 0,
       totalBytes: 0,
-      statusLabel: 'Não conectado',
+      statusLabel: googleDriveConnected
+        ? `Conectado (${googleDriveAccountHint ?? 'drive.file'})`
+        : 'Não conectado',
     },
     {
       id: 'ipfs',
@@ -389,6 +400,28 @@ export function IpfsStorageProviders({
           <Iconify icon="solar:refresh-bold-duotone" width={18} sx={{ mr: 1.25 }} />
           Atualizar uso
         </MenuItem>
+        {activeProviderId === 'drive' && !googleDriveConnected && onConnectGoogleDrive && (
+          <MenuItem
+            onClick={() => {
+              onConnectGoogleDrive();
+              handleCloseMenu();
+            }}
+          >
+            <Iconify icon="solar:link-bold-duotone" width={18} sx={{ mr: 1.25 }} />
+            Conectar Google Drive
+          </MenuItem>
+        )}
+        {activeProviderId === 'drive' && googleDriveConnected && onDisconnectGoogleDrive && (
+          <MenuItem
+            onClick={() => {
+              onDisconnectGoogleDrive();
+              handleCloseMenu();
+            }}
+          >
+            <Iconify icon="solar:close-circle-bold-duotone" width={18} sx={{ mr: 1.25 }} />
+            Desconectar Google Drive
+          </MenuItem>
+        )}
       </Menu>
     </>
   );
