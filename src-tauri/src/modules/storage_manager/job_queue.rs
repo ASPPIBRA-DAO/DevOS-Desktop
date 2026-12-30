@@ -33,6 +33,7 @@ pub const JOB_TYPE_IMPORT_FILES: &str = "IMPORT_FILES";
 pub const JOB_TYPE_IMPORT_NEW_VERSION: &str = "IMPORT_NEW_VERSION";
 pub const JOB_TYPE_VERIFY_INTEGRITY_LOCAL: &str = "VERIFY_INTEGRITY_LOCAL";
 pub const JOB_TYPE_ENCRYPT_ITEMS: &str = "ENCRYPT_ITEMS";
+pub const JOB_TYPE_RELOCATE_BLOBS: &str = "RELOCATE_BLOBS";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -48,6 +49,10 @@ pub enum JobPayload {
     VerifyIntegrityLocal,
     EncryptObjects {
         items: Vec<(String, String, String, u64)>,
+    },
+    RelocateBlobs {
+        source_volume_id: String,
+        target_volume_id: String,
     },
 }
 
@@ -731,6 +736,134 @@ pub fn spawn_job_worker(
                     total_items,
                     final_outcome,
                     false,
+                    &session,
+                    vault_session_epoch,
+                    vault_session_ref.as_deref(),
+                    &vault_db,
+                    &storage_db,
+                    anchor.as_ref(),
+                    event_sink.as_ref(),
+                );
+            }
+            JobPayload::RelocateBlobs {
+                source_volume_id,
+                target_volume_id,
+            } => {
+                use crate::modules::storage_manager::volumes::{
+                    collect_and_validate_relocation_candidates, relocate_single_blob_blocking,
+                };
+
+                let prep = storage_db.with_writer(|conn| {
+                    let (src_root, dst_root, items) = collect_and_validate_relocation_candidates(
+                        conn,
+                        &source_volume_id,
+                        &target_volume_id,
+                    )?;
+                    let (dst_fs, dst_max): (String, Option<i64>) = conn
+                        .query_row(
+                            "SELECT fs_type, max_file_bytes FROM volumes WHERE id = ?1",
+                            params![&target_volume_id],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                    Ok((
+                        src_root,
+                        dst_root,
+                        dst_fs,
+                        dst_max.and_then(|v| u64::try_from(v).ok()),
+                        items,
+                    ))
+                });
+
+                let (outcome, moved_count) = match prep {
+                    Ok((src_root, dst_root, dst_fs, dst_max, items)) => {
+                        let total_items = items.len();
+                        let mut processed_bytes = 0u64;
+                        let mut rel_err: Option<String> = None;
+
+                        for (idx, item) in items.into_iter().enumerate() {
+                            if session_cancel.is_cancelled() {
+                                rel_err = Some("STORAGE_SESSION_CANCELLED".to_string());
+                                break;
+                            }
+                            if job_cancel.is_cancelled() {
+                                rel_err = Some("STORAGE_JOB_CANCELLED".to_string());
+                                break;
+                            }
+
+                            let _mem_permit = match memory_budget
+                                .acquire_permits(GlobalMemoryBudget::LOCAL_COPY_PERMITS)
+                                .await
+                            {
+                                Ok(p) => p,
+                                Err(e) => {
+                                    rel_err = Some(e);
+                                    break;
+                                }
+                            };
+
+                            let db_clone = Arc::clone(&storage_db);
+                            let src_vol = source_volume_id.clone();
+                            let dst_vol = target_volume_id.clone();
+                            let s_root = src_root.clone();
+                            let d_root = dst_root.clone();
+                            let fs_c = dst_fs.clone();
+                            let sc = session_cancel.clone();
+                            let jc = job_cancel.clone();
+
+                            let res = tokio::task::spawn_blocking(move || {
+                                relocate_single_blob_blocking(
+                                    &db_clone, &src_vol, &dst_vol, &s_root, &d_root, &fs_c,
+                                    dst_max, &item, &sc, &jc,
+                                )
+                            })
+                            .await
+                            .unwrap_or_else(|e| Err(format!("STORAGE_ERR_INTERNAL: {e}")));
+
+                            match res {
+                                Ok(bytes) => {
+                                    processed_bytes = processed_bytes.saturating_add(bytes);
+                                    let prog_i64 =
+                                        i64::try_from(processed_bytes).unwrap_or(i64::MAX);
+                                    let _ = storage_db.with_writer(|conn| {
+                                        let _ = conn.execute(
+                                            "UPDATE jobs SET progress_bytes = ?1 WHERE job_id = ?2",
+                                            params![prog_i64, &job_id],
+                                        );
+                                        Ok(())
+                                    });
+                                    event_sink.emit_job_progress(StorageJobProgressEvent {
+                                        job_id: job_id.clone(),
+                                        job_type: job_type.clone(),
+                                        processed_bytes,
+                                        total_bytes: total_bytes.max(processed_bytes),
+                                        processed_items: idx + 1,
+                                        total_items,
+                                        state: "RUNNING".to_string(),
+                                    });
+                                }
+                                Err(e) => {
+                                    rel_err = Some(e);
+                                    break;
+                                }
+                            }
+                        }
+
+                        match rel_err {
+                            None => (Ok(processed_bytes), total_items),
+                            Some(e) => (Err(e), 0),
+                        }
+                    }
+                    Err(e) => (Err(e), 0),
+                };
+
+                finalize_job_and_trigger_backup(
+                    &job_id,
+                    &job_type,
+                    total_bytes,
+                    moved_count,
+                    outcome,
+                    true,
                     &session,
                     vault_session_epoch,
                     vault_session_ref.as_deref(),
