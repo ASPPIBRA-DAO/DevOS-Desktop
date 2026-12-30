@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-restore-execute-from-session"
+description = "Enables the restore_execute_from_session command without any pre-configured scope."
+commands.allow = ["restore_execute_from_session"]
+
+[[permission]]
+identifier = "deny-restore-execute-from-session"
+description = "Denies the restore_execute_from_session command without any pre-configured scope."
+commands.deny = ["restore_execute_from_session"]
