@@ -2,24 +2,50 @@ import React from 'react';
 import { useNavigate } from 'react-router';
 
 import Box from '@mui/material/Box';
+import Card from '@mui/material/Card';
+import Chip from '@mui/material/Chip';
+import Alert from '@mui/material/Alert';
+import Stack from '@mui/material/Stack';
+import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 
+import { toast } from 'src/shared/components/snackbar';
+import { Iconify } from 'src/shared/components/iconify';
 import { StatusBadge } from 'src/shared/components/data-display';
 
 import { useIpfsDaemon } from '../../hooks/use-ipfs-daemon';
+import { useStorageJobs } from '../../hooks/use-storage-jobs';
 import { useIpfsStorage } from '../../hooks/use-ipfs-storage';
+import { useStorageCatalog } from '../../hooks/use-storage-catalog';
 import { IpfsStorageProviders } from '../components/ipfs-storage-providers';
 import { IpfsDataActivityCard } from '../components/ipfs-data-activity-card';
 import { IpfsStorageOverviewCard } from '../components/ipfs-storage-overview-card';
 
 /**
- * Visão Principal do Módulo Armazenamento IPFS.
- * Compartilhada entre DevOS Node e DevOS Admin (Cockpit).
+ * Visão Principal do Módulo Armazenamento & Custódia (exclusiva do **DevOS Node**).
+ *
+ * O DevOS Cockpit utiliza `CockpitIpfsView` (100% isolada de `StorageDatabase`).
  */
 export function IpfsView() {
   const navigate = useNavigate();
   const { status, refresh: refreshDaemon, isOnline } = useIpfsDaemon();
   const { files } = useIpfsStorage();
+  const { overview, activitySeries } = useStorageCatalog();
+  const {
+    jobs,
+    pausedQueue,
+    alerts,
+    pauseQueue,
+    resumeQueue,
+    cancelJob,
+    retryJob,
+    verifyLocalIntegrity,
+  } = useStorageJobs();
+
+  const seriesByPeriod = activitySeries
+    ? { [activitySeries.period]: activitySeries.buckets }
+    : undefined;
 
   return (
     <Box
@@ -46,7 +72,7 @@ export function IpfsView() {
           minWidth: 0,
         }}
       >
-        <Box sx={{ minWidth: 0, width: '100%' }}>
+        <Box sx={{ minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, mb: 0.5 }}>
             <Typography
               variant="h3"
@@ -57,7 +83,7 @@ export function IpfsView() {
                 wordBreak: 'break-word',
               }}
             >
-              Armazenamento IPFS
+              Armazenamento &amp; Custódia
             </Typography>
             <StatusBadge
               status={isOnline ? 'ACTIVE' : 'OFFLINE'}
@@ -65,16 +91,44 @@ export function IpfsView() {
             />
           </Box>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            Gerencie seus espaços de Armazenamento Local, Google Drive e IPFS.
+            Gerencie seu catálogo local verificado, integridade, fila de tarefas e publicações IPFS.
           </Typography>
         </Box>
+
+        <Button
+          variant="outlined"
+          startIcon={<Iconify icon="solar:shield-check-bold-duotone" width={18} />}
+          onClick={async () => {
+            try {
+              await verifyLocalIntegrity();
+              toast.success('Verificação local de integridade enfileirada.');
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : 'Falha ao iniciar verificação.');
+            }
+          }}
+        >
+          Verificar Integridade
+        </Button>
       </Box>
+
+      {/* Alertas de integridade / manifesto (sem PII) */}
+      {alerts.length > 0 && (
+        <Stack spacing={1} sx={{ mb: 2.5 }}>
+          {alerts.map((alert, idx) => (
+            <Alert key={`${alert.code}-${idx}`} severity="warning">
+              {`[${alert.code}] ${alert.message}`}
+            </Alert>
+          ))}
+        </Stack>
+      )}
 
       {/* Cards de Provedores e Cotas de Armazenamento no Topo */}
       <Box sx={{ mb: 3 }}>
         <IpfsStorageProviders
           localRepoBytes={status?.repo_size_bytes ?? 0}
           localQuotaBytes={status?.storage_max_bytes ?? 0}
+          managedLocalBytes={overview?.totalManagedBytes ?? 0}
+          managedLocalFilesCount={overview?.totalFiles ?? 0}
           onRefreshLocal={refreshDaemon}
           onSelectProvider={(providerId) => navigate(`/devos/ipfs/${providerId}`)}
         />
@@ -91,14 +145,100 @@ export function IpfsView() {
           gap: { xs: 2, sm: 2.5, md: 3 },
           width: '100%',
           minWidth: 0,
+          mb: 3,
         }}
       >
-        <IpfsDataActivityCard />
+        <IpfsDataActivityCard seriesByPeriod={seriesByPeriod} />
         <IpfsStorageOverviewCard
           files={files}
+          overview={overview}
           totalQuotaBytes={status?.storage_max_bytes ?? 0}
         />
       </Box>
+
+      {/* Fila Real de Jobs Cooperativos (Fase 1B) */}
+      <Card sx={{ p: 2.5 }}>
+        <Stack
+          direction="row"
+          sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5, flexWrap: 'wrap', gap: 1 }}
+        >
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+              Fila de Operações Locais
+            </Typography>
+            <Chip
+              size="small"
+              color={pausedQueue ? 'warning' : 'success'}
+              variant="outlined"
+              label={pausedQueue ? 'Pausada' : 'Ativa'}
+            />
+          </Stack>
+
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => void (pausedQueue ? resumeQueue() : pauseQueue())}
+          >
+            {pausedQueue ? 'Retomar fila' : 'Pausar fila'}
+          </Button>
+        </Stack>
+
+        {jobs.length === 0 ? (
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            Nenhuma tarefa em andamento no motor local.
+          </Typography>
+        ) : (
+          <Stack spacing={1}>
+            {jobs.slice(0, 8).map((job) => (
+              <Box
+                key={job.jobId}
+                sx={{
+                  p: 1.25,
+                  borderRadius: 1.25,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 1.5,
+                }}
+              >
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                    {`${job.jobType} · ${job.state}`}
+                  </Typography>
+                  {job.lastError && (
+                    <Typography variant="caption" sx={{ color: 'error.main' }}>
+                      {job.lastError}
+                    </Typography>
+                  )}
+                </Box>
+
+                <Stack direction="row" spacing={0.5}>
+                  {['QUEUED', 'RUNNING', 'PAUSED', 'AWAITING_UNLOCK'].includes(job.state) && (
+                    <IconButton
+                      size="small"
+                      aria-label="Cancelar tarefa"
+                      onClick={() => void cancelJob(job.jobId)}
+                    >
+                      <Iconify icon="solar:close-circle-bold-duotone" width={16} />
+                    </IconButton>
+                  )}
+                  {['FAILED', 'CANCELLED'].includes(job.state) && (
+                    <IconButton
+                      size="small"
+                      aria-label="Reexecutar tarefa"
+                      onClick={() => void retryJob(job.jobId)}
+                    >
+                      <Iconify icon="solar:refresh-bold-duotone" width={16} />
+                    </IconButton>
+                  )}
+                </Stack>
+              </Box>
+            ))}
+          </Stack>
+        )}
+      </Card>
     </Box>
   );
 }
