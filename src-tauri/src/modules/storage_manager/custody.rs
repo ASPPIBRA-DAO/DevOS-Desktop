@@ -1723,6 +1723,7 @@ pub struct CatalogPublishCandidate {
     pub plaintext_size_bytes: u64,
     pub protection_state: String,
     pub local_state: String,
+    pub wrapped_fek_aead: Option<String>,
 }
 
 pub fn resolve_catalog_publish_candidate_in_conn(
@@ -1731,7 +1732,8 @@ pub fn resolve_catalog_publish_candidate_in_conn(
 ) -> Result<CatalogPublishCandidate, String> {
     conn.query_row(
         "SELECT vf.file_id, vf.display_name, co.object_id, co.blob_rel_path,
-                co.plaintext_sha256, co.plaintext_size_bytes, co.protection_state, co.local_state
+                co.plaintext_sha256, co.plaintext_size_bytes, co.protection_state, co.local_state,
+                co.wrapped_fek_aead
          FROM vault_files vf
          JOIN file_versions fv
            ON fv.file_id = vf.file_id
@@ -1751,10 +1753,500 @@ pub fn resolve_catalog_publish_candidate_in_conn(
                 plaintext_size_bytes: u64::try_from(r.get::<_, i64>(5)?).unwrap_or(0),
                 protection_state: r.get(6)?,
                 local_state: r.get(7)?,
+                wrapped_fek_aead: r.get(8)?,
             })
         },
     )
     .optional()
     .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
     .ok_or_else(|| "STORAGE_ERR_NOT_FOUND: Arquivo ativo não encontrado no catálogo.".to_string())
+}
+
+// ----------------------------------------------------------------------
+// Operações da Fase 2: Lixeira em 2 Estágios, Cifragem em Lote e Resolução
+// de Objetos para Preview (`devos-preview://`) / Exportação / Publicação
+// ----------------------------------------------------------------------
+
+use crate::modules::storage_manager::models::{
+    PurgeTrashResult, RestoreFromTrashResult, TrashFilesResult,
+};
+use crate::modules::storage_manager::stream_crypto::encrypt_plain_file_to_devosenc_blocking;
+
+#[derive(Debug, Clone)]
+pub struct ResolvedVersionObject {
+    pub file_id: String,
+    pub display_name: String,
+    pub extension: String,
+    pub mime_type: String,
+    pub object_id: String,
+    pub blob_rel_path: String,
+    pub plaintext_sha256: String,
+    pub plaintext_size_bytes: u64,
+    pub wrapped_fek_aead: Option<String>,
+    pub protection_state: String,
+    pub local_state: String,
+}
+
+pub fn resolve_version_object_in_conn(
+    conn: &Connection,
+    file_id: &str,
+    version: Option<u32>,
+) -> Result<ResolvedVersionObject, String> {
+    let row_opt = if let Some(ver) = version {
+        conn.query_row(
+            "SELECT vf.file_id, vf.display_name, vf.extension, vf.mime_type,
+                    co.object_id, co.blob_rel_path, co.plaintext_sha256,
+                    co.plaintext_size_bytes, co.wrapped_fek_aead,
+                    co.protection_state, co.local_state
+             FROM vault_files vf
+             JOIN file_versions fv ON fv.file_id = vf.file_id AND fv.version_number = ?2
+             JOIN content_objects co ON co.object_id = fv.object_id
+             WHERE vf.file_id = ?1",
+            params![file_id, i64::from(ver)],
+            |r| {
+                Ok(ResolvedVersionObject {
+                    file_id: r.get(0)?,
+                    display_name: r.get(1)?,
+                    extension: r.get(2)?,
+                    mime_type: r.get(3)?,
+                    object_id: r.get(4)?,
+                    blob_rel_path: r.get(5)?,
+                    plaintext_sha256: r.get(6)?,
+                    plaintext_size_bytes: u64::try_from(r.get::<_, i64>(7)?).unwrap_or(0),
+                    wrapped_fek_aead: r.get(8)?,
+                    protection_state: r.get(9)?,
+                    local_state: r.get(10)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+    } else {
+        conn.query_row(
+            "SELECT vf.file_id, vf.display_name, vf.extension, vf.mime_type,
+                    co.object_id, co.blob_rel_path, co.plaintext_sha256,
+                    co.plaintext_size_bytes, co.wrapped_fek_aead,
+                    co.protection_state, co.local_state
+             FROM vault_files vf
+             JOIN file_versions fv
+               ON fv.file_id = vf.file_id
+              AND fv.version_number = (
+                  SELECT MAX(fv2.version_number) FROM file_versions fv2 WHERE fv2.file_id = vf.file_id
+              )
+             JOIN content_objects co ON co.object_id = fv.object_id
+             WHERE vf.file_id = ?1",
+            params![file_id],
+            |r| {
+                Ok(ResolvedVersionObject {
+                    file_id: r.get(0)?,
+                    display_name: r.get(1)?,
+                    extension: r.get(2)?,
+                    mime_type: r.get(3)?,
+                    object_id: r.get(4)?,
+                    blob_rel_path: r.get(5)?,
+                    plaintext_sha256: r.get(6)?,
+                    plaintext_size_bytes: u64::try_from(r.get::<_, i64>(7)?).unwrap_or(0),
+                    wrapped_fek_aead: r.get(8)?,
+                    protection_state: r.get(9)?,
+                    local_state: r.get(10)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+    };
+
+    row_opt.ok_or_else(|| "STORAGE_ERR_NOT_FOUND: Arquivo ou versão não encontrados.".to_string())
+}
+
+pub fn trash_files_in_conn(
+    conn: &mut Connection,
+    file_ids: &[String],
+) -> Result<TrashFilesResult, String> {
+    if file_ids.is_empty() {
+        return Ok(TrashFilesResult { trashed_count: 0 });
+    }
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    let now_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let mut trashed_count = 0usize;
+
+    for fid in file_ids {
+        trashed_count += tx
+            .execute(
+                "UPDATE vault_files
+                 SET catalog_state = 'TRASHED', trashed_utc = ?1, updated_utc = ?1
+                 WHERE file_id = ?2 AND catalog_state = 'ACTIVE'",
+                params![&now_utc, fid],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    }
+    tx.commit().map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    Ok(TrashFilesResult { trashed_count })
+}
+
+pub fn restore_from_trash_in_conn(
+    conn: &mut Connection,
+    file_ids: &[String],
+) -> Result<RestoreFromTrashResult, String> {
+    if file_ids.is_empty() {
+        return Ok(RestoreFromTrashResult { restored_count: 0 });
+    }
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    let now_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let mut restored_count = 0usize;
+
+    // Garante uma pasta de recuperação caso a pasta original tenha sido removida
+    let mut fallback_folder_id: Option<String> = None;
+
+    for fid in file_ids {
+        let current_folder: Option<String> = tx
+            .query_row(
+                "SELECT folder_id FROM vault_files WHERE file_id = ?1 AND catalog_state = 'TRASHED'",
+                params![fid],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let Some(folder_id) = current_folder else {
+            continue;
+        };
+
+        let target_folder = if folder_id == SYSTEM_TRASH_HOLDING_FOLDER_ID {
+            if let Some(ref existing) = fallback_folder_id {
+                existing.clone()
+            } else {
+                let rec_id = Uuid::new_v4().to_string();
+                let rec_name = "Restaurados da Lixeira";
+                let found: Option<String> = tx
+                    .query_row(
+                        "SELECT id FROM vault_folders WHERE parent_id IS NULL AND name = ?1 LIMIT 1",
+                        params![rec_name],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                let chosen = if let Some(id) = found {
+                    id
+                } else {
+                    tx.execute(
+                        "INSERT INTO vault_folders (id, parent_id, name, system_category, is_favorited, created_utc)
+                         VALUES (?1, NULL, ?2, NULL, 0, ?3)",
+                        params![&rec_id, rec_name, &now_utc],
+                    )
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                    rec_id
+                };
+                fallback_folder_id = Some(chosen.clone());
+                chosen
+            }
+        } else {
+            folder_id
+        };
+
+        restored_count += tx
+            .execute(
+                "UPDATE vault_files
+                 SET folder_id = ?1, catalog_state = 'ACTIVE', trashed_utc = NULL, updated_utc = ?2
+                 WHERE file_id = ?3",
+                params![&target_folder, &now_utc, fid],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    }
+
+    tx.commit().map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    Ok(RestoreFromTrashResult { restored_count })
+}
+
+pub fn purge_trash_in_conn(
+    conn: &mut Connection,
+    file_ids: Option<&[String]>,
+    confirm_only_copy: bool,
+) -> Result<PurgeTrashResult, String> {
+    if !confirm_only_copy {
+        return Err(
+            "STORAGE_ERR_VALIDATION: Esvaziar a lixeira exige confirmação explícita (confirmOnlyCopy = true)."
+                .to_string(),
+        );
+    }
+
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    let now_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+
+    let targets: Vec<String> = if let Some(ids) = file_ids
+        && !ids.is_empty()
+    {
+        let mut out = Vec::new();
+        for fid in ids {
+            let is_trashed: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM vault_files WHERE file_id = ?1 AND catalog_state = 'TRASHED')",
+                    params![fid],
+                    |r| r.get(0),
+                )
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            if is_trashed {
+                out.push(fid.clone());
+            }
+        }
+        out
+    } else {
+        let mut st = tx
+            .prepare("SELECT file_id FROM vault_files WHERE catalog_state = 'TRASHED'")
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let rows = st
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?);
+        }
+        out
+    };
+
+    let mut purged_files_count = 0usize;
+    let mut tombstoned_objects_count = 0usize;
+    let mut deferred_by_retention = 0usize;
+
+    for fid in targets {
+        let mut obj_ids = Vec::<String>::new();
+        {
+            let mut st = tx
+                .prepare("SELECT DISTINCT object_id FROM file_versions WHERE file_id = ?1")
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            let rows = st
+                .query_map(params![&fid], |r| r.get::<_, String>(0))
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            for r in rows {
+                obj_ids.push(r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?);
+            }
+        }
+
+        // Verifica se algum objeto está retido em snapshot remoto ativo/retido
+        let mut retained = false;
+        for oid in &obj_ids {
+            let is_ret: bool = tx
+                .query_row(
+                    "SELECT EXISTS(
+                        SELECT 1 FROM remote_snapshot_object_refs sr
+                        JOIN remote_snapshots rs
+                          ON rs.snapshot_id = sr.snapshot_id AND rs.provider = sr.provider
+                        WHERE sr.object_id = ?1 AND rs.retention_state IN ('ACTIVE', 'RETAINED')
+                     )",
+                    params![oid],
+                    |r| r.get(0),
+                )
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            if is_ret {
+                retained = true;
+                break;
+            }
+        }
+        if retained {
+            deferred_by_retention += 1;
+            continue;
+        }
+
+        purged_files_count += tx
+            .execute("DELETE FROM vault_files WHERE file_id = ?1", params![&fid])
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+        for oid in obj_ids {
+            let still_ref: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM file_versions WHERE object_id = ?1)",
+                    params![&oid],
+                    |r| r.get(0),
+                )
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            if !still_ref {
+                let ins = tx
+                    .execute(
+                        "INSERT OR IGNORE INTO gc_tombstones (object_id, deleted_utc, reason)
+                         VALUES (?1, ?2, 'TRASH_PURGED')",
+                        params![&oid, &now_utc],
+                    )
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                if ins > 0 {
+                    tombstoned_objects_count += 1;
+                }
+            }
+        }
+    }
+
+    tx.commit().map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    Ok(PurgeTrashResult {
+        purged_files_count,
+        tombstoned_objects_count,
+        deferred_by_retention,
+    })
+}
+
+/// Coleta todos os `object_id`s elegíveis (`PLAIN_MANAGED` e `VERIFIED`) a partir de `file_ids`/`folder_ids`.
+pub fn collect_plain_object_ids_for_encryption(
+    conn: &Connection,
+    file_ids: &[String],
+    folder_ids: &[String],
+) -> Result<Vec<(String, String, String, u64)>, String> {
+    let mut seen = std::collections::HashSet::<String>::new();
+    let mut out = Vec::new();
+
+    for fid in file_ids {
+        let mut st = conn
+            .prepare(
+                "SELECT co.object_id, co.blob_rel_path, co.plaintext_sha256, co.plaintext_size_bytes
+                 FROM file_versions fv
+                 JOIN content_objects co ON co.object_id = fv.object_id
+                 WHERE fv.file_id = ?1
+                   AND co.local_state = 'VERIFIED'
+                   AND co.protection_state = 'PLAIN_MANAGED'",
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let rows = st
+            .query_map(params![fid], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    u64::try_from(r.get::<_, i64>(3)?).unwrap_or(0),
+                ))
+            })
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        for r in rows {
+            let t = r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            if seen.insert(t.0.clone()) {
+                out.push(t);
+            }
+        }
+    }
+
+    for folder_id in folder_ids {
+        let mut st = conn
+            .prepare(
+                "WITH RECURSIVE sub(id) AS (
+                    SELECT id FROM vault_folders WHERE id = ?1
+                    UNION ALL
+                    SELECT vf.id FROM vault_folders vf JOIN sub s ON vf.parent_id = s.id
+                 )
+                 SELECT co.object_id, co.blob_rel_path, co.plaintext_sha256, co.plaintext_size_bytes
+                 FROM vault_files f
+                 JOIN sub s ON s.id = f.folder_id
+                 JOIN file_versions fv ON fv.file_id = f.file_id
+                 JOIN content_objects co ON co.object_id = fv.object_id
+                 WHERE co.local_state = 'VERIFIED'
+                   AND co.protection_state = 'PLAIN_MANAGED'",
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let rows = st
+            .query_map(params![folder_id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    u64::try_from(r.get::<_, i64>(3)?).unwrap_or(0),
+                ))
+            })
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        for r in rows {
+            let t = r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            if seen.insert(t.0.clone()) {
+                out.push(t);
+            }
+        }
+    }
+
+    Ok(out)
+}
+
+/// Cifra um único objeto `PLAIN_MANAGED` para `.devosenc` v1 sob `storage_key`,
+/// faz `COMMIT` no catálogo SQLCipher e **somente após o COMMIT** (e posterior backup `auto`
+/// disparado pelo caller) devolve o caminho em claro antigo para remoção segura.
+pub fn encrypt_single_object_blocking(
+    storage_db: &StorageDatabase,
+    object_id: &str,
+    plain_rel_path: &str,
+    expected_plaintext_sha256: &str,
+    storage_key: &[u8; 32],
+    session_cancel: &CancellationToken,
+    job_cancel: &CancellationToken,
+    on_chunk_done: &mut dyn FnMut(u64),
+) -> Result<PathBuf, String> {
+    let plain_abs = storage_db.store_dir().join(plain_rel_path);
+    if !plain_abs.is_file() {
+        return Err("STORAGE_ERR_NOT_FOUND: Blob em claro ausente para cifragem.".to_string());
+    }
+
+    let _ = storage_db.with_writer(|conn| {
+        let _ = conn.execute(
+            "UPDATE content_objects SET protection_state = 'ENCRYPTING' WHERE object_id = ?1",
+            params![object_id],
+        );
+        Ok(())
+    });
+
+    let outcome = match encrypt_plain_file_to_devosenc_blocking(
+        storage_db.store_dir(),
+        object_id,
+        &plain_abs,
+        expected_plaintext_sha256,
+        storage_key,
+        session_cancel,
+        job_cancel,
+        on_chunk_done,
+    ) {
+        Ok(o) => o,
+        Err(err) => {
+            let next_prot = if matches!(
+                err,
+                crate::modules::storage_manager::stream_crypto::StorageCryptoError::SessionCancelled
+                    | crate::modules::storage_manager::stream_crypto::StorageCryptoError::JobCancelled
+            ) {
+                "PLAIN_MANAGED"
+            } else {
+                "FAILED"
+            };
+            let _ = storage_db.with_writer(|conn| {
+                let _ = conn.execute(
+                    "UPDATE content_objects SET protection_state = ?1 WHERE object_id = ?2",
+                    params![next_prot, object_id],
+                );
+                Ok(())
+            });
+            return Err(err.to_string());
+        }
+    };
+
+    let ct_size_i64 = i64::try_from(outcome.ciphertext_size_bytes).unwrap_or(i64::MAX);
+    storage_db.with_writer(|conn| {
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        tx.execute(
+            "UPDATE content_objects
+             SET ciphertext_sha256 = ?1,
+                 ciphertext_size_bytes = ?2,
+                 format_version = 1,
+                 wrapped_fek_aead = ?3,
+                 blob_rel_path = ?4,
+                 protection_state = 'ENCRYPTED'
+             WHERE object_id = ?5",
+            params![
+                &outcome.ciphertext_sha256,
+                ct_size_i64,
+                &outcome.wrapped_fek_aead,
+                &outcome.enc_rel_path,
+                object_id,
+            ],
+        )
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        tx.commit().map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        Ok(())
+    })?;
+
+    Ok(plain_abs)
 }
