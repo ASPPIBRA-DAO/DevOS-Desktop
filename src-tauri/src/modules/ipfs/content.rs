@@ -1915,6 +1915,74 @@ pub(crate) async fn upload_open_managed_plain_file(
     })
 }
 
+/// Publica um stream decifrado em RAM (Caminho B `ENCRYPTED` — Fase 2) diretamente ao Kubo
+/// via `/api/v0/add?pin=false`, **zero arquivo temporário em claro no disco**, e só executa
+/// `pin_add` após comprovar `SHA-256 == expected_sha256_hex`.
+pub(crate) async fn upload_decrypted_async_reader_to_kubo<R>(
+    client: &KuboClient,
+    reader: R,
+    display_name: String,
+    expected_sha256_hex: &str,
+    pin: bool,
+) -> Result<IpfsUploadResult, String>
+where
+    R: AsyncRead + Unpin + Send + 'static,
+{
+    let normalized_expected = validate_and_normalize_sha256(expected_sha256_hex)?;
+    let safe_name = if display_name.trim().is_empty() || display_name.chars().any(char::is_control)
+    {
+        "arquivo".to_string()
+    } else {
+        display_name
+    };
+
+    let hasher_arc = Arc::new(Mutex::new(Sha256::new()));
+    let total_bytes_arc = Arc::new(AtomicU64::new(0));
+
+    let hashing_reader = HashingAsyncReader {
+        inner: reader,
+        hasher: hasher_arc.clone(),
+        total_bytes: total_bytes_arc.clone(),
+    };
+
+    let stream =
+        tokio_util::io::ReaderStream::with_capacity(hashing_reader, UPLOAD_STREAM_CHUNK_BYTES);
+    let body = reqwest::Body::wrap_stream(stream);
+
+    // Envia com pin=false e somente fixa após comprovar que o SHA-256 transmitido coincide com o catálogo
+    let add_response = client.add_file_multipart(&safe_name, body, false).await?;
+    let cid = add_response
+        .hash
+        .ok_or_else(|| "Kubo RPC não retornou o CID do arquivo publicado.".to_string())?;
+
+    let digest = hasher_arc
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone()
+        .finalize();
+    let sha256_checksum = format!("0x{}", hex::encode(digest));
+    let file_size = total_bytes_arc.load(Ordering::Relaxed);
+
+    if sha256_checksum != normalized_expected {
+        return Err(
+            "Integridade violada durante publicação pública decifrada: SHA-256 diverge do catálogo."
+                .to_string(),
+        );
+    }
+
+    if pin {
+        let _ = client.pin_add(&cid, true).await?;
+    }
+
+    Ok(IpfsUploadResult {
+        cid,
+        name: safe_name,
+        size_bytes: file_size,
+        sha256_checksum,
+        pinned: pin,
+    })
+}
+
 /// Executa o download de um arquivo do nó IPFS por CID com streaming seguro, temporário curto exclusivo e prevenção atômica de sobrescrita.
 pub async fn download_file(
     client: &KuboClient,
