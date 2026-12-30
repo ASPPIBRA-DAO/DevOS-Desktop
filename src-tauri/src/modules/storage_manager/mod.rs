@@ -1970,6 +1970,360 @@ impl StorageRuntime {
         )
     }
 
+    fn load_asppibra_creds(
+        &self,
+        storage_key: &[u8; 32],
+        vault_id: &str,
+    ) -> Result<providers::asppibra_provider::AsppibraSessionCredentials, String> {
+        let sealed: Option<String> = self.storage_db.with_writer(|conn| {
+            conn.query_row(
+                "SELECT config_json_encrypted FROM provider_configs WHERE provider = 'asppibra_managed' AND enabled = 1",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|_| {
+                "STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED: Armazenamento Gerenciado ASPPIBRA não está conectado nesta instalação."
+                    .to_string()
+            })
+        })?;
+        let sealed_str = sealed.ok_or_else(|| {
+            "STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED: Credenciais da sessão ASPPIBRA ausentes."
+                .to_string()
+        })?;
+        providers::asppibra_provider::unseal_asppibra_credentials_0x13(
+            storage_key,
+            vault_id,
+            &sealed_str,
+        )
+    }
+
+    pub async fn sync_items_to_providers(
+        &self,
+        vault_session: &VaultSession,
+        file_ids: Vec<String>,
+        folder_ids: Vec<String>,
+        providers_list: Vec<String>,
+    ) -> Result<models::SyncItemsResult, String> {
+        let effective = if providers_list.is_empty() {
+            vec!["google_drive".to_string()]
+        } else {
+            providers_list
+        };
+        if effective.iter().any(|p| p == "asppibra_managed")
+            && !effective.iter().any(|p| p == "google_drive")
+        {
+            return self
+                .sync_items_to_asppibra(vault_session, file_ids, folder_ids)
+                .await;
+        }
+        if effective.iter().any(|p| p == "google_drive")
+            && !effective.iter().any(|p| p == "asppibra_managed")
+        {
+            return self
+                .sync_items_to_google_drive(
+                    vault_session,
+                    file_ids,
+                    folder_ids,
+                    vec!["google_drive".to_string()],
+                )
+                .await;
+        }
+        if effective.iter().any(|p| p == "google_drive")
+            && effective.iter().any(|p| p == "asppibra_managed")
+        {
+            let gdrive = self
+                .sync_items_to_google_drive(
+                    vault_session,
+                    file_ids.clone(),
+                    folder_ids.clone(),
+                    vec!["google_drive".to_string()],
+                )
+                .await?;
+            let aspp = self
+                .sync_items_to_asppibra(vault_session, file_ids, folder_ids)
+                .await?;
+            return Ok(models::SyncItemsResult {
+                synced_objects_count: gdrive.synced_objects_count.max(aspp.synced_objects_count),
+                snapshot_id: aspp.snapshot_id.or(gdrive.snapshot_id),
+                snapshot_seq: aspp.snapshot_seq.or(gdrive.snapshot_seq),
+                conflict_detected: gdrive.conflict_detected || aspp.conflict_detected,
+                conflict_code: aspp.conflict_code.or(gdrive.conflict_code),
+            });
+        }
+        Err(
+            "STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED: Apenas 'google_drive' e 'asppibra_managed' estão habilitados na Fase 4."
+                .to_string(),
+        )
+    }
+
+    pub async fn sync_items_to_asppibra(
+        &self,
+        vault_session: &VaultSession,
+        file_ids: Vec<String>,
+        folder_ids: Vec<String>,
+    ) -> Result<models::SyncItemsResult, String> {
+        let lease = self.session.acquire_key_lease(vault_session)?;
+        let storage_key = zeroize::Zeroizing::new(*lease.storage_key());
+        let vault_id = lease.vault_id().to_string();
+        let writer_device_id = lease.writer_device_id().to_string();
+        self.session.touch_activity();
+        drop(lease);
+
+        let hdr = self
+            .vault_db
+            .get_storage_vault_header()
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+            .ok_or_else(|| {
+                "STORAGE_ERR_NOT_INITIALIZED: storage_vault_header ausente.".to_string()
+            })?;
+        let env_json = hdr.smk_recovery_envelope.ok_or_else(|| {
+            "STORAGE_ERR_RECOVERY_NOT_CONFIGURED: Confirme a Storage Recovery Key antes de sincronizar."
+                .to_string()
+        })?;
+        let recovery_env: recovery::SmkRecoveryEnvelope = serde_json::from_str(&env_json)
+            .map_err(|_| "STORAGE_ERR_CRYPTO: smk_recovery_envelope inválido.".to_string())?;
+
+        let creds = self.load_asppibra_creds(&storage_key, &vault_id)?;
+        let api_url = providers::asppibra_provider::resolve_asppibra_api_base_url_from_env()?;
+        let aspp = providers::asppibra_provider::AsppibraManagedProvider::new_production(api_url)?;
+
+        let remote_files = aspp
+            .list_remote_objects(&creds.session_token, None)
+            .await
+            .inspect_err(|e| {
+                if e.starts_with("TOKEN_REVOKED") {
+                    self.event_sink
+                        .emit_provider_alert(StorageProviderAlertEvent {
+                            provider: "asppibra_managed".to_string(),
+                            code: "TOKEN_REVOKED".to_string(),
+                            message: "Sessão ASPPIBRA expirada ou revogada.".to_string(),
+                        });
+                }
+            })?;
+        let mut remote_headers = Vec::new();
+        let mut remote_min_manifests = Vec::new();
+        for (rf, _) in &remote_files {
+            if catalog_sync::is_snapshot_filename(&rf.name) {
+                let raw = aspp
+                    .download_object_bytes(
+                        &creds.session_token,
+                        &rf.remote_ref,
+                        catalog_sync::DVSS_MAX_COMPRESSED_BYTES + 64 * 1024 + 16,
+                    )
+                    .await?;
+                let (h, p) = catalog_sync::decode_dvss_v1(&storage_key, &raw)?;
+                remote_min_manifests.push(p.min_local_manifest_seq);
+                remote_headers.push(h);
+            }
+        }
+        let (local_synced_id, local_synced_seq): (Option<String>, u64) = self.storage_db.with_writer(|conn| {
+            let row = conn
+                .query_row(
+                    "SELECT last_synced_snapshot_id, last_synced_snapshot_seq FROM provider_configs WHERE provider = 'asppibra_managed'",
+                    [],
+                    |r| Ok((r.get::<_, Option<String>>(0)?, u64::try_from(r.get::<_, i64>(1)?).unwrap_or(0))),
+                )
+                .unwrap_or((None, 0));
+            Ok(row)
+        })?;
+        match catalog_sync::detect_single_writer_conflict(
+            &writer_device_id,
+            hdr.writer_lease_epoch,
+            local_synced_seq,
+            local_synced_id.as_deref(),
+            hdr.last_manifest_seq,
+            &remote_headers,
+            &remote_min_manifests,
+        ) {
+            catalog_sync::ConflictDetectionOutcome::Clean => {}
+            catalog_sync::ConflictDetectionOutcome::Conflict { reason_code, .. } => {
+                let _ = self.storage_db.with_writer(|conn| {
+                    catalog_sync::suspend_remote_deletions_for_provider(conn, "asppibra_managed")
+                });
+                self.event_sink.emit_provider_alert(StorageProviderAlertEvent {
+                    provider: "asppibra_managed".to_string(),
+                    code: reason_code.to_string(),
+                    message: "Conflito Single-Writer detectado; exclusões remotas suspensas até reconciliação."
+                        .to_string(),
+                });
+                return Ok(models::SyncItemsResult {
+                    synced_objects_count: 0,
+                    snapshot_id: None,
+                    snapshot_seq: None,
+                    conflict_detected: true,
+                    conflict_code: Some(reason_code.to_string()),
+                });
+            }
+            catalog_sync::ConflictDetectionOutcome::RollbackDetected { .. } => {
+                let _ = self.storage_db.with_writer(|conn| {
+                    catalog_sync::suspend_remote_deletions_for_provider(conn, "asppibra_managed")
+                });
+                self.session.set_rollback_detected(true);
+                return Err("LOCAL_STATE_ROLLBACK_DETECTED: Snapshot remoto indica manifesto local mais recente.".to_string());
+            }
+            catalog_sync::ConflictDetectionOutcome::ReplayDetected { .. } => {
+                return Err("STALE_REMOTE: Snapshot remoto mais antigo que o último sincronizado localmente.".to_string());
+            }
+        }
+
+        let candidates: Vec<(String, String, String)> = self.storage_db.with_writer(|conn| {
+            let mut list = Vec::new();
+            let mut seen = std::collections::HashSet::new();
+            let mut collect_obj = |fid: &str| {
+                if let Ok(Some(row)) = rusqlite::OptionalExtension::optional(conn.query_row(
+                    "SELECT co.object_id, co.blob_rel_path, co.ciphertext_sha256
+                     FROM file_versions fv
+                     JOIN content_objects co ON co.object_id = fv.object_id
+                     WHERE fv.file_id = ?1 AND co.protection_state = 'ENCRYPTED' AND co.local_state = 'VERIFIED'
+                     ORDER BY fv.version_number DESC LIMIT 1",
+                    params![fid],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)),
+                )) && seen.insert(row.0.clone())
+                {
+                    list.push(row);
+                }
+            };
+            for fid in &file_ids {
+                collect_obj(fid);
+            }
+            let _ = &folder_ids;
+            if file_ids.is_empty() {
+                let mut st = conn
+                    .prepare(
+                        "SELECT object_id, blob_rel_path, ciphertext_sha256
+                         FROM content_objects
+                         WHERE protection_state = 'ENCRYPTED' AND local_state = 'VERIFIED'",
+                    )
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                for r in st
+                    .query_map([], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
+                    })
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+                {
+                    let row = r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                    if seen.insert(row.0.clone()) {
+                        list.push(row);
+                    }
+                }
+            }
+            Ok(list)
+        })?;
+
+        let now_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let mut synced_count = 0usize;
+        for (obj_id, rel_path, ct_sha) in candidates {
+            let blob_path = self.storage_db.store_dir().join(&rel_path);
+            let blob_bytes = std::fs::read(&blob_path)
+                .map_err(|e| format!("STORAGE_ERR_IO: Falha ao ler .devosenc '{obj_id}': {e}"))?;
+            let remote_name = format!("blob-{obj_id}.devosenc");
+            let (remote_ref, cid_opt) = aspp
+                .upload_immutable_object(&creds.session_token, &remote_name, blob_bytes)
+                .await?;
+            let canonical_cid = cid_opt
+                .and_then(|raw| crate::commands::ipfs_commands::canonicalize_cid_v1(&raw).ok());
+            self.storage_db.with_writer(|conn| {
+                conn.execute(
+                    "INSERT INTO sync_replicas (
+                        object_id, provider, remote_ref, cid_canonical_v1, replica_state,
+                        verified_ciphertext_sha256, last_verified_utc, last_error
+                     ) VALUES (?1, 'asppibra_managed', ?2, ?3, 'SYNCED', ?4, ?5, NULL)
+                     ON CONFLICT(object_id, provider) DO UPDATE SET
+                        remote_ref = excluded.remote_ref,
+                        cid_canonical_v1 = COALESCE(excluded.cid_canonical_v1, sync_replicas.cid_canonical_v1),
+                        replica_state = 'SYNCED',
+                        verified_ciphertext_sha256 = excluded.verified_ciphertext_sha256,
+                        last_verified_utc = excluded.last_verified_utc,
+                        last_error = NULL",
+                    params![&obj_id, &remote_ref, &canonical_cid, &ct_sha, &now_utc],
+                )
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                Ok(())
+            })?;
+            synced_count += 1;
+        }
+
+        let next_seq = remote_headers
+            .iter()
+            .map(|h| h.snapshot_seq)
+            .max()
+            .unwrap_or(0)
+            .max(local_synced_seq)
+            .saturating_add(1);
+        let snap_id = uuid::Uuid::new_v4().to_string();
+        let payload = self.storage_db.with_writer(|conn| {
+            catalog_sync::export_portable_payload_from_conn(conn, hdr.last_manifest_seq)
+        })?;
+        let (dvss_hdr, wire) = catalog_sync::encode_dvss_v1(
+            &storage_key,
+            &vault_id,
+            &snap_id,
+            local_synced_id,
+            next_seq,
+            &writer_device_id,
+            hdr.writer_lease_epoch,
+            recovery_env,
+            &payload,
+        )?;
+        let snap_filename = catalog_sync::format_snapshot_filename(next_seq, &snap_id);
+        let (snap_ref, snap_cid_opt) = aspp
+            .upload_immutable_object(&creds.session_token, &snap_filename, wire)
+            .await?;
+        let snap_canonical_cid = snap_cid_opt
+            .and_then(|raw| crate::commands::ipfs_commands::canonicalize_cid_v1(&raw).ok());
+
+        self.storage_db.with_writer(|conn| {
+            conn.execute(
+                "INSERT INTO remote_snapshots (
+                    snapshot_id, parent_snapshot_id, snapshot_seq, writer_device_id,
+                    writer_lease_epoch, provider, remote_ref, cid_canonical_v1,
+                    retention_state, created_utc
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, 'asppibra_managed', ?6, ?7, 'ACTIVE', ?8)",
+                params![
+                    &dvss_hdr.snapshot_id,
+                    &dvss_hdr.parent_snapshot_id,
+                    i64::try_from(dvss_hdr.snapshot_seq).unwrap_or(1),
+                    &dvss_hdr.writer_device_id,
+                    i64::try_from(dvss_hdr.writer_lease_epoch).unwrap_or(1),
+                    &snap_ref,
+                    &snap_canonical_cid,
+                    &dvss_hdr.created_utc,
+                ],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            conn.execute(
+                "UPDATE provider_configs
+                 SET last_synced_snapshot_id = ?1,
+                     last_synced_snapshot_seq = ?2,
+                     remote_deletions_suspended = 0
+                 WHERE provider = 'asppibra_managed'",
+                params![
+                    &dvss_hdr.snapshot_id,
+                    i64::try_from(dvss_hdr.snapshot_seq).unwrap_or(0),
+                ],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            Ok(())
+        })?;
+
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "sync".to_string(),
+            });
+
+        Ok(models::SyncItemsResult {
+            synced_objects_count: synced_count,
+            snapshot_id: Some(dvss_hdr.snapshot_id),
+            snapshot_seq: Some(dvss_hdr.snapshot_seq),
+            conflict_detected: false,
+            conflict_code: None,
+        })
+    }
+
     pub async fn sync_items_to_google_drive(
         &self,
         vault_session: &VaultSession,
@@ -2256,9 +2610,9 @@ impl StorageRuntime {
         provider: &str,
         resolution: &str,
     ) -> Result<models::ResolveConflictResult, String> {
-        if provider != "google_drive" {
+        if provider != "google_drive" && provider != "asppibra_managed" {
             return Err(
-                "STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED: Provedor não habilitado na Fase 3."
+                "STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED: Apenas 'google_drive' e 'asppibra_managed' estão habilitados na Fase 4."
                     .to_string(),
             );
         }
@@ -2278,6 +2632,153 @@ impl StorageRuntime {
             .ok_or_else(|| {
                 "STORAGE_ERR_NOT_INITIALIZED: storage_vault_header ausente.".to_string()
             })?;
+
+        if provider == "asppibra_managed" {
+            let creds = self.load_asppibra_creds(&storage_key, &vault_id)?;
+            let api_url = providers::asppibra_provider::resolve_asppibra_api_base_url_from_env()?;
+            let aspp =
+                providers::asppibra_provider::AsppibraManagedProvider::new_production(api_url)?;
+            let listed = aspp.list_remote_objects(&creds.session_token, None).await?;
+            let mut decoded = Vec::new();
+            for (rf, _) in listed {
+                if catalog_sync::is_snapshot_filename(&rf.name) {
+                    let raw = aspp
+                        .download_object_bytes(
+                            &creds.session_token,
+                            &rf.remote_ref,
+                            catalog_sync::DVSS_MAX_COMPRESSED_BYTES + 64 * 1024 + 16,
+                        )
+                        .await?;
+                    let (sh, sp) = catalog_sync::decode_dvss_v1(&storage_key, &raw)?;
+                    decoded.push((rf.remote_ref, sh, sp));
+                }
+            }
+            let (top_ref, top_hdr, top_payload) = decoded
+                .into_iter()
+                .max_by_key(|(_, h, _)| (h.writer_lease_epoch, h.snapshot_seq))
+                .ok_or_else(|| {
+                    "STORAGE_ERR_NOT_FOUND: Nenhum snapshot remoto encontrado.".to_string()
+                })?;
+
+            return match resolution {
+                "adopt_remote" => {
+                    let backup_rec = local_backup::create_authenticated_catalog_backup(
+                        &self.vault_db,
+                        &self.storage_db,
+                        &db_key,
+                        &manifest_key,
+                        &vault_id,
+                        local_backup::CatalogBackupKind::PreAdopt,
+                        Some(top_hdr.snapshot_id.clone()),
+                        self.anchor.as_ref(),
+                    )?;
+                    let _ = catalog_sync::apply_portable_payload_in_db(
+                        &self.storage_db,
+                        &top_hdr,
+                        &top_payload,
+                        "asppibra_managed",
+                        &top_ref,
+                        true,
+                    )?;
+                    hdr.writer_lease_epoch = top_hdr.writer_lease_epoch;
+                    hdr.updated_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+                    let _ = self.vault_db.upsert_storage_vault_header(&hdr);
+                    self.event_sink
+                        .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                            reason: "conflict".to_string(),
+                        });
+                    Ok(models::ResolveConflictResult {
+                        resolved: true,
+                        resolution: "adopt_remote".to_string(),
+                        backup_id: Some(backup_rec.backup_id),
+                        snapshot_id: Some(top_hdr.snapshot_id),
+                    })
+                }
+                "publish_local" => {
+                    let env_json = hdr.smk_recovery_envelope.clone().ok_or_else(|| {
+                        "STORAGE_ERR_RECOVERY_NOT_CONFIGURED: Recovery Key obrigatória.".to_string()
+                    })?;
+                    let rec_env: recovery::SmkRecoveryEnvelope = serde_json::from_str(&env_json)
+                        .map_err(|_| {
+                            "STORAGE_ERR_CRYPTO: smk_recovery_envelope inválido.".to_string()
+                        })?;
+                    let new_epoch = hdr
+                        .writer_lease_epoch
+                        .max(top_hdr.writer_lease_epoch)
+                        .saturating_add(1);
+                    let new_seq = top_hdr.snapshot_seq.saturating_add(1);
+                    let new_snap_id = uuid::Uuid::new_v4().to_string();
+                    let payload = self.storage_db.with_writer(|conn| {
+                        catalog_sync::export_portable_payload_from_conn(conn, hdr.last_manifest_seq)
+                    })?;
+                    let (dvss_hdr, wire) = catalog_sync::encode_dvss_v1(
+                        &storage_key,
+                        &vault_id,
+                        &new_snap_id,
+                        Some(top_hdr.snapshot_id),
+                        new_seq,
+                        &writer_device_id,
+                        new_epoch,
+                        rec_env,
+                        &payload,
+                    )?;
+                    let snap_name = catalog_sync::format_snapshot_filename(new_seq, &new_snap_id);
+                    let (snap_ref, snap_cid_opt) = aspp
+                        .upload_immutable_object(&creds.session_token, &snap_name, wire)
+                        .await?;
+                    let snap_canonical_cid = snap_cid_opt.and_then(|raw| {
+                        crate::commands::ipfs_commands::canonicalize_cid_v1(&raw).ok()
+                    });
+                    hdr.writer_lease_epoch = new_epoch;
+                    hdr.updated_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+                    let _ = self.vault_db.upsert_storage_vault_header(&hdr);
+                    self.storage_db.with_writer(|conn| {
+                        conn.execute(
+                            "INSERT INTO remote_snapshots (
+                                snapshot_id, parent_snapshot_id, snapshot_seq, writer_device_id,
+                                writer_lease_epoch, provider, remote_ref, cid_canonical_v1,
+                                retention_state, created_utc
+                             ) VALUES (?1, ?2, ?3, ?4, ?5, 'asppibra_managed', ?6, ?7, 'ACTIVE', ?8)",
+                            params![
+                                &dvss_hdr.snapshot_id,
+                                &dvss_hdr.parent_snapshot_id,
+                                i64::try_from(new_seq).unwrap_or(1),
+                                &writer_device_id,
+                                i64::try_from(new_epoch).unwrap_or(1),
+                                &snap_ref,
+                                &snap_canonical_cid,
+                                &dvss_hdr.created_utc,
+                            ],
+                        )
+                        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                        conn.execute(
+                            "UPDATE provider_configs
+                             SET last_synced_snapshot_id = ?1,
+                                 last_synced_snapshot_seq = ?2,
+                                 remote_deletions_suspended = 0
+                             WHERE provider = 'asppibra_managed'",
+                            params![&dvss_hdr.snapshot_id, i64::try_from(new_seq).unwrap_or(1)],
+                        )
+                        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                        Ok(())
+                    })?;
+                    self.event_sink
+                        .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                            reason: "conflict".to_string(),
+                        });
+                    Ok(models::ResolveConflictResult {
+                        resolved: true,
+                        resolution: "publish_local".to_string(),
+                        backup_id: None,
+                        snapshot_id: Some(dvss_hdr.snapshot_id),
+                    })
+                }
+                other => Err(format!(
+                    "STORAGE_ERR_VALIDATION: Resolução de conflito inválida ('{other}'). Use 'adopt_remote' ou 'publish_local'."
+                )),
+            };
+        }
+
         let creds = self.load_google_drive_creds(&storage_key, &vault_id)?;
         let client_id = providers::google_drive::resolve_google_drive_client_id_from_env()?;
         let drive = providers::google_drive::GoogleDriveProvider::new_production(client_id)?;
@@ -2590,5 +3091,157 @@ impl StorageRuntime {
     pub fn restore_cancel_session(&self, session_id: &str) -> models::RestoreCancelResponse {
         let _ = self.remote_restore_store.cancel_session(session_id);
         models::RestoreCancelResponse { cleared: true }
+    }
+
+    // ------------------------------------------------------------------
+    // Operações da Fase 4 (`asppibra_managed` & Rotação Multi-Provedor)
+    // ------------------------------------------------------------------
+
+    pub async fn connect_asppibra_provider(
+        &self,
+        vault_session: &VaultSession,
+        consent_accepted: bool,
+    ) -> Result<models::ConnectAsppibraProviderResponse, String> {
+        let lease = self.session.acquire_key_lease(vault_session)?;
+        let storage_key = zeroize::Zeroizing::new(*lease.storage_key());
+        let vault_id = lease.vault_id().to_string();
+        self.session.touch_activity();
+        drop(lease);
+
+        let api_url = providers::asppibra_provider::resolve_asppibra_api_base_url_from_env()?;
+        let provider =
+            providers::asppibra_provider::AsppibraManagedProvider::new_production(api_url)?;
+        let creds = provider.create_client_session(consent_accepted).await?;
+        let hint = creds.account_hint.clone();
+        let quota_bytes = creds.quota_bytes;
+        let sealed = providers::asppibra_provider::seal_asppibra_credentials_0x13(
+            &storage_key,
+            &vault_id,
+            &creds,
+        )?;
+
+        self.storage_db.with_writer(|conn| {
+            conn.execute(
+                "INSERT INTO provider_configs (provider, enabled, remote_deletions_suspended, config_json_encrypted, account_hint)
+                 VALUES ('asppibra_managed', 1, 0, ?1, ?2)
+                 ON CONFLICT(provider) DO UPDATE SET
+                    enabled = 1,
+                    config_json_encrypted = excluded.config_json_encrypted,
+                    account_hint = excluded.account_hint",
+                params![sealed, &hint],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            Ok(())
+        })?;
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "sync".to_string(),
+            });
+        Ok(models::ConnectAsppibraProviderResponse {
+            connected: true,
+            account_hint: hint,
+            quota_bytes,
+        })
+    }
+
+    pub async fn restore_begin_asppibra_provider(
+        &self,
+        snapshot_label: Option<String>,
+        consent_accepted: bool,
+    ) -> Result<models::RestoreBeginAsppibraResponse, String> {
+        let api_url = providers::asppibra_provider::resolve_asppibra_api_base_url_from_env()?;
+        let provider =
+            providers::asppibra_provider::AsppibraManagedProvider::new_production(api_url)?;
+        let creds = provider.create_client_session(consent_accepted).await?;
+        let snapshots = restore_session::fetch_asppibra_snapshots_for_restore(
+            &provider,
+            &creds,
+            snapshot_label.as_deref(),
+        )
+        .await?;
+        let (session_id, _) = self
+            .remote_restore_store
+            .create_asppibra_session(creds, snapshots)?;
+        Ok(models::RestoreBeginAsppibraResponse { session_id })
+    }
+
+    /// Coordena a rotação multi-provedor da Storage Recovery Key (`key_rotation_state`).
+    ///
+    /// **Regra de segurança inviolável:** se **1 de N** provedores falhar, grava `FAILED` em
+    /// `key_rotation_state`, emite `storage://provider-alert` (`ROTATION_SYNC_PENDING`) e
+    /// **preserva a Recovery Key anterior ativa** em `storage_vault_header.smk_recovery_envelope`.
+    pub fn apply_multi_provider_rotation_results(
+        &self,
+        vault_session: &VaultSession,
+        rotation_id: &str,
+        new_envelope_json: &str,
+        provider_results: &[(String, Result<String, String>)],
+    ) -> Result<models::ConfirmRecoveryRotationResponse, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        let now_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let mut any_failed = false;
+
+        self.storage_db.with_writer(|conn| {
+            for (prov, outcome) in provider_results {
+                let (status_str, snap_id) = match outcome {
+                    Ok(sid) => ("CONFIRMED", Some(sid.as_str())),
+                    Err(_) => {
+                        any_failed = true;
+                        ("FAILED", None)
+                    }
+                };
+                conn.execute(
+                    "INSERT INTO key_rotation_state (rotation_id, provider, status, new_snapshot_id, updated_utc)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(rotation_id, provider) DO UPDATE SET
+                        status = excluded.status,
+                        new_snapshot_id = excluded.new_snapshot_id,
+                        updated_utc = excluded.updated_utc",
+                    params![rotation_id, prov, status_str, snap_id, &now_utc],
+                )
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            }
+            Ok(())
+        })?;
+
+        let mut hdr = self
+            .vault_db
+            .get_storage_vault_header()
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+            .ok_or_else(|| {
+                "STORAGE_ERR_NOT_INITIALIZED: storage_vault_header ausente.".to_string()
+            })?;
+
+        if any_failed {
+            // Preserva a Recovery Key anterior ativa e guarda a nova apenas como pendente!
+            hdr.pending_smk_recovery_envelope = Some(new_envelope_json.to_string());
+            hdr.updated_utc = now_utc;
+            self.vault_db
+                .upsert_storage_vault_header(&hdr)
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            self.event_sink
+                .emit_provider_alert(StorageProviderAlertEvent {
+                    provider: "multi_provider".to_string(),
+                    code: "ROTATION_SYNC_PENDING".to_string(),
+                    message: "Falha ao sincronizar nova Recovery Key em um dos provedores; a Recovery Key anterior permanece ativa até confirmação integral.".to_string(),
+                });
+            Ok(models::ConfirmRecoveryRotationResponse {
+                status: "pending_providers".to_string(),
+                recovery_confirmed: hdr.recovery_confirmed,
+            })
+        } else {
+            hdr.smk_recovery_envelope = Some(new_envelope_json.to_string());
+            hdr.pending_smk_recovery_envelope = None;
+            hdr.recovery_confirmed = true;
+            hdr.updated_utc = now_utc;
+            self.vault_db
+                .upsert_storage_vault_header(&hdr)
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            let _ = self.vault_db.sync_storage_header_mirror(&hdr);
+            Ok(models::ConfirmRecoveryRotationResponse {
+                status: "activated".to_string(),
+                recovery_confirmed: true,
+            })
+        }
     }
 }
