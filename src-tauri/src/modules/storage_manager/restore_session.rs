@@ -16,6 +16,9 @@ use crate::modules::storage_manager::catalog_sync::{
     ensure_multi_provider_fk_seeds,
 };
 use crate::modules::storage_manager::models::RestoreTargetPolicy;
+use crate::modules::storage_manager::providers::asppibra_provider::{
+    AsppibraManagedProvider, AsppibraSessionCredentials,
+};
 use crate::modules::storage_manager::providers::google_drive::{
     GoogleDriveCredentials, GoogleDriveProvider,
 };
@@ -69,6 +72,7 @@ pub struct RemoteRestoreSnapshotEntry {
 struct PendingRemoteRestoreSession {
     provider: String,
     creds: Option<GoogleDriveCredentials>,
+    asppibra_creds: Option<AsppibraSessionCredentials>,
     account_hint: String,
     snapshots: Vec<RemoteRestoreSnapshotEntry>,
     created_at: Instant,
@@ -77,6 +81,7 @@ struct PendingRemoteRestoreSession {
 impl Drop for PendingRemoteRestoreSession {
     fn drop(&mut self) {
         self.creds = None;
+        self.asppibra_creds = None;
         self.account_hint.zeroize();
         for s in &mut self.snapshots {
             s.wire_bytes.zeroize();
@@ -124,6 +129,32 @@ impl PendingRemoteRestoreStore {
             PendingRemoteRestoreSession {
                 provider,
                 creds: Some(creds),
+                asppibra_creds: None,
+                account_hint: hint.clone(),
+                snapshots,
+                created_at: Instant::now(),
+            },
+        );
+        Ok((session_id, hint))
+    }
+
+    pub fn create_asppibra_session(
+        &self,
+        creds: AsppibraSessionCredentials,
+        snapshots: Vec<RemoteRestoreSnapshotEntry>,
+    ) -> Result<(String, String), String> {
+        let session_id = Uuid::new_v4().to_string();
+        let hint = creds.account_hint.clone();
+        let mut map = self.inner.lock().map_err(|_| {
+            "STORAGE_ERR_INTERNAL: Store de restauração remota envenenado.".to_string()
+        })?;
+        Self::purge_expired_locked(&mut map);
+        map.insert(
+            session_id.clone(),
+            PendingRemoteRestoreSession {
+                provider: "asppibra_managed".to_string(),
+                creds: None,
+                asppibra_creds: Some(creds),
                 account_hint: hint.clone(),
                 snapshots,
                 created_at: Instant::now(),
@@ -376,6 +407,38 @@ fn vault_db_has_existing_wallets_or_dids(vault_db: &LocalDatabase) -> bool {
         .query_row("SELECT COUNT(*) FROM local_dids", [], |r| r.get(0))
         .unwrap_or(0);
     wallets > 0 || dids > 0
+}
+
+/// Baixa todos os snapshots `.dvss` do provedor gerenciado ASPPIBRA para a sessão efêmera de restauração.
+pub async fn fetch_asppibra_snapshots_for_restore(
+    provider: &AsppibraManagedProvider,
+    creds: &AsppibraSessionCredentials,
+    snapshot_label: Option<&str>,
+) -> Result<Vec<RemoteRestoreSnapshotEntry>, String> {
+    let listed = provider
+        .list_remote_objects(&creds.session_token, snapshot_label)
+        .await?;
+    let mut entries = Vec::new();
+    for (item, _cid) in listed {
+        if crate::modules::storage_manager::catalog_sync::is_snapshot_filename(&item.name) {
+            let bytes = provider
+                .download_object_bytes(
+                    &creds.session_token,
+                    &item.remote_ref,
+                    crate::modules::storage_manager::catalog_sync::DVSS_MAX_COMPRESSED_BYTES
+                        + 64 * 1024
+                        + 16,
+                )
+                .await?;
+            let (hdr, _, _) = decode_dvss_header_untrusted(&bytes)?;
+            entries.push(RemoteRestoreSnapshotEntry {
+                remote_ref: item.remote_ref,
+                header: hdr,
+                wire_bytes: bytes,
+            });
+        }
+    }
+    Ok(entries)
 }
 
 /// Baixa todos os snapshots `.dvss` da pasta do app no Google Drive para a sessão efêmera de restauração.
