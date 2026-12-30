@@ -2,7 +2,7 @@ use rand::RngCore;
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use super::encryption::{
@@ -160,10 +160,10 @@ impl<'a> Drop for ScopedDekOperation<'a> {
 ///
 /// O Mutex protege as transições entre bloqueado e desbloqueado,
 /// a geração da sessão e a DEK mantida em memória.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct VaultSession {
-    state: Mutex<SessionState>,
-    drain_cvar: Condvar,
+    state: Arc<Mutex<SessionState>>,
+    drain_cvar: Arc<Condvar>,
 }
 
 impl VaultSession {
