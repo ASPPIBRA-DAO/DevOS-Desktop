@@ -43,16 +43,24 @@ export function StorageRecoveryDialog({ open, onClose }: StorageRecoveryDialogPr
     isRotationMode,
     ephemeralWords,
     kitMetadata,
+    remoteSessionId,
+    remoteAccountHint,
+    remoteInspection,
     generateRecoveryKey,
     beginRotation,
     confirmRecoveryKey,
     cancelRecoveryKey,
     exportDvbackup,
     restoreDvbackup,
+    beginGoogleDriveRestore,
+    executeRemoteRestore,
+    cancelRemoteRestore,
     clearEphemeralState,
   } = useStorageRestore();
 
-  const [tab, setTab] = useState<'key' | 'backup'>('key');
+  const [tab, setTab] = useState<'key' | 'backup' | 'remote'>('key');
+  const [driveConsent, setDriveConsent] = useState(false);
+  const [selectedSnapshotId, setSelectedSnapshotId] = useState('');
   const [masterPassword, setMasterPassword] = useState('');
   const [checkInputs, setCheckInputs] = useState<Record<number, string>>({});
   const [confirmEncryptedOnly, setConfirmEncryptedOnly] = useState(false);
@@ -68,7 +76,10 @@ export function StorageRecoveryDialog({ open, onClose }: StorageRecoveryDialogPr
     setCheckInputs({});
     setRestorePhrase('');
     setNewMasterPw('');
+    setDriveConsent(false);
+    setSelectedSnapshotId('');
     void cancelRecoveryKey();
+    void cancelRemoteRestore();
     clearEphemeralState();
     onClose();
   };
@@ -155,6 +166,7 @@ export function StorageRecoveryDialog({ open, onClose }: StorageRecoveryDialogPr
         <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
           <Tab value="key" label="Storage Recovery Key (24 palavras)" />
           <Tab value="backup" label="Exportar / Restaurar .dvbackup" />
+          <Tab value="remote" label="Restaurar Google Drive" />
         </Tabs>
 
         {error && (
@@ -163,7 +175,141 @@ export function StorageRecoveryDialog({ open, onClose }: StorageRecoveryDialogPr
           </Alert>
         )}
 
-        {tab === 'key' ? (
+        {tab === 'remote' ? (
+          <Stack spacing={2}>
+            <Alert severity="info">
+              A restauração remota pré-cofre utiliza apenas o escopo mínimo drive.file. As 24
+              palavras permanecem exclusivamente em memória durante a operação.
+            </Alert>
+
+            {!remoteSessionId ? (
+              <Stack spacing={1.5}>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={driveConsent}
+                      onChange={(e) => setDriveConsent(e.target.checked)}
+                    />
+                  }
+                  label="Autorizo acesso mínimo (drive.file) para localizar os snapshots .dvss."
+                />
+                <Box>
+                  <Button
+                    variant="contained"
+                    disabled={busy || !driveConsent}
+                    onClick={async () => {
+                      try {
+                        const info = await beginGoogleDriveRestore(true);
+                        setSelectedSnapshotId(info.snapshotId);
+                      } catch (err) {
+                        toast.error(
+                          err instanceof Error ? err.message : 'Falha ao iniciar restauração remota.'
+                        );
+                      }
+                    }}
+                  >
+                    Conectar e Inspecionar Snapshots
+                  </Button>
+                </Box>
+              </Stack>
+            ) : (
+              <Stack spacing={2}>
+                {remoteInspection && (
+                  <Alert severity="warning">
+                    {`Conta: ${remoteAccountHint ?? 'Google Drive'} · Vault: ${remoteInspection.vaultId} · Seq #${remoteInspection.snapshotSeq} · Época ${remoteInspection.writerLeaseEpoch} · Dispositivo: ${remoteInspection.writerDeviceHint} · Criado: ${remoteInspection.createdUtc}`}
+                  </Alert>
+                )}
+
+                {remoteInspection && remoteInspection.candidates.length > 1 && (
+                  <TextField
+                    select
+                    size="small"
+                    label="Snapshot candidato"
+                    value={selectedSnapshotId || remoteInspection.snapshotId}
+                    onChange={(e) => setSelectedSnapshotId(e.target.value)}
+                  >
+                    {remoteInspection.candidates.map((c) => (
+                      <MenuItem key={c.snapshotId} value={c.snapshotId}>
+                        {`Seq #${c.snapshotSeq} · Época ${c.writerLeaseEpoch} · ${c.createdUtc}`}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+
+                <TextField
+                  select
+                  size="small"
+                  label="Política de restauração"
+                  value={restorePolicy}
+                  onChange={(e) => setRestorePolicy(e.target.value as RestoreTargetPolicy)}
+                  disabled={busy}
+                >
+                  <MenuItem value="replace_storage_only">
+                    Substituir apenas Storage (mantém cofre/carteiras atuais)
+                  </MenuItem>
+                  <MenuItem value="clean">Instalação limpa (criar nova senha mestre)</MenuItem>
+                </TextField>
+
+                <TextField
+                  size="small"
+                  type="password"
+                  label="Recovery Key do Storage (24 palavras separadas por espaço)"
+                  value={restorePhrase}
+                  onChange={(e) => setRestorePhrase(e.target.value)}
+                  disabled={busy}
+                  autoComplete="off"
+                />
+
+                {restorePolicy === 'clean' && (
+                  <TextField
+                    size="small"
+                    type="password"
+                    label="Nova senha mestre (mínimo 12 caracteres)"
+                    value={newMasterPw}
+                    onChange={(e) => setNewMasterPw(e.target.value)}
+                    disabled={busy}
+                  />
+                )}
+
+                <Stack direction="row" spacing={1}>
+                  <Button
+                    variant="contained"
+                    color="warning"
+                    disabled={busy || restorePhrase.trim().split(/\s+/).length !== 24}
+                    onClick={async () => {
+                      try {
+                        const res = await executeRemoteRestore(
+                          restorePhrase,
+                          restorePolicy,
+                          restorePolicy === 'clean' ? newMasterPw : undefined,
+                          selectedSnapshotId || undefined
+                        );
+                        setRestorePhrase('');
+                        setNewMasterPw('');
+                        toast.success(
+                          `Restaurado do Google Drive (${res.restoredFilesCount} arquivo(s)).`
+                        );
+                      } catch (err) {
+                        toast.error(
+                          err instanceof Error ? err.message : 'Falha ao executar restauração remota.'
+                        );
+                      }
+                    }}
+                  >
+                    Restaurar do Google Drive
+                  </Button>
+                  <Button
+                    color="inherit"
+                    disabled={busy}
+                    onClick={() => void cancelRemoteRestore()}
+                  >
+                    Cancelar Sessão
+                  </Button>
+                </Stack>
+              </Stack>
+            )}
+          </Stack>
+        ) : tab === 'key' ? (
           <Stack spacing={2}>
             <Alert severity="warning">
               Isolamento criptográfico estrito: esta frase de 24 palavras protege e recupera
