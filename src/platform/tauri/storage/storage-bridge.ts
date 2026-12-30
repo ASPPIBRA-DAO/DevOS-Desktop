@@ -1,5 +1,6 @@
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import type {
+  VolumeInfo,
   VaultFileItem,
   StorageJobItem,
   CatalogItemType,
@@ -37,6 +38,7 @@ import type {
   StorageActivitySeries,
   ResolveConflictResult,
   RestoreCancelResponse,
+  RelocateBlobsResponse,
   LocalCatalogBackupItem,
   RestoreFromTrashResult,
   DeleteOldVersionsResult,
@@ -76,6 +78,7 @@ import { STORAGE_EVENTS } from './contracts/storage-contracts';
 export { STORAGE_EVENTS };
 
 export type {
+  VolumeInfo,
   VaultFileItem,
   StorageJobItem,
   CatalogItemType,
@@ -113,6 +116,7 @@ export type {
   StorageActivitySeries,
   ResolveConflictResult,
   RestoreCancelResponse,
+  RelocateBlobsResponse,
   LocalCatalogBackupItem,
   RestoreFromTrashResult,
   DeleteOldVersionsResult,
@@ -143,10 +147,10 @@ export type {
 };
 
 /**
- * Ponte de comunicação IPC do módulo de Armazenamento & Custódia (Fases 1A–4 — DevOS Node).
+ * Ponte de comunicação IPC do módulo de Armazenamento & Custódia (Fases 1A–5 — DevOS Node).
  *
- * Contém exclusivamente os 52 comandos reais (15 F1A + 11 F1B + 13 F2 + 11 F3 + 2 F4) e os assinantes
- * tipados dos 4 eventos `storage://*` livres de PII (zero comandos stub).
+ * Contém exclusivamente os 55 comandos reais (15 F1A + 11 F1B + 13 F2 + 11 F3 + 2 F4 + 3 F5) e os
+ * assinantes tipados dos 4 eventos `storage://*` livres de PII (zero comandos stub).
  */
 export const StorageBridge = {
   // --------------------------------------------------------------------
@@ -530,6 +534,24 @@ export const StorageBridge = {
     return invokeNative<RestoreBeginAsppibraResponse>('restore_begin_asppibra_provider', {
       consentAccepted,
       ...(snapshotLabel !== undefined ? { snapshotLabel } : {}),
+    });
+  },
+
+  // --------------------------------------------------------------------
+  // Fase 5 — Volumes Externos para Blobs (3 cmds — Final do Storage v1)
+  // --------------------------------------------------------------------
+
+  async listVolumes(): Promise<VolumeInfo[]> {
+    return invokeNative<VolumeInfo[]>('storage_list_volumes');
+  },
+
+  async rescanVolumes(): Promise<VolumeInfo[]> {
+    return invokeNative<VolumeInfo[]>('storage_rescan_volumes');
+  },
+
+  async relocateBlobsNative(sourceVolumeId: string): Promise<RelocateBlobsResponse> {
+    return invokeNative<RelocateBlobsResponse>('storage_relocate_blobs_native', {
+      sourceVolumeId,
     });
   },
 
