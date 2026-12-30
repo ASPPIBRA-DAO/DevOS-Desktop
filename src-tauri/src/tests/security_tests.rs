@@ -1061,6 +1061,9 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         "restore_inspect_remote_snapshot",
         "restore_execute_from_session",
         "restore_cancel_session",
+        // Fase 4 (2 comandos — Armazenamento Gerenciado ASPPIBRA & Restore Remoto)
+        "storage_connect_asppibra_provider",
+        "restore_begin_asppibra_provider",
     ];
     let expected_perms: BTreeSet<String> = expected_storage_cmds
         .iter()
@@ -1068,7 +1071,7 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         .collect();
     assert_eq!(
         node_storage_perms, expected_perms,
-        "node-storage.json deve conter exatamente as 50 permissões reais (15 F1A + 11 F1B + 13 F2 + 11 F3, zero stubs)"
+        "node-storage.json deve conter exatamente as 52 permissões reais (15 F1A + 11 F1B + 13 F2 + 11 F3 + 2 F4, zero stubs)"
     );
 
     // 2. Inclusão de `node-storage` apenas em `tauri.conf.json` e `tauri.node.conf.json`;
@@ -1178,15 +1181,50 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
     );
 
     // 5. Nenhum comando stub nem permissão extra de fases futuras em `build.rs`
-    for future_stub in [
-        "storage_connect_asppibra_provider",
-        "restore_begin_asppibra_provider",
-        "storage_list_volumes",
-        "storage_rescan_volumes",
-    ] {
+    for future_stub in ["storage_list_volumes", "storage_rescan_volumes"] {
         assert!(
             !build_rs.contains(future_stub),
-            "Proibido registrar comando stub/futuro '{future_stub}' em build.rs na Fase 3"
+            "Proibido registrar comando stub/futuro '{future_stub}' em build.rs na Fase 4"
         );
+    }
+
+    // 6. Diretriz inviolável Bloco C #29: ZERO credenciais/tokens administrativos do Pinata no cliente
+    for source_root in [manifest_path("src"), manifest_path("../src")] {
+        let mut stack = vec![source_root];
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                if path.file_name().and_then(|n| n.to_str()) == Some("security_tests.rs") {
+                    continue;
+                }
+                let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+                if !matches!(ext, "rs" | "ts" | "tsx" | "js" | "json") {
+                    continue;
+                }
+                let Ok(text) = fs::read_to_string(&path) else {
+                    continue;
+                };
+                for forbidden in [
+                    "PINATA_JWT",
+                    "PINATA_API_KEY",
+                    "PINATA_SECRET",
+                    "pinata_api_key",
+                    "pinata_secret_api_key",
+                ] {
+                    assert!(
+                        !text.contains(forbidden),
+                        "VIOLAÇÃO BLOCO C #29: '{forbidden}' encontrado em '{}'",
+                        path.display()
+                    );
+                }
+            }
+        }
     }
 }
