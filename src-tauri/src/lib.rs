@@ -404,6 +404,9 @@ pub fn run() {
                 commands::restore_cancel_session,
                 commands::storage_connect_asppibra_provider,
                 commands::restore_begin_asppibra_provider,
+                commands::storage_list_volumes,
+                commands::storage_rescan_volumes,
+                commands::storage_relocate_blobs_native,
             ))
     };
 
