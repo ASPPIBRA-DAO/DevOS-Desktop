@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-export-file-native"
+description = "Enables the storage_export_file_native command without any pre-configured scope."
+commands.allow = ["storage_export_file_native"]
+
+[[permission]]
+identifier = "deny-storage-export-file-native"
+description = "Denies the storage_export_file_native command without any pre-configured scope."
+commands.deny = ["storage_export_file_native"]
