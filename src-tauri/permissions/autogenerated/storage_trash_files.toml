@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-trash-files"
+description = "Enables the storage_trash_files command without any pre-configured scope."
+commands.allow = ["storage_trash_files"]
+
+[[permission]]
+identifier = "deny-storage-trash-files"
+description = "Denies the storage_trash_files command without any pre-configured scope."
+commands.deny = ["storage_trash_files"]
