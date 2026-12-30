@@ -65,6 +65,18 @@ const TAURI_APP_COMMANDS: &[&str] = &[
     "storage_cancel_job",
     "storage_retry_job",
     "storage_verify_integrity",
+    // Módulo de Armazenamento & Custódia Local (DevOS Node — Fase 1B, zero stubs)
+    "storage_get_overview",
+    "storage_get_activity_series",
+    "storage_pick_roots_native",
+    "storage_scan_roots",
+    "storage_import_discovered",
+    "storage_toggle_favorite",
+    "storage_rename_item",
+    "storage_move_items",
+    "storage_list_file_versions",
+    "storage_delete_old_versions",
+    "storage_list_public_publications",
     // Módulo imobiliário e importação de dados (Cockpit)
     "get_real_estate_stats",
     "preview_real_estate_import",
