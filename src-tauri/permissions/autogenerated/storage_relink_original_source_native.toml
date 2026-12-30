@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-relink-original-source-native"
+description = "Enables the storage_relink_original_source_native command without any pre-configured scope."
+commands.allow = ["storage_relink_original_source_native"]
+
+[[permission]]
+identifier = "deny-storage-relink-original-source-native"
+description = "Denies the storage_relink_original_source_native command without any pre-configured scope."
+commands.deny = ["storage_relink_original_source_native"]
