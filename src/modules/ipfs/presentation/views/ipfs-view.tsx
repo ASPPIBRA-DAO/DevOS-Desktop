@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import Box from '@mui/material/Box';
@@ -9,6 +9,8 @@ import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
+
+import { StorageBridge } from 'src/platform/tauri/storage/storage-bridge';
 
 import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
@@ -42,6 +44,68 @@ export function IpfsView() {
     retryJob,
     verifyLocalIntegrity,
   } = useStorageJobs();
+  const [driveConnected, setDriveConnected] = useState(false);
+  const [driveAccountHint, setDriveAccountHint] = useState<string | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+
+  const hasConflictAlert = alerts.some(
+    (a) => a.code === 'CONFLICT' || a.code === 'WRITER_LEASE_SUPERSEDED'
+  );
+
+  const handleConnectDrive = async () => {
+    try {
+      const res = await StorageBridge.connectGoogleDrive(true);
+      setDriveConnected(res.connected);
+      setDriveAccountHint(res.accountHint);
+      toast.success(`Google Drive conectado (${res.accountHint}).`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao conectar Google Drive.');
+    }
+  };
+
+  const handleDisconnectDrive = async () => {
+    try {
+      await StorageBridge.disconnectProvider('google_drive', false);
+      setDriveConnected(false);
+      setDriveAccountHint(null);
+      toast.info('Google Drive desconectado.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao desconectar Google Drive.');
+    }
+  };
+
+  const handleSyncDrive = async () => {
+    setSyncBusy(true);
+    try {
+      const res = await StorageBridge.syncItems({ providers: ['google_drive'] });
+      if (res.conflictDetected) {
+        toast.warning(
+          `Conflito Single-Writer detectado (${res.conflictCode ?? 'CONFLICT'}). Exclusões remotas suspensas.`
+        );
+      } else {
+        toast.success(
+          `Sincronizado: ${res.syncedObjectsCount} objeto(s) cifrado(s) (snapshot seq ${res.snapshotSeq ?? '-'}).`
+        );
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao sincronizar com Google Drive.');
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleResolveConflict = async (resolution: 'adopt_remote' | 'publish_local') => {
+    try {
+      const res = await StorageBridge.resolveConflict('google_drive', resolution);
+      toast.success(
+        resolution === 'adopt_remote'
+          ? `Conflito resolvido adotando remoto (backup pre_adopt: ${res.backupId ?? '-'}).`
+          : 'Conflito resolvido publicando catálogo local com nova época de escrita.'
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao resolver conflito.');
+    }
+  };
 
   const seriesByPeriod = activitySeries
     ? { [activitySeries.period]: activitySeries.buckets }
@@ -95,21 +159,60 @@ export function IpfsView() {
           </Typography>
         </Box>
 
-        <Button
-          variant="outlined"
-          startIcon={<Iconify icon="solar:shield-check-bold-duotone" width={18} />}
-          onClick={async () => {
-            try {
-              await verifyLocalIntegrity();
-              toast.success('Verificação local de integridade enfileirada.');
-            } catch (err) {
-              toast.error(err instanceof Error ? err.message : 'Falha ao iniciar verificação.');
-            }
-          }}
-        >
-          Verificar Integridade
-        </Button>
+        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
+          <Button
+            variant="outlined"
+            disabled={syncBusy}
+            startIcon={<Iconify icon="solar:cloud-upload-bold-duotone" width={18} />}
+            onClick={() => void handleSyncDrive()}
+          >
+            Sincronizar Drive
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<Iconify icon="solar:shield-check-bold-duotone" width={18} />}
+            onClick={async () => {
+              try {
+                await verifyLocalIntegrity();
+                toast.success('Verificação local de integridade enfileirada.');
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : 'Falha ao iniciar verificação.');
+              }
+            }}
+          >
+            Verificar Integridade
+          </Button>
+        </Stack>
       </Box>
+
+      {/* Banner de reconciliação Single-Writer em conflito */}
+      {hasConflictAlert && (
+        <Alert
+          severity="error"
+          sx={{ mb: 2.5 }}
+          action={
+            <Stack direction="row" spacing={1}>
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() => void handleResolveConflict('adopt_remote')}
+              >
+                Adotar Remoto
+              </Button>
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() => void handleResolveConflict('publish_local')}
+              >
+                Publicar Local
+              </Button>
+            </Stack>
+          }
+        >
+          Conflito Single-Writer detectado: exclusões remotas foram suspensas automaticamente até
+          reconciliação explícita.
+        </Alert>
+      )}
 
       {/* Alertas de integridade / manifesto (sem PII) */}
       {alerts.length > 0 && (
@@ -129,6 +232,10 @@ export function IpfsView() {
           localQuotaBytes={status?.storage_max_bytes ?? 0}
           managedLocalBytes={overview?.totalManagedBytes ?? 0}
           managedLocalFilesCount={overview?.totalFiles ?? 0}
+          googleDriveConnected={driveConnected}
+          googleDriveAccountHint={driveAccountHint}
+          onConnectGoogleDrive={() => void handleConnectDrive()}
+          onDisconnectGoogleDrive={() => void handleDisconnectDrive()}
           onRefreshLocal={refreshDaemon}
           onSelectProvider={(providerId) => navigate(`/devos/ipfs/${providerId}`)}
         />
