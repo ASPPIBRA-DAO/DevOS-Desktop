@@ -1584,6 +1584,60 @@ pub(crate) fn validate_user_file_path(path: &Path, is_upload: bool) -> Result<()
     Ok(())
 }
 
+/// Valida um **diretório raiz** selecionado pelo usuário para o scanner (`watched_roots`):
+/// - Rejeita diretórios internos protegidos (`devos`, `br.aspp.devos.node`, `br.aspp.devos.cockpit`,
+///   `app_data_dir()`, `~/.ipfs` e `$IPFS_PATH`) em comparação *case-exact* e *case-folded*.
+/// - Percorre toda a cadeia ancestral **incluindo o próprio diretório folha** sem seguir symlinks/reparse points.
+/// - Retorna o caminho canônico resolvido pelo kernel.
+pub(crate) fn validate_user_root_directory(path: &Path) -> Result<PathBuf, String> {
+    let abs_dir = prepare_clean_absolute_path(path)?;
+    let protected_roots = collect_protected_roots();
+
+    if is_path_in_protected_roots(&abs_dir, &protected_roots) {
+        return Err(
+            "STORAGE_ERR_SECURITY: Diretório raiz protegido do DevOS/IPFS bloqueado para varredura."
+                .to_string(),
+        );
+    }
+
+    let meta = std::fs::symlink_metadata(&abs_dir).map_err(|e| {
+        format!(
+            "STORAGE_ERR_IO: Diretório raiz inacessível ('{}'): {e}",
+            path.display()
+        )
+    })?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        return Err(
+            "STORAGE_ERR_SECURITY: Diretório raiz não pode ser link simbólico ou arquivo."
+                .to_string(),
+        );
+    }
+
+    #[cfg(unix)]
+    let kernel_dir = {
+        use std::os::fd::AsRawFd;
+
+        #[cfg(target_os = "linux")]
+        let dir_fd = open_linux_no_symlinks(&abs_dir, true)?;
+        #[cfg(not(target_os = "linux"))]
+        let dir_fd = open_unix_progressive_no_symlinks(&abs_dir, true)?;
+
+        query_unix_fd_kernel_path(dir_fd.as_raw_fd())?
+    };
+
+    #[cfg(target_os = "windows")]
+    let kernel_dir = win_fs_guard::verify_ancestor_chain_no_reparse(&abs_dir)?;
+
+    if is_path_in_protected_roots(&kernel_dir, &protected_roots) {
+        return Err(
+            "STORAGE_ERR_SECURITY: Diretório raiz resolvido pertence a área protegida do DevOS/IPFS."
+                .to_string(),
+        );
+    }
+
+    Ok(kernel_dir)
+}
+
 /// Codifica unidades UTF-16 com terminador nulo rejeitando `0u16` interno para FFI Windows (`MoveFileExW`).
 #[cfg(any(target_os = "windows", test))]
 pub(crate) fn encode_wide_nul_checked(
@@ -1793,6 +1847,71 @@ pub async fn upload_file(
         size_bytes: file_size,
         sha256_checksum,
         pinned: options.pin,
+    })
+}
+
+/// Publica um blob interno gerenciado (`PLAIN_MANAGED` — Caminho B da Fase 1B) já aberto e validado
+/// pelo `Storage Core`, mantendo a denylist externa 100% intacta para todos os demais fluxos.
+pub(crate) async fn upload_open_managed_plain_file(
+    client: &KuboClient,
+    opened_file: File,
+    display_name: String,
+    expected_sha256_hex: &str,
+    pin: bool,
+) -> Result<IpfsUploadResult, String> {
+    let normalized_expected = validate_and_normalize_sha256(expected_sha256_hex)?;
+    let safe_name = if display_name.trim().is_empty() || display_name.chars().any(char::is_control)
+    {
+        "arquivo".to_string()
+    } else {
+        display_name.clone()
+    };
+
+    let tokio_file = TokioFile::from_std(opened_file);
+    let hasher_arc = Arc::new(Mutex::new(Sha256::new()));
+    let total_bytes_arc = Arc::new(AtomicU64::new(0));
+
+    let hashing_reader = HashingAsyncReader {
+        inner: tokio_file,
+        hasher: hasher_arc.clone(),
+        total_bytes: total_bytes_arc.clone(),
+    };
+
+    let stream =
+        tokio_util::io::ReaderStream::with_capacity(hashing_reader, UPLOAD_STREAM_CHUNK_BYTES);
+    let body = reqwest::Body::wrap_stream(stream);
+
+    // Envia com pin=false e somente fixa após comprovar que o SHA-256 transmitido coincide com o catálogo
+    let add_response = client.add_file_multipart(&safe_name, body, false).await?;
+    let cid = add_response
+        .hash
+        .ok_or_else(|| "Kubo RPC não retornou o CID do arquivo publicado.".to_string())?;
+
+    let digest = hasher_arc
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone()
+        .finalize();
+    let sha256_checksum = format!("0x{}", hex::encode(digest));
+    let file_size = total_bytes_arc.load(Ordering::Relaxed);
+
+    if sha256_checksum != normalized_expected {
+        return Err(
+            "Integridade violada durante publicação pública: SHA-256 do blob diverge do catálogo."
+                .to_string(),
+        );
+    }
+
+    if pin {
+        let _ = client.pin_add(&cid, true).await?;
+    }
+
+    Ok(IpfsUploadResult {
+        cid,
+        name: safe_name,
+        size_bytes: file_size,
+        sha256_checksum,
+        pinned: pin,
     })
 }
 
