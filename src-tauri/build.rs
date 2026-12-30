@@ -106,6 +106,10 @@ const TAURI_APP_COMMANDS: &[&str] = &[
     // Módulo de Armazenamento & Custódia Local (DevOS Node — Fase 4, ASPPIBRA Managed, zero stubs)
     "storage_connect_asppibra_provider",
     "restore_begin_asppibra_provider",
+    // Módulo de Armazenamento & Custódia Local (DevOS Node — Fase 5, Volumes Externos, zero stubs)
+    "storage_list_volumes",
+    "storage_rescan_volumes",
+    "storage_relocate_blobs_native",
     // Módulo imobiliário e importação de dados (Cockpit)
     "get_real_estate_stats",
     "preview_real_estate_import",
