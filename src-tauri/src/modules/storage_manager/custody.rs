@@ -986,3 +986,775 @@ pub fn verify_local_blobs_integrity_blocking(
         missing_objects,
     })
 }
+
+// ----------------------------------------------------------------------
+// Operações de Catálogo da Fase 1B: Favoritos, Renomear, Mover, Versões,
+// Overview, Séries de Atividade e Publicações Públicas (`managed-pins.json`)
+// ----------------------------------------------------------------------
+
+use crate::modules::ipfs::models::ManagedPinRecord;
+use crate::modules::storage_manager::models::{
+    DeleteOldVersionsResult, FileVersionItem, MoveItemsResult, PublicPublicationItem,
+    RenameItemResult, StorageActivityBucket, StorageActivitySeries, StorageCategoryStat,
+    StorageOverview, ToggleFavoriteResult,
+};
+
+fn validate_item_display_name(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    let count = trimmed.chars().count();
+    if trimmed.is_empty()
+        || count > 255
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.chars().any(char::is_control)
+    {
+        return Err(
+            "STORAGE_ERR_VALIDATION: Nome inválido (1..=255 caracteres, sem '/', '\\' ou caracteres de controle)."
+                .to_string(),
+        );
+    }
+    Ok(trimmed.to_string())
+}
+
+pub fn toggle_favorite_in_conn(
+    conn: &mut Connection,
+    item_type: &str,
+    item_id: &str,
+    is_favorited: bool,
+) -> Result<ToggleFavoriteResult, String> {
+    let fav_val = if is_favorited { 1i64 } else { 0i64 };
+    let now_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+
+    let rows = match item_type {
+        "file" => conn
+            .execute(
+                "UPDATE vault_files SET is_favorited = ?1, updated_utc = ?2 WHERE file_id = ?3",
+                params![fav_val, &now_utc, item_id],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?,
+        "folder" => {
+            if item_id == SYSTEM_TRASH_HOLDING_FOLDER_ID {
+                return Err("STORAGE_ERR_SYSTEM_FOLDER: Pasta reservada.".to_string());
+            }
+            conn.execute(
+                "UPDATE vault_folders SET is_favorited = ?1 WHERE id = ?2",
+                params![fav_val, item_id],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+        }
+        _ => {
+            return Err(
+                "STORAGE_ERR_VALIDATION: item_type inválido (use 'file' ou 'folder').".to_string(),
+            );
+        }
+    };
+
+    if rows == 0 {
+        return Err("STORAGE_ERR_NOT_FOUND: Item não encontrado no catálogo.".to_string());
+    }
+
+    Ok(ToggleFavoriteResult {
+        item_type: item_type.to_string(),
+        item_id: item_id.to_string(),
+        is_favorited,
+    })
+}
+
+pub fn rename_item_in_conn(
+    conn: &mut Connection,
+    item_type: &str,
+    item_id: &str,
+    new_name: &str,
+) -> Result<RenameItemResult, String> {
+    let clean_name = validate_item_display_name(new_name)?;
+    let now_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+    match item_type {
+        "file" => {
+            let ext = Path::new(&clean_name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase())
+                .unwrap_or_default();
+            let updated = tx
+                .execute(
+                    "UPDATE vault_files
+                     SET display_name = ?1, extension = ?2, updated_utc = ?3
+                     WHERE file_id = ?4",
+                    params![&clean_name, &ext, &now_utc, item_id],
+                )
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            if updated == 0 {
+                return Err("STORAGE_ERR_NOT_FOUND: Arquivo não encontrado.".to_string());
+            }
+        }
+        "folder" => {
+            if item_id == SYSTEM_TRASH_HOLDING_FOLDER_ID {
+                return Err("STORAGE_ERR_SYSTEM_FOLDER: Pasta reservada.".to_string());
+            }
+            let parent_id: Option<String> = tx
+                .query_row(
+                    "SELECT parent_id FROM vault_folders WHERE id = ?1",
+                    params![item_id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+                .ok_or_else(|| "STORAGE_ERR_NOT_FOUND: Pasta não encontrada.".to_string())?;
+
+            let dup: bool = match parent_id {
+                Some(ref pid) => tx
+                    .query_row(
+                        "SELECT EXISTS(
+                            SELECT 1 FROM vault_folders
+                            WHERE parent_id = ?1 AND lower(name) = lower(?2) AND id != ?3
+                        )",
+                        params![pid, &clean_name, item_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?,
+                None => tx
+                    .query_row(
+                        "SELECT EXISTS(
+                            SELECT 1 FROM vault_folders
+                            WHERE parent_id IS NULL AND lower(name) = lower(?1) AND id != ?2 AND id != ?3
+                        )",
+                        params![&clean_name, item_id, SYSTEM_TRASH_HOLDING_FOLDER_ID],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?,
+            };
+            if dup {
+                return Err(
+                    "STORAGE_ERR_CONFLICT: Já existe uma pasta com este nome neste nível."
+                        .to_string(),
+                );
+            }
+
+            tx.execute(
+                "UPDATE vault_folders SET name = ?1 WHERE id = ?2",
+                params![&clean_name, item_id],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        }
+        _ => {
+            return Err(
+                "STORAGE_ERR_VALIDATION: item_type inválido (use 'file' ou 'folder').".to_string(),
+            );
+        }
+    }
+
+    tx.commit().map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    Ok(RenameItemResult {
+        item_type: item_type.to_string(),
+        item_id: item_id.to_string(),
+        new_name: clean_name,
+    })
+}
+
+pub fn move_items_in_conn(
+    conn: &mut Connection,
+    file_ids: &[String],
+    folder_ids: &[String],
+    target_folder_id: &str,
+) -> Result<MoveItemsResult, String> {
+    if target_folder_id == SYSTEM_TRASH_HOLDING_FOLDER_ID {
+        return Err("STORAGE_ERR_SYSTEM_FOLDER: Destino reservado.".to_string());
+    }
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+    let target_exists: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM vault_folders WHERE id = ?1)",
+            params![target_folder_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    if !target_exists {
+        return Err("STORAGE_ERR_NOT_FOUND: Pasta de destino não encontrada.".to_string());
+    }
+
+    // Impede mover pasta para si mesma ou para dentro de sua própria subárvore
+    for fid in folder_ids {
+        if fid == SYSTEM_TRASH_HOLDING_FOLDER_ID {
+            return Err("STORAGE_ERR_SYSTEM_FOLDER: Pasta reservada.".to_string());
+        }
+        if fid == target_folder_id {
+            return Err(
+                "STORAGE_ERR_VALIDATION: Não é possível mover uma pasta para dentro de si mesma."
+                    .to_string(),
+            );
+        }
+        let is_descendant: bool = tx
+            .query_row(
+                "WITH RECURSIVE anc(id, parent_id) AS (
+                    SELECT id, parent_id FROM vault_folders WHERE id = ?1
+                    UNION ALL
+                    SELECT vf.id, vf.parent_id
+                    FROM vault_folders vf
+                    JOIN anc a ON vf.id = a.parent_id
+                 )
+                 SELECT EXISTS(SELECT 1 FROM anc WHERE id = ?2)",
+                params![target_folder_id, fid],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        if is_descendant {
+            return Err(
+                "STORAGE_ERR_VALIDATION: Não é possível mover uma pasta para dentro de um descendente."
+                    .to_string(),
+            );
+        }
+    }
+
+    let now_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let mut moved_files_count = 0usize;
+    for file_id in file_ids {
+        moved_files_count += tx
+            .execute(
+                "UPDATE vault_files SET folder_id = ?1, updated_utc = ?2 WHERE file_id = ?3",
+                params![target_folder_id, &now_utc, file_id],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    }
+
+    let mut moved_folders_count = 0usize;
+    for fid in folder_ids {
+        moved_folders_count += tx
+            .execute(
+                "UPDATE vault_folders SET parent_id = ?1 WHERE id = ?2",
+                params![target_folder_id, fid],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    }
+
+    tx.commit().map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    Ok(MoveItemsResult {
+        moved_files_count,
+        moved_folders_count,
+        target_folder_id: target_folder_id.to_string(),
+    })
+}
+
+pub fn list_file_versions_in_conn(
+    conn: &Connection,
+    file_id: &str,
+) -> Result<Vec<FileVersionItem>, String> {
+    let exists: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM vault_files WHERE file_id = ?1)",
+            params![file_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    if !exists {
+        return Err("STORAGE_ERR_NOT_FOUND: Arquivo não encontrado.".to_string());
+    }
+
+    let mut stmt = conn
+        .prepare(
+            "SELECT fv.file_id, fv.version_number, fv.object_id,
+                    co.plaintext_size_bytes, co.plaintext_sha256,
+                    co.local_state, co.protection_state, fv.created_utc
+             FROM file_versions fv
+             JOIN content_objects co ON co.object_id = fv.object_id
+             WHERE fv.file_id = ?1
+             ORDER BY fv.version_number DESC",
+        )
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+    let rows = stmt
+        .query_map(params![file_id], |r| {
+            Ok(FileVersionItem {
+                file_id: r.get(0)?,
+                version_number: u32::try_from(r.get::<_, i64>(1)?).unwrap_or(1),
+                object_id: r.get(2)?,
+                size_bytes: u64::try_from(r.get::<_, i64>(3)?).unwrap_or(0),
+                plaintext_sha256: r.get(4)?,
+                local_state: r.get(5)?,
+                protection_state: r.get(6)?,
+                created_utc: r.get(7)?,
+            })
+        })
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?);
+    }
+    Ok(out)
+}
+
+pub fn delete_old_versions_in_conn(
+    conn: &mut Connection,
+    file_id: &str,
+    keep_latest_count: u32,
+) -> Result<DeleteOldVersionsResult, String> {
+    let keep = keep_latest_count.max(1);
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+    let mut versions = Vec::<(i64, String)>::new();
+    {
+        let mut st = tx
+            .prepare(
+                "SELECT version_number, object_id
+                 FROM file_versions
+                 WHERE file_id = ?1
+                 ORDER BY version_number DESC",
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let rows = st
+            .query_map(params![file_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        for r in rows {
+            versions.push(r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?);
+        }
+    }
+
+    if versions.is_empty() {
+        return Err("STORAGE_ERR_NOT_FOUND: Arquivo sem versões no catálogo.".to_string());
+    }
+
+    let kept_version_number = u32::try_from(versions[0].0).unwrap_or(1);
+    let to_delete = if versions.len() > keep as usize {
+        versions[keep as usize..].to_vec()
+    } else {
+        Vec::new()
+    };
+
+    let now_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let mut tombstoned_objects_count = 0usize;
+    for (ver_num, obj_id) in &to_delete {
+        tx.execute(
+            "DELETE FROM file_versions WHERE file_id = ?1 AND version_number = ?2",
+            params![file_id, ver_num],
+        )
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+        let still_referenced: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM file_versions WHERE object_id = ?1)",
+                params![obj_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+        if !still_referenced {
+            let inserted = tx
+                .execute(
+                    "INSERT OR IGNORE INTO gc_tombstones (object_id, deleted_utc, reason)
+                     VALUES (?1, ?2, 'VERSION_PRUNED')",
+                    params![obj_id, &now_utc],
+                )
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            if inserted > 0 {
+                tombstoned_objects_count += 1;
+            }
+        }
+    }
+
+    tx.commit().map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    Ok(DeleteOldVersionsResult {
+        file_id: file_id.to_string(),
+        deleted_versions_count: to_delete.len(),
+        tombstoned_objects_count,
+        kept_version_number,
+    })
+}
+
+pub fn get_overview_in_conn(conn: &Connection) -> Result<StorageOverview, String> {
+    let total_files: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM vault_files WHERE catalog_state = 'ACTIVE'",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    let trashed_files_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM vault_files WHERE catalog_state = 'TRASHED'",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    let total_versions: i64 = conn
+        .query_row("SELECT COUNT(*) FROM file_versions", [], |r| r.get(0))
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    let total_managed_bytes: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(plaintext_size_bytes), 0)
+             FROM content_objects
+             WHERE local_state = 'VERIFIED'",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    let active_jobs_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM jobs WHERE state IN ('QUEUED', 'RUNNING')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    let public_publications_count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM public_publications", [], |r| r.get(0))
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+    let mut imported_unencrypted_count = 0usize;
+    let mut protected_local_count = 0usize;
+    let mut protected_synced_count = 0usize;
+    {
+        let mut st = conn
+            .prepare(
+                "SELECT co.protection_state,
+                        EXISTS(
+                            SELECT 1 FROM sync_replicas sr
+                            WHERE sr.object_id = co.object_id
+                              AND sr.replica_state IN ('SYNCED', 'PINNED')
+                        ) AS has_remote
+                 FROM vault_files vf
+                 JOIN file_versions fv
+                   ON fv.file_id = vf.file_id
+                  AND fv.version_number = (
+                      SELECT MAX(fv2.version_number) FROM file_versions fv2 WHERE fv2.file_id = vf.file_id
+                  )
+                 JOIN content_objects co ON co.object_id = fv.object_id
+                 WHERE vf.catalog_state = 'ACTIVE'",
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let rows = st
+            .query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? != 0))
+            })
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        for r in rows {
+            let (prot, synced) = r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            match CustodyVisualBadge::from_states(&prot, synced) {
+                CustodyVisualBadge::ImportedUnencrypted => imported_unencrypted_count += 1,
+                CustodyVisualBadge::ProtectedLocal => protected_local_count += 1,
+                CustodyVisualBadge::ProtectedSynced => protected_synced_count += 1,
+            }
+        }
+    }
+
+    let mut categories = Vec::<StorageCategoryStat>::new();
+    {
+        let mut st = conn
+            .prepare(
+                "SELECT vf.category, COUNT(*), COALESCE(SUM(co.plaintext_size_bytes), 0)
+                 FROM vault_files vf
+                 JOIN file_versions fv
+                   ON fv.file_id = vf.file_id
+                  AND fv.version_number = (
+                      SELECT MAX(fv2.version_number) FROM file_versions fv2 WHERE fv2.file_id = vf.file_id
+                  )
+                 JOIN content_objects co ON co.object_id = fv.object_id
+                 WHERE vf.catalog_state = 'ACTIVE'
+                 GROUP BY vf.category
+                 ORDER BY vf.category ASC",
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let rows = st
+            .query_map([], |r| {
+                Ok(StorageCategoryStat {
+                    category: r.get(0)?,
+                    files_count: usize::try_from(r.get::<_, i64>(1)?).unwrap_or(0),
+                    total_bytes: u64::try_from(r.get::<_, i64>(2)?).unwrap_or(0),
+                })
+            })
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        for r in rows {
+            categories.push(r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?);
+        }
+    }
+
+    Ok(StorageOverview {
+        total_files: usize::try_from(total_files).unwrap_or(0),
+        total_versions: usize::try_from(total_versions).unwrap_or(0),
+        total_managed_bytes: u64::try_from(total_managed_bytes).unwrap_or(0),
+        imported_unencrypted_count,
+        protected_local_count,
+        protected_synced_count,
+        trashed_files_count: usize::try_from(trashed_files_count).unwrap_or(0),
+        active_jobs_count: usize::try_from(active_jobs_count).unwrap_or(0),
+        public_publications_count: usize::try_from(public_publications_count).unwrap_or(0),
+        categories,
+    })
+}
+
+pub fn get_activity_series_in_conn(
+    conn: &Connection,
+    period: &str,
+) -> Result<StorageActivitySeries, String> {
+    let (normalized_period, key_expr) = match period {
+        "Semanal" | "weekly" => ("Semanal", "substr(created_utc, 1, 10)"),
+        "Mensal" | "monthly" => ("Mensal", "substr(created_utc, 1, 7)"),
+        "Anual" | "yearly" => ("Anual", "substr(created_utc, 1, 4)"),
+        _ => {
+            return Err(
+                "STORAGE_ERR_VALIDATION: Período inválido (use 'Semanal', 'Mensal' ou 'Anual')."
+                    .to_string(),
+            );
+        }
+    };
+
+    let sql = format!(
+        "SELECT {key_expr} AS bucket,
+                SUM(CASE WHEN category = 'photos' THEN 1 ELSE 0 END) AS images,
+                SUM(CASE WHEN category IN ('videos', 'audio') THEN 1 ELSE 0 END) AS media,
+                SUM(CASE WHEN category = 'documents' THEN 1 ELSE 0 END) AS documents,
+                SUM(CASE WHEN category = 'other' THEN 1 ELSE 0 END) AS other
+         FROM vault_files
+         WHERE catalog_state = 'ACTIVE'
+         GROUP BY bucket
+         ORDER BY bucket ASC
+         LIMIT 24"
+    );
+
+    let mut stmt = conn
+        .prepare(&sql)
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(StorageActivityBucket {
+                label: r.get(0)?,
+                images: usize::try_from(r.get::<_, i64>(1)?).unwrap_or(0),
+                media: usize::try_from(r.get::<_, i64>(2)?).unwrap_or(0),
+                documents: usize::try_from(r.get::<_, i64>(3)?).unwrap_or(0),
+                other: usize::try_from(r.get::<_, i64>(4)?).unwrap_or(0),
+            })
+        })
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+    let mut buckets = Vec::new();
+    for r in rows {
+        buckets.push(r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?);
+    }
+
+    Ok(StorageActivitySeries {
+        period: normalized_period.to_string(),
+        buckets,
+    })
+}
+
+fn normalize_sha256_64hex(raw: &str) -> String {
+    let stripped = raw
+        .trim()
+        .strip_prefix("0x")
+        .or_else(|| raw.trim().strip_prefix("0X"))
+        .unwrap_or(raw.trim())
+        .to_ascii_lowercase();
+    if stripped.len() == 64 && stripped.bytes().all(|b| b.is_ascii_hexdigit()) {
+        stripped
+    } else {
+        let mut h = Sha256::new();
+        h.update(raw.as_bytes());
+        hex::encode(h.finalize())
+    }
+}
+
+/// Migração idempotente `managed-pins.json -> public_publications` (somente DevOS Node).
+pub fn migrate_legacy_managed_pins_in_conn(
+    conn: &mut Connection,
+    records: &[ManagedPinRecord],
+) -> Result<usize, String> {
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    let mut inserted = 0usize;
+
+    for rec in records {
+        let pub_id = Uuid::new_v4().to_string();
+        let sha = normalize_sha256_64hex(&rec.original_sha256);
+        let size_i64 = i64::try_from(rec.size_bytes).unwrap_or(0).max(0);
+        let pin_type = match rec.pin_type.as_str() {
+            "recursive" | "direct" | "indirect" => rec.pin_type.as_str(),
+            _ => "recursive",
+        };
+        let repo_ctx = if rec.repo_context.trim().is_empty() {
+            "shared_or_external"
+        } else {
+            rec.repo_context.as_str()
+        };
+        let display_name = if rec.name.trim().is_empty() {
+            rec.cid.as_str()
+        } else {
+            rec.name.as_str()
+        };
+
+        let n = tx
+            .execute(
+                "INSERT OR IGNORE INTO public_publications (
+                    pub_id, display_name, cid, repo_context, pin_type,
+                    plaintext_sha256, size_bytes, origin, published_utc
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'legacy_managed_pins', ?8)",
+                params![
+                    &pub_id,
+                    display_name,
+                    &rec.cid,
+                    repo_ctx,
+                    pin_type,
+                    &sha,
+                    size_i64,
+                    &rec.pinned_at_utc,
+                ],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        inserted += n;
+    }
+
+    tx.commit().map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+    Ok(inserted)
+}
+
+pub fn record_public_publication_in_conn(
+    conn: &Connection,
+    display_name: &str,
+    cid: &str,
+    repo_context: &str,
+    pin_type: &str,
+    plaintext_sha256: &str,
+    size_bytes: u64,
+    origin: &str,
+    published_utc: &str,
+) -> Result<PublicPublicationItem, String> {
+    let pub_id = Uuid::new_v4().to_string();
+    let sha = normalize_sha256_64hex(plaintext_sha256);
+    let safe_pin_type = match pin_type {
+        "recursive" | "direct" | "indirect" => pin_type,
+        _ => "recursive",
+    };
+    let safe_origin = match origin {
+        "devos_upload" | "legacy_managed_pins" | "user_publish" => origin,
+        _ => "user_publish",
+    };
+    let size_i64 = i64::try_from(size_bytes).unwrap_or(0).max(0);
+    let repo_ctx = if repo_context.trim().is_empty() {
+        "shared_or_external"
+    } else {
+        repo_context
+    };
+
+    conn.execute(
+        "INSERT OR IGNORE INTO public_publications (
+            pub_id, display_name, cid, repo_context, pin_type,
+            plaintext_sha256, size_bytes, origin, published_utc
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            &pub_id,
+            display_name,
+            cid,
+            repo_ctx,
+            safe_pin_type,
+            &sha,
+            size_i64,
+            safe_origin,
+            published_utc,
+        ],
+    )
+    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+    Ok(PublicPublicationItem {
+        pub_id,
+        display_name: display_name.to_string(),
+        cid: cid.to_string(),
+        repo_context: repo_ctx.to_string(),
+        pin_type: safe_pin_type.to_string(),
+        plaintext_sha256: sha,
+        size_bytes,
+        origin: safe_origin.to_string(),
+        published_utc: published_utc.to_string(),
+    })
+}
+
+pub fn list_public_publications_in_conn(
+    conn: &Connection,
+) -> Result<Vec<PublicPublicationItem>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT pub_id, display_name, cid, repo_context, pin_type,
+                    plaintext_sha256, size_bytes, origin, published_utc
+             FROM public_publications
+             ORDER BY published_utc DESC",
+        )
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(PublicPublicationItem {
+                pub_id: r.get(0)?,
+                display_name: r.get(1)?,
+                cid: r.get(2)?,
+                repo_context: r.get(3)?,
+                pin_type: r.get(4)?,
+                plaintext_sha256: r.get(5)?,
+                size_bytes: u64::try_from(r.get::<_, i64>(6)?).unwrap_or(0),
+                origin: r.get(7)?,
+                published_utc: r.get(8)?,
+            })
+        })
+        .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?);
+    }
+    Ok(out)
+}
+
+/// Metadados necessários para publicação pública Caminho B (`ipfs_publish_public(file_id)`).
+#[derive(Debug, Clone)]
+pub struct CatalogPublishCandidate {
+    pub file_id: String,
+    pub display_name: String,
+    pub object_id: String,
+    pub blob_rel_path: String,
+    pub plaintext_sha256: String,
+    pub plaintext_size_bytes: u64,
+    pub protection_state: String,
+    pub local_state: String,
+}
+
+pub fn resolve_catalog_publish_candidate_in_conn(
+    conn: &Connection,
+    file_id: &str,
+) -> Result<CatalogPublishCandidate, String> {
+    conn.query_row(
+        "SELECT vf.file_id, vf.display_name, co.object_id, co.blob_rel_path,
+                co.plaintext_sha256, co.plaintext_size_bytes, co.protection_state, co.local_state
+         FROM vault_files vf
+         JOIN file_versions fv
+           ON fv.file_id = vf.file_id
+          AND fv.version_number = (
+              SELECT MAX(fv2.version_number) FROM file_versions fv2 WHERE fv2.file_id = vf.file_id
+          )
+         JOIN content_objects co ON co.object_id = fv.object_id
+         WHERE vf.file_id = ?1 AND vf.catalog_state = 'ACTIVE'",
+        params![file_id],
+        |r| {
+            Ok(CatalogPublishCandidate {
+                file_id: r.get(0)?,
+                display_name: r.get(1)?,
+                object_id: r.get(2)?,
+                blob_rel_path: r.get(3)?,
+                plaintext_sha256: r.get(4)?,
+                plaintext_size_bytes: u64::try_from(r.get::<_, i64>(5)?).unwrap_or(0),
+                protection_state: r.get(6)?,
+                local_state: r.get(7)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+    .ok_or_else(|| "STORAGE_ERR_NOT_FOUND: Arquivo ativo não encontrado no catálogo.".to_string())
+}
