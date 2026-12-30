@@ -1,0 +1,304 @@
+//! Modelos tipados, contratos IPC, eventos assíncronos (`storage://*`) livres de PII e porta de emissão
+//! do módulo de Armazenamento e Custódia (Fase 1A).
+
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter};
+
+pub const EVENT_STORAGE_JOB_PROGRESS: &str = "storage://job-progress";
+pub const EVENT_STORAGE_CATALOG_UPDATED: &str = "storage://catalog-updated";
+pub const EVENT_STORAGE_PROVIDER_ALERT: &str = "storage://provider-alert";
+pub const EVENT_STORAGE_VAULT_LOCKED: &str = "storage://vault-locked";
+
+/// Motivo canônico de bloqueio em `lock_all_sessions`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LockReason {
+    Manual,
+    Inactivity,
+    Maintenance,
+}
+
+impl LockReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LockReason::Manual => "manual",
+            LockReason::Inactivity => "inactivity",
+            LockReason::Maintenance => "maintenance",
+        }
+    }
+}
+
+/// Evento `storage://vault-locked` (100% livre de PII).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultLockedEventPayload {
+    pub paused_jobs_count: usize,
+    pub reason: LockReason,
+}
+
+/// Evento `storage://job-progress` (apenas IDs opacos e contadores — zero nomes ou caminhos).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageJobProgressEvent {
+    pub job_id: String,
+    pub job_type: String,
+    pub processed_bytes: u64,
+    pub total_bytes: u64,
+    pub processed_items: usize,
+    pub total_items: usize,
+    pub state: String,
+}
+
+/// Evento `storage://catalog-updated`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageCatalogUpdatedEvent {
+    pub reason: String,
+}
+
+/// Evento `storage://provider-alert` (mensagem institucional sem nomes de arquivos, caminhos ou segredos).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageProviderAlertEvent {
+    pub provider: String,
+    pub code: String,
+    pub message: String,
+}
+
+/// Porta abstrata para emissão de eventos Tauri e inspeção determinística em testes sem GUI.
+pub trait StorageEventSink: Send + Sync {
+    fn emit_job_progress(&self, payload: StorageJobProgressEvent);
+    fn emit_catalog_updated(&self, payload: StorageCatalogUpdatedEvent);
+    fn emit_provider_alert(&self, payload: StorageProviderAlertEvent);
+    fn emit_vault_locked(&self, payload: VaultLockedEventPayload);
+}
+
+pub struct TauriStorageEventSink {
+    app: AppHandle,
+}
+
+impl TauriStorageEventSink {
+    pub fn new(app: AppHandle) -> Self {
+        Self { app }
+    }
+}
+
+impl StorageEventSink for TauriStorageEventSink {
+    fn emit_job_progress(&self, payload: StorageJobProgressEvent) {
+        let _ = self.app.emit(EVENT_STORAGE_JOB_PROGRESS, payload);
+    }
+
+    fn emit_catalog_updated(&self, payload: StorageCatalogUpdatedEvent) {
+        let _ = self.app.emit(EVENT_STORAGE_CATALOG_UPDATED, payload);
+    }
+
+    fn emit_provider_alert(&self, payload: StorageProviderAlertEvent) {
+        let _ = self.app.emit(EVENT_STORAGE_PROVIDER_ALERT, payload);
+    }
+
+    fn emit_vault_locked(&self, payload: VaultLockedEventPayload) {
+        let _ = self.app.emit(EVENT_STORAGE_VAULT_LOCKED, payload);
+    }
+}
+
+/// Coletor em memória para testes automatizados validarem emissão e ausência absoluta de PII.
+#[derive(Default)]
+pub struct RecordingStorageEventSink {
+    pub job_progress: Mutex<Vec<StorageJobProgressEvent>>,
+    pub catalog_updated: Mutex<Vec<StorageCatalogUpdatedEvent>>,
+    pub provider_alerts: Mutex<Vec<StorageProviderAlertEvent>>,
+    pub vault_locked: Mutex<Vec<VaultLockedEventPayload>>,
+}
+
+impl StorageEventSink for RecordingStorageEventSink {
+    fn emit_job_progress(&self, payload: StorageJobProgressEvent) {
+        if let Ok(mut g) = self.job_progress.lock() {
+            g.push(payload);
+        }
+    }
+
+    fn emit_catalog_updated(&self, payload: StorageCatalogUpdatedEvent) {
+        if let Ok(mut g) = self.catalog_updated.lock() {
+            g.push(payload);
+        }
+    }
+
+    fn emit_provider_alert(&self, payload: StorageProviderAlertEvent) {
+        if let Ok(mut g) = self.provider_alerts.lock() {
+            g.push(payload);
+        }
+    }
+
+    fn emit_vault_locked(&self, payload: VaultLockedEventPayload) {
+        if let Ok(mut g) = self.vault_locked.lock() {
+            g.push(payload);
+        }
+    }
+}
+
+// ----------------------------------------------------------------------
+// DTOs dos Comandos IPC da Fase 1A
+// ----------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageRuntimeStatus {
+    pub initialized: bool,
+    pub unlocked: bool,
+    pub vault_id: Option<String>,
+    pub writer_device_id: Option<String>,
+    pub active_jobs_count: usize,
+    pub paused_queue: bool,
+    pub auto_lock_minutes: u32,
+    pub rollback_detected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFolderSummary {
+    pub id: String,
+    pub parent_id: Option<String>,
+    pub name: String,
+    pub system_category: Option<String>,
+    pub is_favorited: bool,
+    pub created_utc: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteFolderResult {
+    pub deleted_folder_count: usize,
+    pub trashed_file_count: usize,
+}
+
+/// Taxonomia visual obrigatória de 3 estados (`Importado (Sem Criptografia)` | `Protegido (Criptografado Local)` | `Protegido & Sincronizado`).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum CustodyVisualBadge {
+    #[serde(rename = "IMPORTED_UNENCRYPTED")]
+    ImportedUnencrypted,
+    #[serde(rename = "PROTECTED_LOCAL")]
+    ProtectedLocal,
+    #[serde(rename = "PROTECTED_SYNCED")]
+    ProtectedSynced,
+}
+
+impl CustodyVisualBadge {
+    pub fn from_states(protection_state: &str, has_verified_remote_replica: bool) -> Self {
+        if protection_state == "ENCRYPTED" {
+            if has_verified_remote_replica {
+                Self::ProtectedSynced
+            } else {
+                Self::ProtectedLocal
+            }
+        } else {
+            Self::ImportedUnencrypted
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileItem {
+    pub file_id: String,
+    pub folder_id: String,
+    pub display_name: String,
+    pub extension: String,
+    pub mime_type: String,
+    pub category: String,
+    pub is_favorited: bool,
+    pub catalog_state: String,
+    pub latest_version: u32,
+    pub object_id: String,
+    pub size_bytes: u64,
+    pub local_state: String,
+    pub protection_state: String,
+    pub visual_badge: CustodyVisualBadge,
+    pub trashed_utc: Option<String>,
+    pub created_utc: String,
+    pub updated_utc: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListFilesFilter {
+    pub folder_id: Option<String>,
+    pub category: Option<String>,
+    pub query: Option<String>,
+    pub date_from_utc: Option<String>,
+    pub date_to_utc: Option<String>,
+    pub include_trashed: Option<bool>,
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PaginatedVaultFiles {
+    pub items: Vec<VaultFileItem>,
+    pub total: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeImportJobResponse {
+    #[serde(default)]
+    pub cancelled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub job_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalCatalogBackupItem {
+    pub backup_id: String,
+    pub kind: String,
+    pub file_name: String,
+    pub db_sha256: String,
+    pub db_size_bytes: u64,
+    pub snapshot_id: Option<String>,
+    pub created_utc: String,
+    pub expires_utc: Option<String>,
+    pub referenced_objects_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreLocalCatalogBackupResult {
+    pub restored: bool,
+    pub pre_restore_backup_id: String,
+    pub newer_orphan_blobs_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageJobItem {
+    pub job_id: String,
+    pub job_type: String,
+    pub target_id: Option<String>,
+    pub state: String,
+    pub progress_bytes: u64,
+    pub total_bytes: u64,
+    pub attempts: u32,
+    pub last_error: Option<String>,
+    pub created_utc: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QueuePauseResponse {
+    pub paused: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct JobMutationResponse {
+    pub job: StorageJobItem,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct EnqueuedJobResponse {
+    pub job_id: String,
+}
