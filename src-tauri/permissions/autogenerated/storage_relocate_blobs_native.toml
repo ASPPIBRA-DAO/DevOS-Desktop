@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-relocate-blobs-native"
+description = "Enables the storage_relocate_blobs_native command without any pre-configured scope."
+commands.allow = ["storage_relocate_blobs_native"]
+
+[[permission]]
+identifier = "deny-storage-relocate-blobs-native"
+description = "Denies the storage_relocate_blobs_native command without any pre-configured scope."
+commands.deny = ["storage_relocate_blobs_native"]
