@@ -53,6 +53,7 @@ export function StorageRecoveryDialog({ open, onClose }: StorageRecoveryDialogPr
     exportDvbackup,
     restoreDvbackup,
     beginGoogleDriveRestore,
+    beginAsppibraRestore,
     executeRemoteRestore,
     cancelRemoteRestore,
     clearEphemeralState,
@@ -193,7 +194,7 @@ export function StorageRecoveryDialog({ open, onClose }: StorageRecoveryDialogPr
                   }
                   label="Autorizo acesso mínimo (drive.file) para localizar os snapshots .dvss."
                 />
-                <Box>
+                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
                   <Button
                     variant="contained"
                     disabled={busy || !driveConsent}
@@ -208,9 +209,27 @@ export function StorageRecoveryDialog({ open, onClose }: StorageRecoveryDialogPr
                       }
                     }}
                   >
-                    Conectar e Inspecionar Snapshots
+                    Restaurar do Google Drive
                   </Button>
-                </Box>
+                  <Button
+                    variant="outlined"
+                    disabled={busy || !driveConsent}
+                    onClick={async () => {
+                      try {
+                        const info = await beginAsppibraRestore(true);
+                        setSelectedSnapshotId(info.snapshotId);
+                      } catch (err) {
+                        toast.error(
+                          err instanceof Error
+                            ? err.message
+                            : 'Falha ao iniciar restauração na ASPPIBRA.'
+                        );
+                      }
+                    }}
+                  >
+                    Restaurar da ASPPIBRA
+                  </Button>
+                </Stack>
               </Stack>
             ) : (
               <Stack spacing={2}>
