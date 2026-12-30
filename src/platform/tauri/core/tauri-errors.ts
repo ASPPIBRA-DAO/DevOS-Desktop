@@ -122,6 +122,8 @@ export class TauriErrorMapper {
       upper.includes('STORAGE_ERR_SYSTEM_FOLDER') ||
       upper.includes('STORAGE_ERR_JOB_STATE') ||
       upper.includes('STORAGE_ERR_PROVIDER_CONFIG') ||
+      upper.includes('STORAGE_ERR_CUSTODY_LOCKED') ||
+      upper.includes('STORAGE_ERR_KUBO_VERSION') ||
       upper.includes('REMOTE_DELETIONS_SUSPENDED') ||
       upper.includes('ORIGINAL_MODIFIED_SINCE_IMPORT') ||
       upper.includes('QUOTA_EXCEEDED') ||
@@ -296,6 +298,18 @@ export class TauriErrorMapper {
 
     if (upper.includes('SNAPSHOT_TOO_LARGE')) {
       return 'O snapshot remoto excede os limites de segurança permitidos.';
+    }
+
+    if (upper.includes('STORAGE_ERR_CUSTODY_LOCKED')) {
+      return 'Desfixação bloqueada: este conteúdo (ou sua forma equivalente CIDv0/CIDv1) está protegido sob custódia ativa ou retida.';
+    }
+
+    if (upper.includes('STORAGE_ERR_KUBO_VERSION')) {
+      return 'A versão instalada do Kubo está abaixo do mínimo exigido (>= 0.43.0). Atualize o binário para continuar.';
+    }
+
+    if (upper.includes('ROTATION_SYNC_PENDING')) {
+      return 'A rotação da Recovery Key ainda aguarda confirmação em todos os provedores conectados. A chave anterior permanece ativa.';
     }
 
     if (normalized.includes('ambiente nao suportado')) {
