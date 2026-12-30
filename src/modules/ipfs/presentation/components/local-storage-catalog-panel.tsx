@@ -2,6 +2,7 @@ import type {
   VaultFileItem,
   FileVersionItem,
   VaultFolderSummary,
+  StoragePreviewDescriptor,
 } from 'src/platform/tauri/storage/storage-bridge';
 
 import React, { useState, useEffect } from 'react';
@@ -33,6 +34,7 @@ import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
 
 import { CustodyStatusBadge } from './custody-status-badge';
+import { StorageRecoveryDialog } from './storage-recovery-dialog';
 import { useStorageCatalog } from '../../hooks/use-storage-catalog';
 
 function formatBytes(bytes: number): string {
@@ -82,13 +84,43 @@ export function LocalStorageCatalogPanel() {
   const [versionsTarget, setVersionsTarget] = useState<VaultFileItem | null>(null);
   const [versionsList, setVersionsList] = useState<FileVersionItem[]>([]);
   const [allRootFolders, setAllRootFolders] = useState<VaultFolderSummary[]>([]);
+  const [showTrashed, setShowTrashed] = useState(false);
+  const [recoveryDialogOpen, setRecoveryDialogOpen] = useState(false);
+  const [previewTarget, setPreviewTarget] = useState<VaultFileItem | null>(null);
+  const [previewDescriptor, setPreviewDescriptor] = useState<StoragePreviewDescriptor | null>(null);
+  const [previewText, setPreviewText] = useState<string | null>(null);
 
   useEffect(() => {
     void refreshCatalog({
-      folderId: currentFolderId ?? undefined,
+      folderId: showTrashed ? undefined : (currentFolderId ?? undefined),
       query: searchQuery.trim() || undefined,
+      includeTrashed: showTrashed,
     });
-  }, [currentFolderId, refreshCatalog, searchQuery]);
+  }, [currentFolderId, refreshCatalog, searchQuery, showTrashed]);
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    StorageBridge.onVaultLocked(() => {
+      if (active) {
+        setPreviewTarget(null);
+        setPreviewDescriptor(null);
+        setPreviewText(null);
+      }
+    })
+      .then((fn) => {
+        if (active) {
+          unlisten = fn;
+        } else {
+          fn();
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
+  }, []);
 
   useEffect(() => {
     StorageBridge.listFolders(null)
@@ -187,6 +219,74 @@ export function LocalStorageCatalogPanel() {
     }
   };
 
+  const handleEncryptFile = async (file: VaultFileItem) => {
+    try {
+      await StorageBridge.encryptItems([file.fileId], []);
+      toast.success(`Cifragem .devosenc enfileirada para "${file.displayName}".`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao enfileirar cifragem.');
+    }
+  };
+
+  const handleExportFile = async (file: VaultFileItem) => {
+    try {
+      const res = await StorageBridge.exportFileNative(file.fileId);
+      if (!res.cancelled) {
+        toast.success(`Cópia exportada com sucesso (${formatBytes(res.bytesWritten ?? 0)}).`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao exportar arquivo.');
+    }
+  };
+
+  const handleOpenPreview = async (file: VaultFileItem) => {
+    setPreviewTarget(file);
+    setPreviewDescriptor(null);
+    setPreviewText(null);
+    try {
+      const desc = await StorageBridge.getPreviewDescriptor(file.fileId);
+      setPreviewDescriptor(desc);
+      if (desc.mode === 'protocol' && desc.previewUrl && desc.mimeType.startsWith('text/plain')) {
+        const response = await fetch(desc.previewUrl);
+        if (response.ok) {
+          setPreviewText(await response.text());
+        } else {
+          setPreviewText(null);
+          toast.error('Preview revogado ou expirado.');
+        }
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao abrir preview seguro.');
+    }
+  };
+
+  const handleTrashFile = async (file: VaultFileItem) => {
+    try {
+      await StorageBridge.trashFiles([file.fileId]);
+      toast.info(`"${file.displayName}" movido para a lixeira.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao mover para a lixeira.');
+    }
+  };
+
+  const handleRestoreFile = async (file: VaultFileItem) => {
+    try {
+      await StorageBridge.restoreFromTrash([file.fileId]);
+      toast.success(`"${file.displayName}" restaurado da lixeira.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao restaurar da lixeira.');
+    }
+  };
+
+  const handlePurgeTrashFile = async (file: VaultFileItem) => {
+    try {
+      const res = await StorageBridge.purgeTrash([file.fileId], true);
+      toast.success(`${res.purgedFilesCount} arquivo(s) removido(s) definitivamente.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao remover da lixeira.');
+    }
+  };
+
   return (
     <Stack spacing={2.5}>
       {error && <Alert severity="warning">{error}</Alert>}
@@ -220,6 +320,21 @@ export function LocalStorageCatalogPanel() {
           </Stack>
 
           <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
+            <Button
+              variant={showTrashed ? 'contained' : 'outlined'}
+              color={showTrashed ? 'warning' : 'inherit'}
+              onClick={() => setShowTrashed((prev) => !prev)}
+              startIcon={<Iconify icon="solar:trash-bin-trash-bold" width={16} />}
+            >
+              {showTrashed ? 'Ver Ativos' : 'Lixeira'}
+            </Button>
+            <Button
+              variant="outlined"
+              onClick={() => setRecoveryDialogOpen(true)}
+              startIcon={<Iconify icon="solar:key-bold-duotone" width={16} />}
+            >
+              Recovery & Backup
+            </Button>
             <Button
               variant="outlined"
               onClick={() => void handlePickAndScan()}
@@ -321,52 +436,106 @@ export function LocalStorageCatalogPanel() {
                     <TableCell>{`v${file.latestVersion}`}</TableCell>
                     <TableCell>{formatBytes(file.sizeBytes)}</TableCell>
                     <TableCell align="right">
-                      <IconButton
-                        size="small"
-                        aria-label="Favoritar"
-                        onClick={() =>
-                          void toggleFavorite('file', file.fileId, !file.isFavorited)
-                        }
-                      >
-                        <Iconify
-                          icon={file.isFavorited ? 'eva:star-fill' : 'eva:star-outline'}
-                          width={16}
-                        />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        aria-label="Renomear"
-                        onClick={() =>
-                          setRenameTarget({
-                            itemType: 'file',
-                            itemId: file.fileId,
-                            name: file.displayName,
-                          })
-                        }
-                      >
-                        <Iconify icon="solar:pen-bold-duotone" width={16} />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        aria-label="Mover"
-                        onClick={() => setMoveTargetFile(file)}
-                      >
-                        <Iconify icon="solar:transfer-horizontal-bold-duotone" width={16} />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        aria-label="Histórico de versões"
-                        onClick={() => void handleOpenVersions(file)}
-                      >
-                        <Iconify icon="solar:clock-circle-bold-duotone" width={16} />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        aria-label="Publicar no IPFS público"
-                        onClick={() => void handlePublishCatalogFile(file)}
-                      >
-                        <Iconify icon="solar:cloud-upload-bold-duotone" width={16} />
-                      </IconButton>
+                      {showTrashed && file.catalogState === 'TRASHED' ? (
+                        <>
+                          <IconButton
+                            size="small"
+                            aria-label="Restaurar da lixeira"
+                            onClick={() => void handleRestoreFile(file)}
+                          >
+                            <Iconify icon="solar:restart-bold-duotone" width={16} />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            aria-label="Excluir definitivamente"
+                            onClick={() => void handlePurgeTrashFile(file)}
+                          >
+                            <Iconify icon="solar:trash-bin-trash-bold" width={16} />
+                          </IconButton>
+                        </>
+                      ) : (
+                        <>
+                          <IconButton
+                            size="small"
+                            aria-label="Visualizar"
+                            onClick={() => void handleOpenPreview(file)}
+                          >
+                            <Iconify icon="solar:eye-bold-duotone" width={16} />
+                          </IconButton>
+                          {file.protectionState === 'PLAIN_MANAGED' && (
+                            <IconButton
+                              size="small"
+                              color="primary"
+                              aria-label="Criptografar"
+                              onClick={() => void handleEncryptFile(file)}
+                            >
+                              <Iconify icon="solar:lock-keyhole-bold-duotone" width={16} />
+                            </IconButton>
+                          )}
+                          <IconButton
+                            size="small"
+                            aria-label="Exportar cópia"
+                            onClick={() => void handleExportFile(file)}
+                          >
+                            <Iconify icon="solar:download-square-bold-duotone" width={16} />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            aria-label="Favoritar"
+                            onClick={() =>
+                              void toggleFavorite('file', file.fileId, !file.isFavorited)
+                            }
+                          >
+                            <Iconify
+                              icon={file.isFavorited ? 'eva:star-fill' : 'eva:star-outline'}
+                              width={16}
+                            />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            aria-label="Renomear"
+                            onClick={() =>
+                              setRenameTarget({
+                                itemType: 'file',
+                                itemId: file.fileId,
+                                name: file.displayName,
+                              })
+                            }
+                          >
+                            <Iconify icon="solar:pen-bold-duotone" width={16} />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            aria-label="Mover"
+                            onClick={() => setMoveTargetFile(file)}
+                          >
+                            <Iconify icon="solar:transfer-horizontal-bold-duotone" width={16} />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            aria-label="Histórico de versões"
+                            onClick={() => void handleOpenVersions(file)}
+                          >
+                            <Iconify icon="solar:clock-circle-bold-duotone" width={16} />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            aria-label="Publicar no IPFS público"
+                            onClick={() => void handlePublishCatalogFile(file)}
+                          >
+                            <Iconify icon="solar:cloud-upload-bold-duotone" width={16} />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            color="warning"
+                            aria-label="Mover para lixeira"
+                            onClick={() => void handleTrashFile(file)}
+                          >
+                            <Iconify icon="solar:trash-bin-trash-bold" width={16} />
+                          </IconButton>
+                        </>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))
@@ -483,6 +652,84 @@ export function LocalStorageCatalogPanel() {
           <Button onClick={() => setVersionsTarget(null)}>Fechar</Button>
         </DialogActions>
       </Dialog>
+      <Dialog
+        open={Boolean(previewTarget)}
+        onClose={() => {
+          setPreviewTarget(null);
+          setPreviewDescriptor(null);
+          setPreviewText(null);
+        }}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle>{`Preview Seguro — ${previewTarget?.displayName ?? ''}`}</DialogTitle>
+        <DialogContent>
+          {!previewDescriptor ? (
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              Preparando sessão segura devos-preview://...
+            </Typography>
+          ) : previewDescriptor.mode === 'unsupported' || !previewDescriptor.previewUrl ? (
+            <Alert severity="info">
+              {`Visualização direta bloqueada ou não suportada para "${previewDescriptor.mimeType}". Use "Exportar cópia" para abrir externamente.`}
+            </Alert>
+          ) : previewDescriptor.mimeType.startsWith('image/') ? (
+            <Box
+              component="img"
+              src={previewDescriptor.previewUrl}
+              alt={previewTarget?.displayName ?? 'preview'}
+              sx={{ maxWidth: '100%', maxHeight: 520, display: 'block', mx: 'auto' }}
+            />
+          ) : previewDescriptor.mimeType.startsWith('video/') ? (
+            <Box
+              component="video"
+              controls
+              src={previewDescriptor.previewUrl}
+              sx={{ width: '100%', maxHeight: 520 }}
+            />
+          ) : previewDescriptor.mimeType.startsWith('audio/') ? (
+            <Box
+              component="audio"
+              controls
+              src={previewDescriptor.previewUrl}
+              sx={{ width: '100%' }}
+            />
+          ) : previewDescriptor.mimeType.startsWith('text/plain') ? (
+            <Box
+              component="pre"
+              sx={{
+                p: 1.5,
+                maxHeight: 480,
+                overflow: 'auto',
+                bgcolor: 'background.neutral',
+                borderRadius: 1,
+                fontSize: 12,
+              }}
+            >
+              {previewText ?? 'Carregando conteúdo de texto via devos-preview://...'}
+            </Box>
+          ) : (
+            <Alert severity="info">
+              {`Conteúdo disponível via protocolo seguro (${previewDescriptor.mimeType}).`}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              setPreviewTarget(null);
+              setPreviewDescriptor(null);
+              setPreviewText(null);
+            }}
+          >
+            Fechar
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <StorageRecoveryDialog
+        open={recoveryDialogOpen}
+        onClose={() => setRecoveryDialogOpen(false)}
+      />
     </Stack>
   );
 }
