@@ -983,3 +983,151 @@ async fn test_stage2_vault_backup_native_enforces_devosvault_extension_sidecar_a
             .is_err()
     );
 }
+
+// -----------------------------------------------------------------------------
+// Fase 1A — Isolamento Node vs Cockpit (`node-storage.json`), ACL de Eventos e Paridade 1:1
+// -----------------------------------------------------------------------------
+
+#[test]
+fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege() {
+    use std::collections::BTreeSet;
+
+    // 1. `node-storage.json` deve existir e declarar exatamente os 15 comandos reais da Fase 1A
+    let node_storage = read_json(&manifest_path("capabilities/node-storage.json"));
+    assert_eq!(
+        node_storage.get("identifier").and_then(Value::as_str),
+        Some("node-storage")
+    );
+    let node_storage_perms: BTreeSet<String> = node_storage["permissions"]
+        .as_array()
+        .expect("permissions deve ser array")
+        .iter()
+        .filter_map(Value::as_str)
+        .map(ToOwned::to_owned)
+        .collect();
+
+    let expected_phase1a_cmds = [
+        "storage_get_status",
+        "storage_list_folders",
+        "storage_create_folder",
+        "storage_delete_folder",
+        "storage_list_files",
+        "storage_import_files_native",
+        "storage_import_new_version_native",
+        "storage_list_local_catalog_backups",
+        "storage_restore_local_catalog_backup",
+        "storage_list_jobs",
+        "storage_pause_queue",
+        "storage_resume_queue",
+        "storage_cancel_job",
+        "storage_retry_job",
+        "storage_verify_integrity",
+    ];
+    let expected_perms: BTreeSet<String> = expected_phase1a_cmds
+        .iter()
+        .map(|c| format!("allow-{}", c.replace('_', "-")))
+        .collect();
+    assert_eq!(
+        node_storage_perms, expected_perms,
+        "node-storage.json deve conter exatamente as 15 permissões reais da Fase 1A (zero stubs)"
+    );
+
+    // 2. Inclusão de `node-storage` apenas em `tauri.conf.json` e `tauri.node.conf.json`;
+    //    EXCLUSÃO ESTRITA em `tauri.cockpit.conf.json`
+    for node_conf in ["tauri.conf.json", "tauri.node.conf.json"] {
+        let parsed = read_json(&manifest_path(node_conf));
+        let caps = parsed["app"]["security"]["capabilities"]
+            .as_array()
+            .unwrap_or_else(|| panic!("capabilities ausente em {node_conf}"));
+        assert!(
+            caps.iter().any(|c| c.as_str() == Some("node-storage")),
+            "{node_conf} deve referenciar 'node-storage'"
+        );
+    }
+
+    let cockpit_conf = read_json(&manifest_path("tauri.cockpit.conf.json"));
+    let cockpit_caps = cockpit_conf["app"]["security"]["capabilities"]
+        .as_array()
+        .expect("capabilities deve existir em tauri.cockpit.conf.json");
+    assert!(
+        !cockpit_caps
+            .iter()
+            .any(|c| c.as_str() == Some("node-storage")),
+        "VIOLAÇÃO DE SEGURANÇA: tauri.cockpit.conf.json NÃO pode incluir 'node-storage'"
+    );
+
+    // 3. `desktop-vault.json` permite apenas `core:event:allow-listen` e `core:event:allow-unlisten`;
+    //    nenhuma capability pode conter `core:event:allow-emit`, `core:event:default` ou `dialog:*`
+    let desktop_vault = read_json(&manifest_path("capabilities/desktop-vault.json"));
+    let dv_perms = desktop_vault["permissions"].as_array().unwrap();
+    for required_evt in ["core:event:allow-listen", "core:event:allow-unlisten"] {
+        assert!(
+            dv_perms.iter().any(|p| p.as_str() == Some(required_evt)),
+            "desktop-vault.json deve conter '{required_evt}'"
+        );
+    }
+    for cap_file in [
+        "capabilities/default.json",
+        "capabilities/desktop-vault.json",
+        "capabilities/cockpit-real-estate.json",
+        "capabilities/node-storage.json",
+    ] {
+        let raw = fs::read_to_string(manifest_path(cap_file)).unwrap();
+        for forbidden in ["core:event:allow-emit", "core:event:default", "dialog:"] {
+            assert!(
+                !raw.contains(forbidden),
+                "VIOLAÇÃO DE ACL: '{forbidden}' proibido em {cap_file}"
+            );
+        }
+    }
+
+    // 4. Paridade estrita 1:1 dos 15 comandos Fase 1A entre `build.rs`, `storage_commands.rs` e `lib.rs`
+    let build_rs = fs::read_to_string(manifest_path("build.rs")).unwrap();
+    let storage_cmds_rs =
+        fs::read_to_string(manifest_path("src/commands/storage_commands.rs")).unwrap();
+    let lib_rs = fs::read_to_string(manifest_path("src/lib.rs")).unwrap();
+    let (_, node_invoke_section) = lib_rs
+        .split_once("let builder = if is_cockpit {")
+        .and_then(|(_, rest)| rest.split_once("} else {"))
+        .expect("lib.rs deve separar invoke_handler entre Cockpit e Node");
+    let (cockpit_invoke_section, _) = lib_rs
+        .split_once("let builder = if is_cockpit {")
+        .and_then(|(_, rest)| rest.split_once("} else {"))
+        .expect("lib.rs deve separar invoke_handler entre Cockpit e Node");
+
+    for cmd in expected_phase1a_cmds {
+        assert!(
+            build_rs.contains(&format!("\"{cmd}\"")),
+            "build.rs deve listar '{cmd}'"
+        );
+        assert!(
+            storage_cmds_rs.contains(&format!("pub async fn {cmd}(")),
+            "storage_commands.rs deve implementar '{cmd}'"
+        );
+        assert!(
+            node_invoke_section.contains(&format!("commands::{cmd}")),
+            "lib.rs deve registrar '{cmd}' no branch Node (!is_cockpit)"
+        );
+        assert!(
+            !cockpit_invoke_section.contains(&format!("commands::{cmd}")),
+            "lib.rs NÃO pode registrar '{cmd}' no branch Cockpit"
+        );
+    }
+    assert!(
+        lib_rs.contains("if is_cockpit {") && lib_rs.contains("StorageRuntime::new_default_anchor"),
+        "StorageRuntime deve ser inicializado exclusivamente no branch Node (else de if is_cockpit) em lib.rs"
+    );
+
+    // 5. Nenhum comando stub nem permissão extra de fases futuras em `build.rs`
+    for future_stub in [
+        "storage_encrypt_batch",
+        "storage_create_recovery_kit",
+        "storage_connect_google_drive",
+        "storage_sync_now",
+    ] {
+        assert!(
+            !build_rs.contains(future_stub),
+            "Proibido registrar comando stub/futuro '{future_stub}' em build.rs na Fase 1A"
+        );
+    }
+}
