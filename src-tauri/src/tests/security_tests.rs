@@ -1049,6 +1049,18 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         "vault_cancel_recovery_key_rotation",
         "storage_export_local_vault_backup_native",
         "restore_from_local_backup_native",
+        // Fase 3 (11 comandos — Google Drive, .dvss, Exclusão Segura de Original)
+        "storage_connect_google_drive",
+        "storage_disconnect_provider",
+        "storage_sync_items",
+        "storage_resolve_conflict",
+        "storage_expire_retained_snapshots",
+        "storage_remove_original_source",
+        "storage_relink_original_source_native",
+        "restore_begin_google_drive",
+        "restore_inspect_remote_snapshot",
+        "restore_execute_from_session",
+        "restore_cancel_session",
     ];
     let expected_perms: BTreeSet<String> = expected_storage_cmds
         .iter()
@@ -1056,7 +1068,7 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         .collect();
     assert_eq!(
         node_storage_perms, expected_perms,
-        "node-storage.json deve conter exatamente as 39 permissões reais (15 F1A + 11 F1B + 13 F2, zero stubs)"
+        "node-storage.json deve conter exatamente as 50 permissões reais (15 F1A + 11 F1B + 13 F2 + 11 F3, zero stubs)"
     );
 
     // 2. Inclusão de `node-storage` apenas em `tauri.conf.json` e `tauri.node.conf.json`;
@@ -1167,14 +1179,14 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
 
     // 5. Nenhum comando stub nem permissão extra de fases futuras em `build.rs`
     for future_stub in [
-        "storage_encrypt_batch",
-        "storage_create_recovery_kit",
-        "storage_connect_google_drive",
-        "storage_sync_now",
+        "storage_connect_asppibra_provider",
+        "restore_begin_asppibra_provider",
+        "storage_list_volumes",
+        "storage_rescan_volumes",
     ] {
         assert!(
             !build_rs.contains(future_stub),
-            "Proibido registrar comando stub/futuro '{future_stub}' em build.rs na Fase 1A"
+            "Proibido registrar comando stub/futuro '{future_stub}' em build.rs na Fase 3"
         );
     }
 }
