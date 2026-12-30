@@ -415,3 +415,55 @@ describe('Fase 3 — Google Drive, Single-Writer .dvss, Restauração Remota e O
     expect(html).toContain('Conectado (op***@asppibra.org)');
   });
 });
+
+describe('Fase 4 — Armazenamento Gerenciado ASPPIBRA (52 cmds) & Isolamento', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('encaminha os 2 novos comandos IPC reais da Fase 4 via StorageBridge', async () => {
+    const called: string[] = [];
+    ipcHandlers.set('storage_connect_asppibra_provider', () => {
+      called.push('storage_connect_asppibra_provider');
+      return {
+        connected: true,
+        accountHint: 'cl***@asppibra.org',
+        quotaBytes: 53687091200,
+      };
+    });
+    ipcHandlers.set('restore_begin_asppibra_provider', () => {
+      called.push('restore_begin_asppibra_provider');
+      return { sessionId: 'asp-rs-1' };
+    });
+
+    const connected = await StorageBridge.connectAsppibraProvider(true);
+    expect(connected.connected).toBe(true);
+    expect(connected.accountHint).toBe('cl***@asppibra.org');
+
+    const begun = await StorageBridge.restoreBeginAsppibraProvider(true, 'snap-latest');
+    expect(begun.sessionId).toBe('asp-rs-1');
+
+    expect(called).toEqual([
+      'storage_connect_asppibra_provider',
+      'restore_begin_asppibra_provider',
+    ]);
+  });
+
+  it('renderiza card ASPPIBRA Gerenciado sem campo de token Pinata e mantém CockpitIpfsView isolado', () => {
+    const html = renderToString(
+      <IpfsStorageProviders
+        asppibraConnected
+        asppibraAccountHint="cl***@asppibra.org"
+        asppibraQuotaBytes={50 * 1024 * 1024 * 1024}
+      />
+    );
+    expect(html).toContain('ASPPIBRA Gerenciado / IPFS');
+    expect(html).toContain('Conectado (cl***@asppibra.org)');
+    expect(html.toLowerCase()).not.toContain('pinata');
+    expect(html).not.toContain('<input');
+
+    const cockpitHtml = renderToString(<CockpitIpfsView />);
+    expect(cockpitHtml).toContain('Cockpit Isolado');
+    expect(cockpitHtml).not.toContain('ASPPIBRA Gerenciado');
+  });
+});
