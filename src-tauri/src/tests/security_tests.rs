@@ -1064,6 +1064,10 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         // Fase 4 (2 comandos — Armazenamento Gerenciado ASPPIBRA & Restore Remoto)
         "storage_connect_asppibra_provider",
         "restore_begin_asppibra_provider",
+        // Fase 5 (3 comandos — Volumes Externos, Final do Storage v1)
+        "storage_list_volumes",
+        "storage_rescan_volumes",
+        "storage_relocate_blobs_native",
     ];
     let expected_perms: BTreeSet<String> = expected_storage_cmds
         .iter()
@@ -1071,7 +1075,7 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         .collect();
     assert_eq!(
         node_storage_perms, expected_perms,
-        "node-storage.json deve conter exatamente as 52 permissões reais (15 F1A + 11 F1B + 13 F2 + 11 F3 + 2 F4, zero stubs)"
+        "node-storage.json deve conter exatamente as 55 permissões reais (15 F1A + 11 F1B + 13 F2 + 11 F3 + 2 F4 + 3 F5, zero stubs)"
     );
 
     // 2. Inclusão de `node-storage` apenas em `tauri.conf.json` e `tauri.node.conf.json`;
@@ -1180,14 +1184,7 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         "StorageRuntime deve ser inicializado exclusivamente no branch Node (else de if is_cockpit) em lib.rs"
     );
 
-    // 5. Nenhum comando stub nem permissão extra de fases futuras em `build.rs`
-    for future_stub in ["storage_list_volumes", "storage_rescan_volumes"] {
-        assert!(
-            !build_rs.contains(future_stub),
-            "Proibido registrar comando stub/futuro '{future_stub}' em build.rs na Fase 4"
-        );
-    }
-
+    // 5. Storage v1 completo: nenhum comando extra/stub além da paridade 1:1 dos 55 comandos reais.
     // 6. Diretriz inviolável Bloco C #29: ZERO credenciais/tokens administrativos do Pinata no cliente
     for source_root in [manifest_path("src"), manifest_path("../src")] {
         let mut stack = vec![source_root];
