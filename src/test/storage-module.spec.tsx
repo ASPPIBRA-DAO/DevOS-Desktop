@@ -303,3 +303,115 @@ describe('Fase 2 — StorageBridge / VaultBridge (39 cmds), Preview Seguro e Hig
     expect(contractsSrc).not.toMatch(/textContent\??:/);
   });
 });
+
+describe('Fase 3 — Google Drive, Single-Writer .dvss, Restauração Remota e Original (50 cmds)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('encaminha os 11 novos comandos IPC reais da Fase 3 via StorageBridge', async () => {
+    const called: string[] = [];
+    const register = (cmd: string, result: unknown) => {
+      ipcHandlers.set(cmd, () => {
+        called.push(cmd);
+        return result;
+      });
+    };
+
+    register('storage_connect_google_drive', {
+      connected: true,
+      accountHint: 'op***@asppibra.org',
+    });
+    register('storage_disconnect_provider', {
+      disconnected: true,
+      softDisabled: true,
+    });
+    register('storage_sync_items', {
+      syncedObjectsCount: 2,
+      snapshotId: 'snap-1',
+      snapshotSeq: 1,
+      conflictDetected: false,
+      conflictCode: null,
+    });
+    register('storage_resolve_conflict', {
+      resolved: true,
+      resolution: 'adopt_remote',
+      backupId: 'bak-pre-adopt',
+      snapshotId: 'snap-2',
+    });
+    register('storage_expire_retained_snapshots', {
+      expiredSnapshotsCount: 1,
+      queuedDeletionsCount: 1,
+    });
+    register('storage_remove_original_source', {
+      removed: true,
+      warning: undefined,
+    });
+    register('storage_relink_original_source_native', {
+      cancelled: false,
+      linked: true,
+    });
+    register('restore_begin_google_drive', {
+      sessionId: 'rs-1',
+      accountHint: 'op***@asppibra.org',
+    });
+    register('restore_inspect_remote_snapshot', {
+      vaultId: 'v-1',
+      snapshotId: 'snap-2',
+      snapshotSeq: 2,
+      writerDeviceHint: 'abc12345...',
+      writerLeaseEpoch: 1,
+      createdUtc: '2026-12-30T00:00:00Z',
+      existingLocalWalletsOrDids: false,
+      candidates: [],
+    });
+    register('restore_execute_from_session', {
+      restoredVaultId: 'v-1',
+      restoredFilesCount: 2,
+      markedUnlinkedRestored: true,
+      downloadJobId: null,
+    });
+    register('restore_cancel_session', { cleared: true });
+
+    await StorageBridge.connectGoogleDrive(true);
+    await StorageBridge.disconnectProvider('google_drive', false);
+    await StorageBridge.syncItems({ providers: ['google_drive'] });
+    await StorageBridge.resolveConflict('google_drive', 'adopt_remote');
+    await StorageBridge.expireRetainedSnapshots('google_drive', false);
+    await StorageBridge.removeOriginalSource('f1', true);
+    await StorageBridge.relinkOriginalSourceNative('f1');
+    await StorageBridge.restoreBeginGoogleDrive(true);
+    await StorageBridge.restoreInspectRemoteSnapshot('rs-1');
+    await StorageBridge.restoreExecuteFromSession({
+      sessionId: 'rs-1',
+      recoveryWords: Array.from({ length: 24 }, () => 'abandon'),
+      targetVaultPolicy: 'clean',
+      newMasterPassword: 'NewMasterPassword!2026',
+    });
+    await StorageBridge.restoreCancelSession('rs-1');
+
+    expect(called).toEqual([
+      'storage_connect_google_drive',
+      'storage_disconnect_provider',
+      'storage_sync_items',
+      'storage_resolve_conflict',
+      'storage_expire_retained_snapshots',
+      'storage_remove_original_source',
+      'storage_relink_original_source_native',
+      'restore_begin_google_drive',
+      'restore_inspect_remote_snapshot',
+      'restore_execute_from_session',
+      'restore_cancel_session',
+    ]);
+  });
+
+  it('exibe estado real de conexão do Google Drive no IpfsStorageProviders', () => {
+    const html = renderToString(
+      <IpfsStorageProviders
+        googleDriveConnected
+        googleDriveAccountHint="op***@asppibra.org"
+      />
+    );
+    expect(html).toContain('Conectado (op***@asppibra.org)');
+  });
+});
