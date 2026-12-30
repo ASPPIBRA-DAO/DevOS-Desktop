@@ -873,42 +873,58 @@ pub fn verify_local_blobs_integrity_blocking(
 ) -> Result<LocalIntegrityAuditReport, String> {
     let store_root: PathBuf = storage_db.store_dir().to_path_buf();
 
-    let records: Vec<(String, String, u64, String, Option<String>)> =
-        storage_db.with_writer(|conn| {
-            StorageDatabase::run_three_pragmas_on_conn(conn)?;
-            let mut st = conn
-                .prepare(
-                    "SELECT object_id, plaintext_sha256, plaintext_size_bytes, blob_rel_path, ciphertext_sha256
-                     FROM content_objects
-                     WHERE local_state = 'VERIFIED'",
-                )
-                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
-            let rows = st
-                .query_map([], |r| {
-                    let sz: i64 = r.get(2)?;
-                    Ok((
-                        r.get(0)?,
-                        r.get(1)?,
-                        u64::try_from(sz).unwrap_or(0),
-                        r.get(3)?,
-                        r.get(4)?,
-                    ))
-                })
-                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
-            let mut list = Vec::new();
-            for r in rows {
-                list.push(r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?);
-            }
-            Ok(list)
-        })?;
+    let records: Vec<(
+        String,
+        String,
+        u64,
+        String,
+        Option<String>,
+        String,
+        String,
+        String,
+    )> = storage_db.with_writer(|conn| {
+        StorageDatabase::run_three_pragmas_on_conn(conn)?;
+        let mut st = conn
+            .prepare(
+                "SELECT co.object_id, co.plaintext_sha256, co.plaintext_size_bytes,
+                            co.blob_rel_path, co.ciphertext_sha256,
+                            v.id, v.root_path, v.state
+                     FROM content_objects co
+                     JOIN volumes v ON v.id = co.volume_id
+                     WHERE co.local_state = 'VERIFIED'",
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let rows = st
+            .query_map([], |r| {
+                let sz: i64 = r.get(2)?;
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    u64::try_from(sz).unwrap_or(0),
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                ))
+            })
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?);
+        }
+        Ok(list)
+    })?;
 
     let mut checked_objects = 0usize;
     let mut corrupted_objects = 0usize;
     let mut missing_objects = 0usize;
     let mut buf = vec![0u8; COPY_CHUNK_BYTES];
 
-    for (idx, (object_id, plain_sha, expected_size, rel_path, cipher_sha)) in
-        records.into_iter().enumerate()
+    for (
+        idx,
+        (object_id, plain_sha, expected_size, rel_path, cipher_sha, vol_id, vol_root, vol_state),
+    ) in records.into_iter().enumerate()
     {
         if session_cancel.is_cancelled() {
             return Err("STORAGE_SESSION_CANCELLED".to_string());
@@ -917,7 +933,20 @@ pub fn verify_local_blobs_integrity_blocking(
             return Err("STORAGE_JOB_CANCELLED".to_string());
         }
 
-        let blob_path = store_root.join(&rel_path);
+        // Princípio 3: volume externo desconectado JAMAIS marca blobs como MISSING_BLOB/corrompidos!
+        if vol_state == crate::modules::storage_manager::volumes::VOLUME_STATE_OFFLINE
+            || !crate::modules::storage_manager::volumes::probe_volume_online(Path::new(&vol_root))
+        {
+            let _ = vol_id;
+            continue;
+        }
+
+        let blob_path = PathBuf::from(&vol_root).join(&rel_path);
+        let blob_path = if blob_path.exists() {
+            blob_path
+        } else {
+            store_root.join(&rel_path)
+        };
         let Ok(meta) = fs::symlink_metadata(&blob_path) else {
             missing_objects += 1;
             let _ = storage_db.with_writer(|conn| {
@@ -1724,6 +1753,9 @@ pub struct CatalogPublishCandidate {
     pub protection_state: String,
     pub local_state: String,
     pub wrapped_fek_aead: Option<String>,
+    pub volume_id: String,
+    pub volume_root_path: String,
+    pub volume_state: String,
 }
 
 pub fn resolve_catalog_publish_candidate_in_conn(
@@ -1733,7 +1765,7 @@ pub fn resolve_catalog_publish_candidate_in_conn(
     conn.query_row(
         "SELECT vf.file_id, vf.display_name, co.object_id, co.blob_rel_path,
                 co.plaintext_sha256, co.plaintext_size_bytes, co.protection_state, co.local_state,
-                co.wrapped_fek_aead
+                co.wrapped_fek_aead, v.id, v.root_path, v.state
          FROM vault_files vf
          JOIN file_versions fv
            ON fv.file_id = vf.file_id
@@ -1741,6 +1773,7 @@ pub fn resolve_catalog_publish_candidate_in_conn(
               SELECT MAX(fv2.version_number) FROM file_versions fv2 WHERE fv2.file_id = vf.file_id
           )
          JOIN content_objects co ON co.object_id = fv.object_id
+         JOIN volumes v ON v.id = co.volume_id
          WHERE vf.file_id = ?1 AND vf.catalog_state = 'ACTIVE'",
         params![file_id],
         |r| {
@@ -1754,6 +1787,9 @@ pub fn resolve_catalog_publish_candidate_in_conn(
                 protection_state: r.get(6)?,
                 local_state: r.get(7)?,
                 wrapped_fek_aead: r.get(8)?,
+                volume_id: r.get(9)?,
+                volume_root_path: r.get(10)?,
+                volume_state: r.get(11)?,
             })
         },
     )
@@ -1785,6 +1821,9 @@ pub struct ResolvedVersionObject {
     pub wrapped_fek_aead: Option<String>,
     pub protection_state: String,
     pub local_state: String,
+    pub volume_id: String,
+    pub volume_root_path: String,
+    pub volume_state: String,
 }
 
 pub fn resolve_version_object_in_conn(
@@ -1797,10 +1836,12 @@ pub fn resolve_version_object_in_conn(
             "SELECT vf.file_id, vf.display_name, vf.extension, vf.mime_type,
                     co.object_id, co.blob_rel_path, co.plaintext_sha256,
                     co.plaintext_size_bytes, co.wrapped_fek_aead,
-                    co.protection_state, co.local_state
+                    co.protection_state, co.local_state,
+                    v.id, v.root_path, v.state
              FROM vault_files vf
              JOIN file_versions fv ON fv.file_id = vf.file_id AND fv.version_number = ?2
              JOIN content_objects co ON co.object_id = fv.object_id
+             JOIN volumes v ON v.id = co.volume_id
              WHERE vf.file_id = ?1",
             params![file_id, i64::from(ver)],
             |r| {
@@ -1816,6 +1857,9 @@ pub fn resolve_version_object_in_conn(
                     wrapped_fek_aead: r.get(8)?,
                     protection_state: r.get(9)?,
                     local_state: r.get(10)?,
+                    volume_id: r.get(11)?,
+                    volume_root_path: r.get(12)?,
+                    volume_state: r.get(13)?,
                 })
             },
         )
@@ -1826,7 +1870,8 @@ pub fn resolve_version_object_in_conn(
             "SELECT vf.file_id, vf.display_name, vf.extension, vf.mime_type,
                     co.object_id, co.blob_rel_path, co.plaintext_sha256,
                     co.plaintext_size_bytes, co.wrapped_fek_aead,
-                    co.protection_state, co.local_state
+                    co.protection_state, co.local_state,
+                    v.id, v.root_path, v.state
              FROM vault_files vf
              JOIN file_versions fv
                ON fv.file_id = vf.file_id
@@ -1834,6 +1879,7 @@ pub fn resolve_version_object_in_conn(
                   SELECT MAX(fv2.version_number) FROM file_versions fv2 WHERE fv2.file_id = vf.file_id
               )
              JOIN content_objects co ON co.object_id = fv.object_id
+             JOIN volumes v ON v.id = co.volume_id
              WHERE vf.file_id = ?1",
             params![file_id],
             |r| {
@@ -1849,6 +1895,9 @@ pub fn resolve_version_object_in_conn(
                     wrapped_fek_aead: r.get(8)?,
                     protection_state: r.get(9)?,
                     local_state: r.get(10)?,
+                    volume_id: r.get(11)?,
+                    volume_root_path: r.get(12)?,
+                    volume_state: r.get(13)?,
                 })
             },
         )
