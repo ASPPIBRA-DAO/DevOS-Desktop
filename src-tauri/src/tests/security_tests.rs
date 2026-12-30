@@ -1006,7 +1006,8 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         .map(ToOwned::to_owned)
         .collect();
 
-    let expected_phase1a_cmds = [
+    let expected_storage_cmds = [
+        // Fase 1A (15 comandos)
         "storage_get_status",
         "storage_list_folders",
         "storage_create_folder",
@@ -1022,14 +1023,26 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         "storage_cancel_job",
         "storage_retry_job",
         "storage_verify_integrity",
+        // Fase 1B (11 comandos)
+        "storage_get_overview",
+        "storage_get_activity_series",
+        "storage_pick_roots_native",
+        "storage_scan_roots",
+        "storage_import_discovered",
+        "storage_toggle_favorite",
+        "storage_rename_item",
+        "storage_move_items",
+        "storage_list_file_versions",
+        "storage_delete_old_versions",
+        "storage_list_public_publications",
     ];
-    let expected_perms: BTreeSet<String> = expected_phase1a_cmds
+    let expected_perms: BTreeSet<String> = expected_storage_cmds
         .iter()
         .map(|c| format!("allow-{}", c.replace('_', "-")))
         .collect();
     assert_eq!(
         node_storage_perms, expected_perms,
-        "node-storage.json deve conter exatamente as 15 permissões reais da Fase 1A (zero stubs)"
+        "node-storage.json deve conter exatamente as 26 permissões reais (15 F1A + 11 F1B, zero stubs)"
     );
 
     // 2. Inclusão de `node-storage` apenas em `tauri.conf.json` e `tauri.node.conf.json`;
@@ -1095,7 +1108,7 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         .and_then(|(_, rest)| rest.split_once("} else {"))
         .expect("lib.rs deve separar invoke_handler entre Cockpit e Node");
 
-    for cmd in expected_phase1a_cmds {
+    for cmd in expected_storage_cmds {
         assert!(
             build_rs.contains(&format!("\"{cmd}\"")),
             "build.rs deve listar '{cmd}'"
