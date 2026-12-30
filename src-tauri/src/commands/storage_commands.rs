@@ -893,3 +893,44 @@ pub async fn restore_begin_asppibra_provider(
         .restore_begin_asppibra_provider(snapshot_label, consent_accepted)
         .await
 }
+
+// ----------------------------------------------------------------------
+// 53–55. Comandos IPC Reais da Fase 5 (Volumes Externos — Node)
+// ----------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn storage_list_volumes(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+) -> Result<Vec<crate::modules::storage_manager::models::VolumeInfo>, String> {
+    runtime.list_volumes(&vault_session)
+}
+
+#[tauri::command]
+pub async fn storage_rescan_volumes(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+) -> Result<Vec<crate::modules::storage_manager::models::VolumeInfo>, String> {
+    runtime.rescan_volumes(&vault_session)
+}
+
+#[tauri::command]
+pub async fn storage_relocate_blobs_native(
+    app: AppHandle,
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    source_volume_id: String,
+) -> Result<crate::modules::storage_manager::models::RelocateBlobsResponse, String> {
+    use tauri::Manager;
+    if let Ok(dir) = app.path().app_data_dir() {
+        register_runtime_app_data_dir(dir);
+    }
+    let dialog = TauriNativeDialog::new(app);
+    runtime
+        .relocate_blobs_with_dialog(
+            std::sync::Arc::new(vault_session.inner().clone()),
+            &dialog,
+            source_volume_id,
+        )
+        .await
+}
