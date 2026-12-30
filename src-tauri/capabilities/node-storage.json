@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "node-storage",
-  "description": "Capability exclusiva da edição comercial DevOS Node para os 26 comandos reais do Motor Local de Armazenamento e Custódia (Fases 1A + 1B). Excluída da edição administrativa DevOS Cockpit e mantida em paridade estrita 1:1 sem comandos stub.",
+  "description": "Capability exclusiva da edição comercial DevOS Node para os 39 comandos reais do Motor Local de Armazenamento e Custódia (Fases 1A + 1B + 2). Excluída da edição administrativa DevOS Cockpit e mantida em paridade estrita 1:1 sem comandos stub.",
   "windows": [
     "main"
   ],
@@ -31,6 +31,19 @@
     "allow-storage-move-items",
     "allow-storage-list-file-versions",
     "allow-storage-delete-old-versions",
-    "allow-storage-list-public-publications"
+    "allow-storage-list-public-publications",
+    "allow-storage-encrypt-items",
+    "allow-storage-export-file-native",
+    "allow-storage-get-preview-descriptor",
+    "allow-storage-trash-files",
+    "allow-storage-restore-from-trash",
+    "allow-storage-purge-trash",
+    "allow-vault-generate-storage-recovery-key",
+    "allow-vault-confirm-storage-recovery-key",
+    "allow-vault-begin-recovery-key-rotation",
+    "allow-vault-confirm-recovery-key-rotation",
+    "allow-vault-cancel-recovery-key-rotation",
+    "allow-storage-export-local-vault-backup-native",
+    "allow-restore-from-local-backup-native"
   ]
 }
