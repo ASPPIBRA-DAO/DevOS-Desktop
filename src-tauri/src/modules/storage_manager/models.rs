@@ -661,3 +661,30 @@ pub struct RotationProviderStatusItem {
     pub provider: String,
     pub status: String,
 }
+
+// ----------------------------------------------------------------------
+// DTOs dos 3 Novos Comandos IPC Reais da Fase 5 (Volumes Externos)
+// ----------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeInfo {
+    pub id: String,
+    pub label: String,
+    pub root_path: String,
+    pub fs_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_file_bytes: Option<u64>,
+    pub state: String,
+    pub blob_count: usize,
+    pub used_bytes: u64,
+    pub is_internal: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RelocateBlobsResponse {
+    pub cancelled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub job_id: Option<String>,
+}
