@@ -36,6 +36,12 @@ pub trait DialogPort: Send + Sync {
         filters: &'a [DialogFilter<'a>],
     ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<PathBuf>>, String>> + Send + 'a>>;
 
+    /// Abre seletor nativo para escolha de múltiplas pastas raiz (sem paths livres da WebView).
+    fn pick_open_folders<'a>(
+        &'a self,
+        title: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<PathBuf>>, String>> + Send + 'a>>;
+
     /// Abre seletor nativo para escolha do destino de salvamento de um arquivo.
     fn pick_save_file<'a>(
         &'a self,
@@ -134,6 +140,48 @@ impl DialogPort for TauriNativeDialog {
 
             rx.await.map_err(|_| {
                 "O diálogo nativo de seleção múltipla de arquivos foi interrompido.".to_string()
+            })?
+        })
+    }
+
+    fn pick_open_folders<'a>(
+        &'a self,
+        title: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<PathBuf>>, String>> + Send + 'a>> {
+        Box::pin(async move {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            self.app
+                .dialog()
+                .file()
+                .set_title(title)
+                .pick_folders(move |selected| {
+                    let resolved = match selected {
+                        Some(folders) if !folders.is_empty() => {
+                            let mut paths = Vec::with_capacity(folders.len());
+                            let mut conv_err = None;
+                            for fp in folders {
+                                match fp.into_path() {
+                                    Ok(p) => paths.push(p),
+                                    Err(e) => {
+                                        conv_err = Some(format!(
+                                            "Caminho de pasta inválido retornado pelo diálogo nativo: {e}"
+                                        ));
+                                        break;
+                                    }
+                                }
+                            }
+                            match conv_err {
+                                Some(err) => Err(err),
+                                None => Ok(Some(paths)),
+                            }
+                        }
+                        _ => Ok(None),
+                    };
+                    let _ = tx.send(resolved);
+                });
+
+            rx.await.map_err(|_| {
+                "O diálogo nativo de seleção de pastas foi interrompido.".to_string()
             })?
         })
     }
@@ -259,6 +307,15 @@ impl DialogPort for FakeDialogPort {
         &'a self,
         _title: &'a str,
         _filters: &'a [DialogFilter<'a>],
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<PathBuf>>, String>> + Send + 'a>> {
+        self.open_calls.fetch_add(1, Ordering::SeqCst);
+        let out = self.open_many_result.clone();
+        Box::pin(async move { Ok(out) })
+    }
+
+    fn pick_open_folders<'a>(
+        &'a self,
+        _title: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<PathBuf>>, String>> + Send + 'a>> {
         self.open_calls.fetch_add(1, Ordering::SeqCst);
         let out = self.open_many_result.clone();
