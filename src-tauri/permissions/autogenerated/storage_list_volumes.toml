@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-list-volumes"
+description = "Enables the storage_list_volumes command without any pre-configured scope."
+commands.allow = ["storage_list_volumes"]
+
+[[permission]]
+identifier = "deny-storage-list-volumes"
+description = "Denies the storage_list_volumes command without any pre-configured scope."
+commands.deny = ["storage_list_volumes"]
