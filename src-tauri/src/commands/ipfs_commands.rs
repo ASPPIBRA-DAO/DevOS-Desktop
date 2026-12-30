@@ -8,7 +8,8 @@
 
 use crate::modules::ipfs::client::validate_cid;
 use crate::modules::ipfs::content::{
-    register_runtime_app_data_dir, validate_and_normalize_sha256, validate_user_file_path,
+    register_runtime_app_data_dir, upload_open_managed_plain_file, validate_and_normalize_sha256,
+    validate_user_file_path,
 };
 use crate::modules::ipfs::{
     DaemonManager, IpfsAllPinsVerifyResult, IpfsBandwidthStats, IpfsCidCustodyStatus,
@@ -21,6 +22,7 @@ use crate::modules::ipfs::{
 };
 #[cfg(test)]
 use crate::modules::ipfs::{IpfsDownloadResult, IpfsUnpinResult, IpfsUploadResult};
+use crate::modules::storage_manager::StorageRuntime;
 use crate::modules::vault::VaultSession;
 use crate::shared::dialog_port::{DialogPort, TauriNativeDialog};
 use chrono::Utc;
@@ -166,8 +168,9 @@ pub(crate) async fn ipfs_download_file_inner(
     download_file(&client, options).await
 }
 
-pub(crate) async fn ipfs_publish_public_with_dialog_inner(
+pub(crate) async fn ipfs_publish_public_with_dialog_and_storage_inner(
     session: &VaultSession,
+    storage_runtime: Option<&StorageRuntime>,
     dialog: &dyn DialogPort,
     client: &KuboClient,
     file_id: Option<String>,
@@ -175,13 +178,139 @@ pub(crate) async fn ipfs_publish_public_with_dialog_inner(
 ) -> Result<IpfsPublishPublicResponse, String> {
     require_unlocked_vault_session(session)?;
 
-    if let Some(ref raw_id) = file_id
+    // Caminho B (Fase 1B): publicação pública explícita de item `PLAIN_MANAGED` do catálogo SQLCipher
+    if let Some(raw_id) = file_id
         && !raw_id.trim().is_empty()
     {
-        return Err(
-            "Publicação pública por fileId do catálogo local estará disponível a partir da Fase 1B."
-                .to_string(),
+        let clean_file_id = raw_id.trim().to_string();
+        let rt = storage_runtime.ok_or_else(|| {
+            "Publicação pública por fileId está disponível exclusivamente na edição DevOS Node."
+                .to_string()
+        })?;
+        let candidate = rt
+            .resolve_catalog_publish_candidate(session, clean_file_id)
+            .await?;
+
+        if candidate.local_state != "VERIFIED" {
+            return Err(format!(
+                "STORAGE_ERR_VALIDATION: O objeto selecionado está em estado '{}' e não pode ser publicado.",
+                candidate.local_state
+            ));
+        }
+
+        if candidate.protection_state == "ENCRYPTED" {
+            return Err(
+                "Publicação pública de item criptografado (.devosenc) com verificação GCM dry-run será habilitada na Fase 2."
+                    .to_string(),
+            );
+        }
+
+        if candidate.protection_state != "PLAIN_MANAGED" {
+            return Err(format!(
+                "STORAGE_ERR_VALIDATION: Estado de proteção '{}' incompatível com publicação pública na Fase 1B.",
+                candidate.protection_state
+            ));
+        }
+
+        let managed_root = rt.storage_db().store_dir().join("managed");
+        let rel_path = candidate.blob_rel_path.clone();
+        if rel_path.contains("..") || rel_path.starts_with('/') || rel_path.starts_with('\\') {
+            return Err(
+                "STORAGE_ERR_SECURITY: Caminho relativo inválido para blob gerenciado.".to_string(),
+            );
+        }
+        let blob_path = rt.storage_db().store_dir().join(&rel_path);
+        if !blob_path.starts_with(&managed_root) {
+            return Err(
+                "STORAGE_ERR_SECURITY: Blob gerenciado fora de store/managed/ recusado."
+                    .to_string(),
+            );
+        }
+
+        let warning_msg = format!(
+            "ATENÇÃO — PUBLICAÇÃO PÚBLICA E IRREVERSÍVEL NO IPFS (CATÁLOGO LOCAL)\n\nArquivo: {}\nTamanho: {} bytes\n\nEste item está em estado PLAIN_MANAGED (sem criptografia) e será enviado à rede pública IPFS. Qualquer nó com o CID poderá replicá-lo permanentemente, e desfixá-lo depois NÃO apaga cópias de terceiros. Confirma a publicação pública?",
+            candidate.display_name, candidate.plaintext_size_bytes
         );
+        let confirmed = dialog
+            .confirm_warning(
+                "Confirmar Publicação Pública no IPFS",
+                &warning_msg,
+                "Publicar Publicamente",
+                "Cancelar",
+            )
+            .await?;
+
+        if !confirmed {
+            return Ok(IpfsPublishPublicResponse {
+                cancelled: true,
+                publication: None,
+            });
+        }
+
+        if !client.is_alive().await {
+            return Err(
+                "Nó IPFS (Kubo) não está em execução. Inicie o daemon antes de publicar arquivos."
+                    .to_string(),
+            );
+        }
+
+        let opened_file = tokio::task::spawn_blocking(move || -> Result<std::fs::File, String> {
+            let meta = std::fs::symlink_metadata(&blob_path)
+                .map_err(|e| format!("Falha ao inspecionar blob gerenciado: {e}"))?;
+            if !meta.file_type().is_file() {
+                return Err(
+                    "STORAGE_ERR_SECURITY: Blob gerenciado não pode ser link simbólico ou arquivo especial."
+                        .to_string(),
+                );
+            }
+            let f = std::fs::OpenOptions::new()
+                .read(true)
+                .open(&blob_path)
+                .map_err(|e| format!("Falha ao abrir blob gerenciado: {e}"))?;
+            Ok(f)
+        })
+        .await
+        .map_err(|e| format!("Falha ao validar blob gerenciado: {e}"))??;
+
+        let uploaded = upload_open_managed_plain_file(
+            client,
+            opened_file,
+            candidate.display_name,
+            &candidate.plaintext_sha256,
+            pin,
+        )
+        .await?;
+
+        let now_utc = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let repo_ctx = DaemonManager::get_repo_context_with_client(client).await;
+        let pin_type = if uploaded.pinned {
+            "recursive"
+        } else {
+            "direct"
+        };
+        let _ = rt.record_public_publication(
+            session,
+            &uploaded.name,
+            &uploaded.cid,
+            &repo_ctx,
+            pin_type,
+            &uploaded.sha256_checksum,
+            uploaded.size_bytes,
+            "user_publish",
+            &now_utc,
+        );
+
+        return Ok(IpfsPublishPublicResponse {
+            cancelled: false,
+            publication: Some(PublicPublicationRecord {
+                cid: uploaded.cid,
+                name: uploaded.name,
+                size_bytes: uploaded.size_bytes,
+                sha256_checksum: uploaded.sha256_checksum,
+                pinned: uploaded.pinned,
+                published_at_utc: now_utc,
+            }),
+        });
     }
 
     let Some(selected_path) = dialog
@@ -261,6 +390,19 @@ pub(crate) async fn ipfs_publish_public_with_dialog_inner(
     })
 }
 
+/// Wrapper retrocompatível para testes existentes do Caminho A.
+#[cfg(test)]
+pub(crate) async fn ipfs_publish_public_with_dialog_inner(
+    session: &VaultSession,
+    dialog: &dyn DialogPort,
+    client: &KuboClient,
+    file_id: Option<String>,
+    pin: bool,
+) -> Result<IpfsPublishPublicResponse, String> {
+    ipfs_publish_public_with_dialog_and_storage_inner(session, None, dialog, client, file_id, pin)
+        .await
+}
+
 /// Publica explicitamente um arquivo público na rede IPFS após seleção e confirmação modal nativas no Rust.
 #[tauri::command]
 pub async fn ipfs_publish_public(
@@ -270,10 +412,18 @@ pub async fn ipfs_publish_public(
     pin: Option<bool>,
 ) -> Result<IpfsPublishPublicResponse, String> {
     sync_app_data_dir_with_denylist(&app);
-    let dialog = TauriNativeDialog::new(app);
+    let storage_rt = app.try_state::<StorageRuntime>();
+    let dialog = TauriNativeDialog::new(app.clone());
     let client = KuboClient::new()?;
-    ipfs_publish_public_with_dialog_inner(&session, &dialog, &client, file_id, pin.unwrap_or(true))
-        .await
+    ipfs_publish_public_with_dialog_and_storage_inner(
+        &session,
+        storage_rt.as_deref(),
+        &dialog,
+        &client,
+        file_id,
+        pin.unwrap_or(true),
+    )
+    .await
 }
 
 pub(crate) async fn ipfs_download_public_native_with_dialog_inner(
@@ -542,20 +692,60 @@ pub async fn ipfs_query_providers(
     ipfs_query_providers_inner(&session, cid).await
 }
 
-pub(crate) async fn ipfs_list_managed_pins_inner(
+pub(crate) async fn ipfs_list_managed_pins_with_storage_inner(
     session: &VaultSession,
+    storage_runtime: Option<&StorageRuntime>,
 ) -> Result<Vec<ManagedPinRecord>, String> {
     require_unlocked_vault_session(session)?;
+
+    // No DevOS Node (`StorageRuntime` presente e desbloqueado), lê de `public_publications` (SQLCipher)
+    // após migração idempotente de `managed-pins.json`. No DevOS Cockpit, fallback transparente.
+    if let Some(rt) = storage_runtime
+        && rt.session().is_unlocked(session)
+        && rt.storage_db().is_open()
+    {
+        if let Ok(legacy) = list_managed_pins_async().await
+            && !legacy.is_empty()
+        {
+            let _ = rt.migrate_legacy_managed_pins_now(session, &legacy);
+        }
+        if let Ok(pubs) = rt.list_public_publications(session).await {
+            return Ok(pubs
+                .into_iter()
+                .map(|p| ManagedPinRecord {
+                    cid: p.cid,
+                    name: p.display_name,
+                    original_sha256: format!("0x{}", p.plaintext_sha256),
+                    size_bytes: p.size_bytes,
+                    pinned_at_utc: p.published_utc,
+                    pin_type: p.pin_type,
+                    origin: p.origin,
+                    repo_context: p.repo_context,
+                })
+                .collect());
+        }
+    }
+
     list_managed_pins_async().await
 }
 
-/// Retorna a lista de conteúdos gerenciados pelo DevOS registrados no catálogo local `managed-pins.json`
-/// sem bloquear worker threads do runtime Tokio (`spawn_blocking`).
+#[cfg(test)]
+pub(crate) async fn ipfs_list_managed_pins_inner(
+    session: &VaultSession,
+) -> Result<Vec<ManagedPinRecord>, String> {
+    ipfs_list_managed_pins_with_storage_inner(session, None).await
+}
+
+/// Retorna a lista de conteúdos gerenciados pelo DevOS:
+/// - **DevOS Node:** lê `public_publications` em `storage.sqlite` (após migração idempotente de `managed-pins.json`);
+/// - **DevOS Cockpit:** fallback transparente para `managed-pins.json` via `app.try_state::<StorageRuntime>()`.
 #[tauri::command]
 pub async fn ipfs_list_managed_pins(
+    app: AppHandle,
     session: State<'_, VaultSession>,
 ) -> Result<Vec<ManagedPinRecord>, String> {
-    ipfs_list_managed_pins_inner(&session).await
+    let storage_rt = app.try_state::<StorageRuntime>();
+    ipfs_list_managed_pins_with_storage_inner(&session, storage_rt.as_deref()).await
 }
 
 pub(crate) async fn ipfs_start_daemon_inner(
