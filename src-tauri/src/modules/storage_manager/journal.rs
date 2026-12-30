@@ -448,6 +448,7 @@ pub fn execute_restore_local_catalog_backup_9_steps(
     {
         let f = fs::OpenOptions::new()
             .read(true)
+            .write(true)
             .open(&staged_db_path)
             .map_err(|e| format!("STORAGE_ERR_IO: {e}"))?;
         f.sync_all().map_err(|e| format!("STORAGE_ERR_IO: {e}"))?;
