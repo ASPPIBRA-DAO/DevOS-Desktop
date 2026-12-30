@@ -297,34 +297,101 @@ pub fn run() {
             commands::select_spreadsheet_file,
         ))
     } else {
-        builder.invoke_handler(app_invoke_handler!(
-            commands::storage_get_status,
-            commands::storage_list_folders,
-            commands::storage_create_folder,
-            commands::storage_delete_folder,
-            commands::storage_list_files,
-            commands::storage_import_files_native,
-            commands::storage_import_new_version_native,
-            commands::storage_list_local_catalog_backups,
-            commands::storage_restore_local_catalog_backup,
-            commands::storage_list_jobs,
-            commands::storage_pause_queue,
-            commands::storage_resume_queue,
-            commands::storage_cancel_job,
-            commands::storage_retry_job,
-            commands::storage_verify_integrity,
-            commands::storage_get_overview,
-            commands::storage_get_activity_series,
-            commands::storage_pick_roots_native,
-            commands::storage_scan_roots,
-            commands::storage_import_discovered,
-            commands::storage_toggle_favorite,
-            commands::storage_rename_item,
-            commands::storage_move_items,
-            commands::storage_list_file_versions,
-            commands::storage_delete_old_versions,
-            commands::storage_list_public_publications,
-        ))
+        builder
+            .register_uri_scheme_protocol("devos-preview", |ctx, request| {
+                let app = ctx.app_handle();
+                let req_origin = request
+                    .headers()
+                    .get("origin")
+                    .and_then(|v| v.to_str().ok());
+                let range_header = request.headers().get("range").and_then(|v| v.to_str().ok());
+                let raw_path = request.uri().path();
+
+                let preview_resp = if let (Some(storage_rt), Some(vault_sess)) = (
+                    app.try_state::<modules::storage_manager::StorageRuntime>(),
+                    app.try_state::<modules::vault::VaultSession>(),
+                ) {
+                    if vault_sess.is_unlocked() {
+                        let epoch = vault_sess.current_epoch();
+                        storage_rt.preview_registry().serve_request(
+                            epoch,
+                            raw_path,
+                            range_header,
+                            req_origin,
+                        )
+                    } else {
+                        modules::storage_manager::preview_protocol::PreviewResponse {
+                            status: 403,
+                            headers: vec![(
+                                "Cache-Control".to_string(),
+                                "no-store, no-cache, must-revalidate".to_string(),
+                            )],
+                            body: b"Cofre bloqueado".to_vec(),
+                        }
+                    }
+                } else {
+                    modules::storage_manager::preview_protocol::PreviewResponse {
+                        status: 403,
+                        headers: vec![(
+                            "Cache-Control".to_string(),
+                            "no-store, no-cache, must-revalidate".to_string(),
+                        )],
+                        body: b"Preview indisponivel".to_vec(),
+                    }
+                };
+
+                let mut resp_builder = tauri::http::Response::builder().status(preview_resp.status);
+                for (k, v) in preview_resp.headers {
+                    resp_builder = resp_builder.header(k, v);
+                }
+                resp_builder.body(preview_resp.body).unwrap_or_else(|_| {
+                    tauri::http::Response::builder()
+                        .status(500)
+                        .body(Vec::new())
+                        .unwrap()
+                })
+            })
+            .invoke_handler(app_invoke_handler!(
+                commands::storage_get_status,
+                commands::storage_list_folders,
+                commands::storage_create_folder,
+                commands::storage_delete_folder,
+                commands::storage_list_files,
+                commands::storage_import_files_native,
+                commands::storage_import_new_version_native,
+                commands::storage_list_local_catalog_backups,
+                commands::storage_restore_local_catalog_backup,
+                commands::storage_list_jobs,
+                commands::storage_pause_queue,
+                commands::storage_resume_queue,
+                commands::storage_cancel_job,
+                commands::storage_retry_job,
+                commands::storage_verify_integrity,
+                commands::storage_get_overview,
+                commands::storage_get_activity_series,
+                commands::storage_pick_roots_native,
+                commands::storage_scan_roots,
+                commands::storage_import_discovered,
+                commands::storage_toggle_favorite,
+                commands::storage_rename_item,
+                commands::storage_move_items,
+                commands::storage_list_file_versions,
+                commands::storage_delete_old_versions,
+                commands::storage_list_public_publications,
+                commands::storage_encrypt_items,
+                commands::storage_export_file_native,
+                commands::storage_get_preview_descriptor,
+                commands::storage_trash_files,
+                commands::storage_restore_from_trash,
+                commands::storage_purge_trash,
+                commands::vault_generate_storage_recovery_key,
+                commands::vault_confirm_storage_recovery_key,
+                commands::vault_begin_recovery_key_rotation,
+                commands::vault_confirm_recovery_key_rotation,
+                commands::vault_cancel_recovery_key_rotation,
+                commands::storage_export_local_vault_backup_native,
+                commands::restore_from_local_backup_native,
+            ))
     };
 
     let app = builder
@@ -333,14 +400,17 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if matches!(event, tauri::RunEvent::Exit) {
-            if let (Some(storage_rt), Some(vault_sess)) = (
-                app_handle.try_state::<modules::storage_manager::StorageRuntime>(),
-                app_handle.try_state::<modules::vault::VaultSession>(),
-            ) {
-                let _ = tauri::async_runtime::block_on(storage_rt.lock_all_sessions(
-                    &vault_sess,
-                    modules::storage_manager::models::LockReason::Maintenance,
-                ));
+            if let Some(storage_rt) =
+                app_handle.try_state::<modules::storage_manager::StorageRuntime>()
+            {
+                storage_rt.preview_registry().revoke_all();
+                storage_rt.recovery_store().purge_all();
+                if let Some(vault_sess) = app_handle.try_state::<modules::vault::VaultSession>() {
+                    let _ = tauri::async_runtime::block_on(storage_rt.lock_all_sessions(
+                        &vault_sess,
+                        modules::storage_manager::models::LockReason::Maintenance,
+                    ));
+                }
             }
             tauri::async_runtime::block_on(modules::ipfs::DaemonManager::shutdown_for_app_exit(
                 std::time::Duration::from_secs(4),
