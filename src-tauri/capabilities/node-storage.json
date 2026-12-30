@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "node-storage",
-  "description": "Capability exclusiva da edição comercial DevOS Node para os 50 comandos reais do Motor Local de Armazenamento e Custódia (Fases 1A + 1B + 2 + 3). Excluída da edição administrativa DevOS Cockpit e mantida em paridade estrita 1:1 sem comandos stub.",
+  "description": "Capability exclusiva da edição comercial DevOS Node para os 52 comandos reais do Motor Local de Armazenamento e Custódia (Fases 1A + 1B + 2 + 3 + 4). Excluída da edição administrativa DevOS Cockpit e mantida em paridade estrita 1:1 sem comandos stub.",
   "windows": [
     "main"
   ],
@@ -55,6 +55,8 @@
     "allow-restore-begin-google-drive",
     "allow-restore-inspect-remote-snapshot",
     "allow-restore-execute-from-session",
-    "allow-restore-cancel-session"
+    "allow-restore-cancel-session",
+    "allow-storage-connect-asppibra-provider",
+    "allow-restore-begin-asppibra-provider"
   ]
 }
