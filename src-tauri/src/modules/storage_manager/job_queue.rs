@@ -13,7 +13,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::modules::storage_manager::custody::{
-    ImportTarget, import_external_file_blocking, verify_local_blobs_integrity_blocking,
+    ImportTarget, encrypt_single_object_blocking, import_external_file_blocking,
+    verify_local_blobs_integrity_blocking,
 };
 use crate::modules::storage_manager::local_backup::{
     CatalogBackupKind, MonotonicAnchorPort, create_authenticated_catalog_backup,
@@ -31,6 +32,7 @@ use crate::storage::storage_database::StorageDatabase;
 pub const JOB_TYPE_IMPORT_FILES: &str = "IMPORT_FILES";
 pub const JOB_TYPE_IMPORT_NEW_VERSION: &str = "IMPORT_NEW_VERSION";
 pub const JOB_TYPE_VERIFY_INTEGRITY_LOCAL: &str = "VERIFY_INTEGRITY_LOCAL";
+pub const JOB_TYPE_ENCRYPT_ITEMS: &str = "ENCRYPT_ITEMS";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -44,6 +46,9 @@ pub enum JobPayload {
         source_path: String,
     },
     VerifyIntegrityLocal,
+    EncryptObjects {
+        items: Vec<(String, String, String, u64)>,
+    },
 }
 
 pub struct StorageJobQueue {
@@ -589,6 +594,151 @@ pub fn spawn_job_worker(
                         );
                     }
                 }
+            }
+            JobPayload::EncryptObjects { items } => {
+                let total_items = items.len();
+                let mut processed_bytes = 0u64;
+                let mut plain_paths_to_remove = Vec::<PathBuf>::new();
+                let mut encrypt_err: Option<String> = None;
+
+                for (idx, (object_id, rel_path, plain_sha, size_bytes)) in
+                    items.into_iter().enumerate()
+                {
+                    if session_cancel.is_cancelled() {
+                        encrypt_err = Some("STORAGE_SESSION_CANCELLED".to_string());
+                        break;
+                    }
+                    if job_cancel.is_cancelled() {
+                        encrypt_err = Some("STORAGE_JOB_CANCELLED".to_string());
+                        break;
+                    }
+
+                    let storage_key_copy = match acquire_lease_for_worker(
+                        &session,
+                        vault_session_epoch,
+                        vault_session_ref.as_deref(),
+                    ) {
+                        Ok(lease) => zeroize::Zeroizing::new(*lease.storage_key()),
+                        Err(e) => {
+                            encrypt_err = Some(e);
+                            break;
+                        }
+                    };
+
+                    let _mem_permit = match memory_budget
+                        .acquire_permits(GlobalMemoryBudget::CRYPTO_STREAM_PERMITS)
+                        .await
+                    {
+                        Ok(p) => p,
+                        Err(e) => {
+                            encrypt_err = Some(e);
+                            break;
+                        }
+                    };
+
+                    let db_clone = Arc::clone(&storage_db);
+                    let sc = session_cancel.clone();
+                    let jc = job_cancel.clone();
+                    let step_res = tokio::task::spawn_blocking(move || {
+                        encrypt_single_object_blocking(
+                            &db_clone,
+                            &object_id,
+                            &rel_path,
+                            &plain_sha,
+                            &storage_key_copy,
+                            &sc,
+                            &jc,
+                            &mut |_| {},
+                        )
+                    })
+                    .await
+                    .unwrap_or_else(|e| Err(format!("STORAGE_ERR_INTERNAL: {e}")));
+
+                    match step_res {
+                        Ok(plain_abs_path) => {
+                            plain_paths_to_remove.push(plain_abs_path);
+                            processed_bytes = processed_bytes.saturating_add(size_bytes);
+                            let prog_i64 = i64::try_from(processed_bytes).unwrap_or(i64::MAX);
+                            let _ = storage_db.with_writer(|conn| {
+                                let _ = conn.execute(
+                                    "UPDATE jobs SET progress_bytes = ?1 WHERE job_id = ?2",
+                                    params![prog_i64, &job_id],
+                                );
+                                Ok(())
+                            });
+                            event_sink.emit_job_progress(StorageJobProgressEvent {
+                                job_id: job_id.clone(),
+                                job_type: job_type.clone(),
+                                processed_bytes,
+                                total_bytes,
+                                processed_items: idx + 1,
+                                total_items,
+                                state: "RUNNING".to_string(),
+                            });
+                        }
+                        Err(e) => {
+                            encrypt_err = Some(e);
+                            break;
+                        }
+                    }
+                }
+
+                // Regra obrigatória §7.2: gera backup `auto` SQLCipher **APÓS** COMMIT das FEKs
+                // e **ANTES** de remover qualquer blob em claro de `store/managed/`.
+                let backup_ok = if !plain_paths_to_remove.is_empty() {
+                    if let Ok(lease) = acquire_lease_for_worker(
+                        &session,
+                        vault_session_epoch,
+                        vault_session_ref.as_deref(),
+                    ) {
+                        let bres = create_authenticated_catalog_backup(
+                            &vault_db,
+                            &storage_db,
+                            lease.storage_db_key(),
+                            lease.storage_manifest_key(),
+                            lease.vault_id(),
+                            CatalogBackupKind::Auto,
+                            None,
+                            anchor.as_ref(),
+                        );
+                        drop(lease);
+                        bres.is_ok()
+                    } else {
+                        false
+                    }
+                } else {
+                    true
+                };
+
+                if backup_ok {
+                    for old_plain in plain_paths_to_remove {
+                        if let Ok(meta) = std::fs::symlink_metadata(&old_plain)
+                            && meta.file_type().is_file()
+                        {
+                            let _ = std::fs::remove_file(&old_plain);
+                        }
+                    }
+                }
+
+                let final_outcome = match encrypt_err {
+                    None => Ok(processed_bytes),
+                    Some(e) => Err(e),
+                };
+                finalize_job_and_trigger_backup(
+                    &job_id,
+                    &job_type,
+                    total_bytes,
+                    total_items,
+                    final_outcome,
+                    false,
+                    &session,
+                    vault_session_epoch,
+                    vault_session_ref.as_deref(),
+                    &vault_db,
+                    &storage_db,
+                    anchor.as_ref(),
+                    event_sink.as_ref(),
+                );
             }
         }
     });
