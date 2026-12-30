@@ -391,6 +391,17 @@ pub fn run() {
                 commands::vault_cancel_recovery_key_rotation,
                 commands::storage_export_local_vault_backup_native,
                 commands::restore_from_local_backup_native,
+                commands::storage_connect_google_drive,
+                commands::storage_disconnect_provider,
+                commands::storage_sync_items,
+                commands::storage_resolve_conflict,
+                commands::storage_expire_retained_snapshots,
+                commands::storage_remove_original_source,
+                commands::storage_relink_original_source_native,
+                commands::restore_begin_google_drive,
+                commands::restore_inspect_remote_snapshot,
+                commands::restore_execute_from_session,
+                commands::restore_cancel_session,
             ))
     };
 
