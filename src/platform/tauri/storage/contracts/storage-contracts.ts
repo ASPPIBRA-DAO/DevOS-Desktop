@@ -453,3 +453,17 @@ export interface RemoteRestoreExecuteResult {
 export interface RestoreCancelResponse {
   cleared: boolean;
 }
+
+// ----------------------------------------------------------------------
+// DTOs dos 2 Novos Comandos IPC Reais da Fase 4 (`asppibra_managed`)
+// ----------------------------------------------------------------------
+
+export interface ConnectAsppibraProviderResponse {
+  connected: boolean;
+  accountHint: string;
+  quotaBytes?: number;
+}
+
+export interface RestoreBeginAsppibraResponse {
+  sessionId: string;
+}
