@@ -173,12 +173,12 @@ fn compute_bytes_sha256(bytes: &[u8]) -> String {
 }
 
 /// Valida o arquivo de backup criptografado V3 + manifesto AEAD obrigatório e retorna
-/// os bytes do snapshot SQLite decifrado e verificado.
-fn verify_and_decrypt_staged_backup_v3(
+/// `(decrypted_sqlite, source_dek)` autenticados.
+fn verify_and_decrypt_staged_backup_v3_with_dek(
     staged_archive: &Path,
     manifest_path: &Path,
     backup_password: &str,
-) -> Result<Zeroizing<Vec<u8>>, String> {
+) -> Result<(Zeroizing<Vec<u8>>, Zeroizing<[u8; 32]>), String> {
     if !manifest_path.is_file() {
         return Err(
             "Restauração cancelada: manifesto criptográfico '.manifest.json' obrigatório não encontrado."
@@ -305,7 +305,7 @@ fn verify_and_decrypt_staged_backup_v3(
         );
     }
 
-    Ok(decrypted_sqlite)
+    Ok((decrypted_sqlite, source_dek))
 }
 
 fn verify_sqlite_has_v2_header(staged_sqlite: &Path) -> Result<(), String> {
@@ -370,73 +370,86 @@ pub fn get_vault_status(
 // Inicialização do cofre
 // ----------------------------------------------------------------------
 
-#[tauri::command(async)]
-pub fn init_master_password(
+#[tauri::command]
+pub async fn init_master_password(
+    app: tauri::AppHandle,
     db: State<'_, LocalDatabase>,
     session: State<'_, VaultSession>,
     maintenance: State<'_, MaintenanceLock>,
     master_password: String,
 ) -> Result<bool, String> {
-    let master_password = Zeroizing::new(master_password);
-    validate_setup_password(&master_password)?;
+    use tauri::Manager;
 
-    let _m = maintenance
-        .0
-        .lock()
-        .map_err(|_| "VAULT_ERR_INTERNAL: Falha ao adquirir lock de manutenção.".to_string())?;
+    {
+        let master_password = Zeroizing::new(master_password);
+        validate_setup_password(&master_password)?;
 
-    let is_v2_init = db
-        .get_header_v2()
-        .map_err(|error| {
-            map_storage_error(
-                "Falha ao consultar a inicialização do cofre",
-                error,
-                "VAULT_ERR_STORAGE: Não foi possível consultar o estado do cofre.",
-            )
-        })?
-        .is_some();
+        let _m = maintenance
+            .0
+            .lock()
+            .map_err(|_| "VAULT_ERR_INTERNAL: Falha ao adquirir lock de manutenção.".to_string())?;
 
-    let is_v1_init = db
-        .get_header()
-        .map_err(|error| {
-            map_storage_error(
-                "Falha ao consultar a inicialização do cofre",
-                error,
-                "VAULT_ERR_STORAGE: Não foi possível consultar o estado do cofre.",
-            )
-        })?
-        .is_some();
+        let is_v2_init = db
+            .get_header_v2()
+            .map_err(|error| {
+                map_storage_error(
+                    "Falha ao consultar a inicialização do cofre",
+                    error,
+                    "VAULT_ERR_STORAGE: Não foi possível consultar o estado do cofre.",
+                )
+            })?
+            .is_some();
 
-    if is_v2_init || is_v1_init {
-        return Err(
-            "VAULT_ERR_ALREADY_INITIALIZED: O cofre já foi inicializado anteriormente.".to_string(),
-        );
-    }
+        let is_v1_init = db
+            .get_header()
+            .map_err(|error| {
+                map_storage_error(
+                    "Falha ao consultar a inicialização do cofre",
+                    error,
+                    "VAULT_ERR_STORAGE: Não foi possível consultar o estado do cofre.",
+                )
+            })?
+            .is_some();
 
-    let (header_v2, dek) =
-        VaultHeaderV2::init(&master_password, "devos-desktop").map_err(|error| {
-            map_storage_error(
-                "Falha ao construir o cabeçalho criptográfico V2",
-                error,
-                "VAULT_ERR_CRYPTO: Falha ao preparar os dados criptográficos do cofre.",
-            )
+        if is_v2_init || is_v1_init {
+            return Err(
+                "VAULT_ERR_ALREADY_INITIALIZED: O cofre já foi inicializado anteriormente."
+                    .to_string(),
+            );
+        }
+
+        let (header_v2, dek) =
+            VaultHeaderV2::init(&master_password, "devos-desktop").map_err(|error| {
+                map_storage_error(
+                    "Falha ao construir o cabeçalho criptográfico V2",
+                    error,
+                    "VAULT_ERR_CRYPTO: Falha ao preparar os dados criptográficos do cofre.",
+                )
+            })?;
+
+        db.save_header_v2(&header_v2).map_err(|error| match error {
+            StorageError::AlreadyInitialized => {
+                "VAULT_ERR_ALREADY_INITIALIZED: O cofre já foi inicializado anteriormente."
+                    .to_string()
+            }
+            other => map_storage_error(
+                "Falha ao persistir a inicialização do cofre",
+                other,
+                "VAULT_ERR_STORAGE: Não foi possível persistir o cofre no armazenamento seguro.",
+            ),
         })?;
 
-    db.save_header_v2(&header_v2).map_err(|error| match error {
-        StorageError::AlreadyInitialized => {
-            "VAULT_ERR_ALREADY_INITIALIZED: O cofre já foi inicializado anteriormente.".to_string()
-        }
-        other => map_storage_error(
-            "Falha ao persistir a inicialização do cofre",
-            other,
-            "VAULT_ERR_STORAGE: Não foi possível persistir o cofre no armazenamento seguro.",
-        ),
-    })?;
+        let epoch = session.current_epoch();
+        session
+            .unlock_with_dek(epoch, zeroize::Zeroizing::new(*dek))
+            .map_err(|e| e.to_string())?;
+    }
 
-    let epoch = session.current_epoch();
-    session
-        .unlock_with_dek(epoch, zeroize::Zeroizing::new(*dek))
-        .map_err(|e| e.to_string())?;
+    if let Some(storage_rt) = app.try_state::<crate::modules::storage_manager::StorageRuntime>() {
+        storage_rt
+            .unlock_from_vault_session(std::sync::Arc::new((*session).clone()))
+            .await?;
+    }
 
     Ok(true)
 }
@@ -445,105 +458,140 @@ pub fn init_master_password(
 // Desbloqueio do cofre
 // ----------------------------------------------------------------------
 
-#[tauri::command(async)]
-pub fn unlock_vault(
+#[tauri::command]
+pub async fn unlock_vault(
+    app: tauri::AppHandle,
     db: State<'_, LocalDatabase>,
     session: State<'_, VaultSession>,
     maintenance: State<'_, MaintenanceLock>,
     limiter: State<'_, StepUpLimiter>,
     master_password: String,
 ) -> Result<bool, String> {
-    let master_password = Zeroizing::new(master_password);
-    validate_master_password_size(&master_password)?;
+    use tauri::Manager;
 
-    let _m = maintenance
-        .0
-        .lock()
-        .map_err(|_| "VAULT_ERR_INTERNAL: Falha ao adquirir lock de manutenção.".to_string())?;
+    {
+        let master_password = Zeroizing::new(master_password);
+        validate_master_password_size(&master_password)?;
 
-    let epoch_at_start = session.current_epoch();
+        let _m = maintenance
+            .0
+            .lock()
+            .map_err(|_| "VAULT_ERR_INTERNAL: Falha ao adquirir lock de manutenção.".to_string())?;
 
-    let header_v2 = db.get_header_v2().map_err(|error| {
-        map_storage_error(
-            "Falha ao ler cabeçalho V2",
-            error,
-            "VAULT_STORAGE_ERR: Falha ao ler o cabeçalho do cofre.",
-        )
-    })?;
+        let epoch_at_start = session.current_epoch();
 
-    if let Some(h2) = header_v2 {
-        let dek = limiter.verify_with("Senha mestre incorreta.", || {
-            Ok(h2.unlock(&master_password, "devos-desktop").ok())
-        })?;
-
-        session
-            .unlock_with_dek(epoch_at_start, dek)
-            .map_err(|error| format!("Falha ao desbloquear sessão: {}", error))?;
-
-        return Ok(true);
-    }
-
-    let header_v1 = db
-        .get_header()
-        .map_err(|error| {
+        let header_v2 = db.get_header_v2().map_err(|error| {
             map_storage_error(
-                "Falha ao ler cabeçalho V1",
+                "Falha ao ler cabeçalho V2",
                 error,
                 "VAULT_STORAGE_ERR: Falha ao ler o cabeçalho do cofre.",
             )
-        })?
-        .ok_or_else(|| "Cofre não inicializado. Crie a senha mestre primeiro.".to_string())?;
+        })?;
 
-    limiter.verify_bool("Senha mestre incorreta.", || {
-        Ok(header_v1.verify_password(&master_password))
-    })?;
+        if let Some(h2) = header_v2 {
+            let dek = limiter.verify_with("Senha mestre incorreta.", || {
+                Ok(h2.unlock(&master_password, "devos-desktop").ok())
+            })?;
 
-    db.migrate_v1_to_v2(&master_password).map_err(|e| {
-        map_storage_error(
-            "Falha na migração criptográfica V1 -> V2",
-            e,
-            "VAULT_STORAGE_ERR: Falha na migração criptográfica do cofre.",
-        )
-    })?;
+            session
+                .unlock_with_dek(epoch_at_start, dek)
+                .map_err(|error| format!("Falha ao desbloquear sessão: {}", error))?;
+        } else {
+            let header_v1 = db
+                .get_header()
+                .map_err(|error| {
+                    map_storage_error(
+                        "Falha ao ler cabeçalho V1",
+                        error,
+                        "VAULT_STORAGE_ERR: Falha ao ler o cabeçalho do cofre.",
+                    )
+                })?
+                .ok_or_else(|| {
+                    "Cofre não inicializado. Crie a senha mestre primeiro.".to_string()
+                })?;
 
-    let new_h2 = db
-        .get_header_v2()
-        .map_err(|e| {
-            map_storage_error(
-                "Falha ao reler cabeçalho V2 após migração",
-                e,
-                "VAULT_STORAGE_ERR: Falha ao ler o cabeçalho do cofre.",
-            )
-        })?
-        .ok_or_else(|| "Falha ao recuperar o novo cabeçalho V2 após migração.".to_string())?;
+            limiter.verify_bool("Senha mestre incorreta.", || {
+                Ok(header_v1.verify_password(&master_password))
+            })?;
 
-    let dek = new_h2
-        .unlock(&master_password, "devos-desktop")
-        .map_err(|_| "Senha mestre incorreta.".to_string())?;
+            db.migrate_v1_to_v2(&master_password).map_err(|e| {
+                map_storage_error(
+                    "Falha na migração criptográfica V1 -> V2",
+                    e,
+                    "VAULT_STORAGE_ERR: Falha na migração criptográfica do cofre.",
+                )
+            })?;
 
-    session
-        .unlock_with_dek(epoch_at_start, dek)
-        .map_err(|error| format!("Falha ao desbloquear sessão: {}", error))?;
+            let new_h2 = db
+                .get_header_v2()
+                .map_err(|e| {
+                    map_storage_error(
+                        "Falha ao reler cabeçalho V2 após migração",
+                        e,
+                        "VAULT_STORAGE_ERR: Falha ao ler o cabeçalho do cofre.",
+                    )
+                })?
+                .ok_or_else(|| {
+                    "Falha ao recuperar o novo cabeçalho V2 após migração.".to_string()
+                })?;
+
+            let dek = new_h2
+                .unlock(&master_password, "devos-desktop")
+                .map_err(|_| "Senha mestre incorreta.".to_string())?;
+
+            session
+                .unlock_with_dek(epoch_at_start, dek)
+                .map_err(|error| format!("Falha ao desbloquear sessão: {}", error))?;
+        }
+    }
+
+    if let Some(storage_rt) = app.try_state::<crate::modules::storage_manager::StorageRuntime>() {
+        storage_rt
+            .unlock_from_vault_session(std::sync::Arc::new((*session).clone()))
+            .await?;
+    }
 
     Ok(true)
 }
 
 // ----------------------------------------------------------------------
-// Bloqueio do cofre
+// Bloqueio do cofre (Coordenador Único `lock_all_sessions`)
 // ----------------------------------------------------------------------
 
-#[tauri::command(async)]
-pub fn lock_vault(
+#[tauri::command]
+pub async fn lock_vault(
+    app: tauri::AppHandle,
     session: State<'_, VaultSession>,
     maintenance: State<'_, MaintenanceLock>,
 ) -> Result<bool, String> {
-    let _m = maintenance
-        .0
-        .lock()
-        .map_err(|_| "VAULT_ERR_INTERNAL: Falha ao adquirir lock de manutenção.".to_string())?;
+    use crate::modules::storage_manager::models::{
+        EVENT_STORAGE_VAULT_LOCKED, LockReason, VaultLockedEventPayload,
+    };
+    use tauri::{Emitter, Manager};
 
-    session.lock();
-    GLOBAL_CREATION_STORE.purge_all();
+    if let Some(storage_rt) = app.try_state::<crate::modules::storage_manager::StorageRuntime>() {
+        let _ = storage_rt
+            .lock_all_sessions(&session, LockReason::Manual)
+            .await;
+        return Ok(true);
+    }
+
+    {
+        let _m = maintenance
+            .0
+            .lock()
+            .map_err(|_| "VAULT_ERR_INTERNAL: Falha ao adquirir lock de manutenção.".to_string())?;
+        session.lock();
+        GLOBAL_CREATION_STORE.purge_all();
+    }
+
+    let _ = app.emit(
+        EVENT_STORAGE_VAULT_LOCKED,
+        VaultLockedEventPayload {
+            paused_jobs_count: 0,
+            reason: LockReason::Manual,
+        },
+    );
     Ok(true)
 }
 
@@ -920,6 +968,7 @@ pub async fn export_vault_backup_native(
 // Restauração de backup (Anti-TOCTOU + Arquivo V3 Criptografado + Manifesto)
 // ----------------------------------------------------------------------
 
+#[cfg(test)]
 pub(crate) fn restore_vault_backup_inner(
     db: &LocalDatabase,
     session: &VaultSession,
@@ -928,8 +977,44 @@ pub(crate) fn restore_vault_backup_inner(
     master_password: String,
     source_path: String,
 ) -> Result<bool, String> {
+    restore_vault_backup_with_options_inner(
+        db,
+        session,
+        None,
+        maintenance,
+        limiter,
+        master_password,
+        None,
+        source_path,
+    )
+}
+
+/// Protocolo normativo em 5 passos (`A-03` — Seção 5.5) de restauração do cofre com preservação
+/// obrigatória da `SMK` ativa (mesmo quando o backup `.devosvault` é pré-Storage ou anterior a
+/// uma rotação de senha mestre `rotate_vault_password`).
+pub(crate) fn restore_vault_backup_with_options_inner(
+    db: &LocalDatabase,
+    session: &VaultSession,
+    storage_runtime: Option<&crate::modules::storage_manager::StorageRuntime>,
+    maintenance: &MaintenanceLock,
+    limiter: &StepUpLimiter,
+    master_password: String,
+    backup_password: Option<String>,
+    source_path: String,
+) -> Result<bool, String> {
+    use crate::modules::storage_manager::models::LockReason;
+    use crate::storage::{MigrationManager, StorageVaultHeaderRecord};
+
     let master_password = Zeroizing::new(master_password);
     validate_master_password_size(&master_password)?;
+    let backup_password_zeroized = match backup_password {
+        Some(bp) if !bp.trim().is_empty() => {
+            let z = Zeroizing::new(bp);
+            validate_master_password_size(&z)?;
+            Some(z)
+        }
+        _ => None,
+    };
     let source = parse_non_empty_path(source_path, "origem do backup")?;
 
     // 1. Serializa mudanças estruturais do cofre
@@ -938,11 +1023,69 @@ pub(crate) fn restore_vault_backup_inner(
         .lock()
         .map_err(|_| "VAULT_ERR_INTERNAL: Falha ao adquirir lock de manutenção.".to_string())?;
 
-    // 2. Autentica o operador contra o cofre atual ANTES de abrir arquivo externo
+    // 2. Autentica o operador contra o cofre atual ANTES de abrir arquivo externo e captura a SMK ativa se existir
     limiter.verify_bool(
         "Senha mestre incorreta. Restauração de backup cancelada.",
         || verify_vault_password(db, &master_password),
     )?;
+
+    let preserved_active_smk: Option<(StorageVaultHeaderRecord, Zeroizing<[u8; 32]>)> =
+        if let Some(current_h2) = db.get_header_v2().map_err(|e| {
+            map_storage_error(
+                "Falha ao ler cabeçalho V2 atual",
+                e,
+                "VAULT_STORAGE_ERR: Falha ao consultar o cofre atual.",
+            )
+        })? {
+            let current_dek = current_h2
+                .unlock(&master_password, "devos-desktop")
+                .map_err(|_| "Senha mestre incorreta.".to_string())?;
+
+            if let Some(active_hdr) = db.get_storage_vault_header().map_err(|e| {
+                map_storage_error(
+                    "Falha ao ler storage_vault_header ativo",
+                    e,
+                    "VAULT_STORAGE_ERR: Falha ao consultar cabeçalho do Storage.",
+                )
+            })? {
+                let smk = VaultCrypto::unwrap_smk_with_dek(
+                    &current_dek,
+                    &active_hdr.vault_id,
+                    &active_hdr.wrapped_smk_by_dek,
+                )
+                .map_err(|_| {
+                    "STORAGE_ERR_CRYPTO: Falha ao desencapsular SMK ativa antes da restauração."
+                        .to_string()
+                })?;
+                Some((active_hdr, smk))
+            } else if db.storage_header_mirror_path().is_file() {
+                let raw =
+                    std::fs::read_to_string(db.storage_header_mirror_path()).map_err(|e| {
+                        map_storage_error(
+                            "Falha ao ler storage-header.bak.json",
+                            e,
+                            "VAULT_STORAGE_ERR: Falha ao ler espelho do Storage.",
+                        )
+                    })?;
+                let mirrored: StorageVaultHeaderRecord = serde_json::from_str(&raw).map_err(|_| {
+                    "STORAGE_ERR_CORRUPTED_HEADER_MIRROR: Espelho storage-header.bak.json inválido."
+                        .to_string()
+                })?;
+                let smk = VaultCrypto::unwrap_smk_with_dek(
+                    &current_dek,
+                    &mirrored.vault_id,
+                    &mirrored.wrapped_smk_by_dek,
+                )
+                .map_err(|_| {
+                    "STORAGE_ERR_CRYPTO: Falha ao desencapsular espelho da SMK ativa.".to_string()
+                })?;
+                Some((mirrored, smk))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
 
     // 3. Cópia privada temporária (0600, sem symlinks): todas as validações operam sobre `staged_archive`
     let staged_archive = db.stage_copy(&source).map_err(|error| {
@@ -954,10 +1097,17 @@ pub(crate) fn restore_vault_backup_inner(
     })?;
 
     let result = (|| -> Result<bool, String> {
-        // 4. Valida manifesto AEAD + decifra snapshot SQLite V3 + verifica SHA-256
+        // 4. Valida manifesto AEAD + decifra snapshot SQLite V3 + extrai `source_dek`
         let manifest_path = source.with_extension("manifest.json");
-        let decrypted_sqlite =
-            verify_and_decrypt_staged_backup_v3(&staged_archive, &manifest_path, &master_password)?;
+        let effective_backup_pw: &str = backup_password_zeroized
+            .as_deref()
+            .map(String::as_str)
+            .unwrap_or(&master_password);
+        let (decrypted_sqlite, source_dek) = verify_and_decrypt_staged_backup_v3_with_dek(
+            &staged_archive,
+            &manifest_path,
+            effective_backup_pw,
+        )?;
 
         // 5. Grava snapshot decifrado em temporário privado 0600 e valida cabeçalho V2
         let staged_sqlite = db
@@ -973,9 +1123,77 @@ pub(crate) fn restore_vault_backup_inner(
         let restore_res = (|| -> Result<bool, String> {
             verify_sqlite_has_v2_header(&staged_sqlite)?;
 
-            // 6. Bloqueia cofre, drena operações ativas e purga sessões efêmeras de criação
-            session.lock();
-            GLOBAL_CREATION_STORE.purge_all();
+            // Aplica migrações pendentes (incluindo Migração 6 caso o backup seja pré-Storage)
+            let staged_local_db = LocalDatabase::from_db_file(staged_sqlite.clone());
+            MigrationManager::run_migrations(&staged_local_db).map_err(|e| {
+                map_storage_error(
+                    "Falha ao migrar cópia staged do cofre",
+                    e,
+                    "VAULT_STORAGE_ERR: Falha ao atualizar estrutura do backup restaurado.",
+                )
+            })?;
+
+            // Re-embrulha a SMK ativa preservada com `storage_wrap_key_new = HKDF(source_dek, "DEVOS/STORAGE_WRAP/V2")`
+            let mut header_to_mirror: Option<StorageVaultHeaderRecord> = None;
+            if let Some((mut active_hdr, active_smk)) = preserved_active_smk {
+                let backup_seq = staged_local_db
+                    .get_storage_vault_header()
+                    .ok()
+                    .flatten()
+                    .map(|h| h.last_manifest_seq)
+                    .unwrap_or(0);
+                let rewrapped = VaultCrypto::wrap_smk_with_dek(
+                    &source_dek,
+                    &active_hdr.vault_id,
+                    &active_smk,
+                )
+                .map_err(|_| {
+                    "STORAGE_ERR_CRYPTO: Falha ao re-embrulhar SMK ativa para a DEK restaurada."
+                        .to_string()
+                })?;
+                active_hdr.wrapped_smk_by_dek = rewrapped;
+                active_hdr.last_manifest_seq = active_hdr.last_manifest_seq.max(backup_seq);
+                active_hdr.updated_utc =
+                    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+
+                staged_local_db
+                    .upsert_storage_vault_header(&active_hdr)
+                    .map_err(|e| {
+                        map_storage_error(
+                            "Falha ao gravar SMK preservada em staged_sqlite",
+                            e,
+                            "VAULT_STORAGE_ERR: Falha ao preservar cabeçalho do Storage.",
+                        )
+                    })?;
+                header_to_mirror = Some(active_hdr);
+            } else if let Some(backup_hdr) =
+                staged_local_db.get_storage_vault_header().map_err(|e| {
+                    map_storage_error(
+                        "Falha ao inspecionar storage_vault_header do backup",
+                        e,
+                        "VAULT_STORAGE_ERR: Backup com cabeçalho de Storage inválido.",
+                    )
+                })?
+            {
+                let _ = VaultCrypto::unwrap_smk_with_dek(
+                    &source_dek,
+                    &backup_hdr.vault_id,
+                    &backup_hdr.wrapped_smk_by_dek,
+                )
+                .map_err(|_| {
+                    "STORAGE_ERR_CRYPTO: storage_vault_header do backup não pôde ser autenticado."
+                        .to_string()
+                })?;
+                header_to_mirror = Some(backup_hdr);
+            }
+
+            // 6. Bloqueia todas as sessões via coordenador único (`lock_all_sessions`) antes do swap do SQLite
+            if let Some(rt) = storage_runtime {
+                let _ = rt.lock_all_sessions_blocking(session, LockReason::Maintenance);
+            } else {
+                session.lock();
+                GLOBAL_CREATION_STORE.purge_all();
+            }
 
             // 7. Executa integrity_check + checkpoint WAL + instalação atômica, mantendo cofre bloqueado
             db.restore_from_staged(&staged_sqlite).map_err(|error| {
@@ -985,6 +1203,16 @@ pub(crate) fn restore_vault_backup_inner(
                     "VAULT_STORAGE_ERR: Não foi possível restaurar o backup do cofre.",
                 )
             })?;
+
+            if let Some(ref hdr) = header_to_mirror {
+                db.sync_storage_header_mirror(hdr).map_err(|e| {
+                    map_storage_error(
+                        "Falha ao sincronizar espelho storage-header.bak.json pós-restore",
+                        e,
+                        "VAULT_STORAGE_ERR: Falha ao sincronizar espelho de custódia.",
+                    )
+                })?;
+            }
 
             Ok(true)
         })();
@@ -1078,6 +1306,7 @@ pub async fn restore_vault_backup_native(
     }
     let app_for_blocking = app.clone();
     let dialog = TauriNativeDialog::new(app);
+    let bp_clone = backup_password.clone();
 
     restore_vault_backup_native_with_dialog(
         &dialog,
@@ -1086,9 +1315,20 @@ pub async fn restore_vault_backup_native(
         move |pw, source_str| {
             let db = app_for_blocking.state::<LocalDatabase>();
             let session = app_for_blocking.state::<VaultSession>();
+            let storage_rt =
+                app_for_blocking.try_state::<crate::modules::storage_manager::StorageRuntime>();
             let maintenance = app_for_blocking.state::<MaintenanceLock>();
             let limiter = app_for_blocking.state::<StepUpLimiter>();
-            restore_vault_backup_inner(&db, &session, &maintenance, &limiter, pw, source_str)
+            restore_vault_backup_with_options_inner(
+                &db,
+                &session,
+                storage_rt.as_deref(),
+                &maintenance,
+                &limiter,
+                pw,
+                bp_clone,
+                source_str,
+            )
         },
     )
     .await
