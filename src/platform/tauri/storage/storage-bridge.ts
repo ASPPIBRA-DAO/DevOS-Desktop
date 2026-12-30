@@ -9,7 +9,10 @@ import type {
   ScanRootsResult,
   StorageOverview,
   RenameItemResult,
+  TrashFilesResult,
+  PurgeTrashResult,
   StorageLockReason,
+  RecoveryWordCheck,
   CustodyVisualBadge,
   DeleteFolderResult,
   DiscoveredFileItem,
@@ -19,21 +22,34 @@ import type {
   JobMutationResponse,
   PaginatedVaultFiles,
   StorageCategoryStat,
+  RecoveryKitMetadata,
+  RestoreTargetPolicy,
   IntegrityVerifyScope,
   StorageRuntimeStatus,
   ToggleFavoriteResult,
+  ExportDvbackupResult,
   PublicPublicationItem,
   RootSelectionResponse,
   StorageActivityBucket,
   StorageActivityPeriod,
   StorageActivitySeries,
   LocalCatalogBackupItem,
+  RestoreFromTrashResult,
   DeleteOldVersionsResult,
   NativeImportJobResponse,
   StorageJobProgressEvent,
   VaultLockedEventPayload,
+  StoragePreviewDescriptor,
+  NativeExportFileResponse,
   StorageProviderAlertEvent,
   StorageCatalogUpdatedEvent,
+  ConfirmRecoveryKeyResponse,
+  GenerateRecoveryKeyResponse,
+  RestoreFromLocalBackupResult,
+  RestoreFromLocalBackupPayload,
+  BeginRecoveryRotationResponse,
+  CancelRecoveryRotationResponse,
+  ConfirmRecoveryRotationResponse,
   RestoreLocalCatalogBackupResult,
 } from './contracts/storage-contracts';
 
@@ -54,7 +70,10 @@ export type {
   ScanRootsResult,
   StorageOverview,
   RenameItemResult,
+  TrashFilesResult,
+  PurgeTrashResult,
   StorageLockReason,
+  RecoveryWordCheck,
   CustodyVisualBadge,
   DeleteFolderResult,
   DiscoveredFileItem,
@@ -64,21 +83,34 @@ export type {
   JobMutationResponse,
   PaginatedVaultFiles,
   StorageCategoryStat,
+  RecoveryKitMetadata,
+  RestoreTargetPolicy,
   IntegrityVerifyScope,
   StorageRuntimeStatus,
   ToggleFavoriteResult,
+  ExportDvbackupResult,
   PublicPublicationItem,
   RootSelectionResponse,
   StorageActivityBucket,
   StorageActivityPeriod,
   StorageActivitySeries,
   LocalCatalogBackupItem,
+  RestoreFromTrashResult,
   DeleteOldVersionsResult,
   NativeImportJobResponse,
   StorageJobProgressEvent,
   VaultLockedEventPayload,
+  StoragePreviewDescriptor,
+  NativeExportFileResponse,
   StorageProviderAlertEvent,
   StorageCatalogUpdatedEvent,
+  ConfirmRecoveryKeyResponse,
+  GenerateRecoveryKeyResponse,
+  RestoreFromLocalBackupResult,
+  RestoreFromLocalBackupPayload,
+  BeginRecoveryRotationResponse,
+  CancelRecoveryRotationResponse,
+  ConfirmRecoveryRotationResponse,
   RestoreLocalCatalogBackupResult,
 };
 
@@ -275,6 +307,76 @@ export const StorageBridge = {
 
   async listPublicPublications(): Promise<PublicPublicationItem[]> {
     return invokeNative<PublicPublicationItem[]>('storage_list_public_publications');
+  },
+
+  // --------------------------------------------------------------------
+  // Fase 2 — 1ª Entrega Comercial (8 comandos `storage_*` / restore)
+  // --------------------------------------------------------------------
+
+  async encryptItems(fileIds: string[], folderIds: string[] = []): Promise<EnqueuedJobResponse> {
+    return invokeNative<EnqueuedJobResponse>('storage_encrypt_items', {
+      fileIds,
+      folderIds,
+    });
+  },
+
+  async exportFileNative(fileId: string, version?: number): Promise<NativeExportFileResponse> {
+    return invokeNative<NativeExportFileResponse>('storage_export_file_native', {
+      fileId,
+      ...(version !== undefined ? { version } : {}),
+    });
+  },
+
+  async getPreviewDescriptor(
+    fileId: string,
+    version?: number
+  ): Promise<StoragePreviewDescriptor> {
+    return invokeNative<StoragePreviewDescriptor>('storage_get_preview_descriptor', {
+      fileId,
+      ...(version !== undefined ? { version } : {}),
+    });
+  },
+
+  async trashFiles(fileIds: string[]): Promise<TrashFilesResult> {
+    return invokeNative<TrashFilesResult>('storage_trash_files', {
+      fileIds,
+    });
+  },
+
+  async restoreFromTrash(fileIds: string[]): Promise<RestoreFromTrashResult> {
+    return invokeNative<RestoreFromTrashResult>('storage_restore_from_trash', {
+      fileIds,
+    });
+  },
+
+  async purgeTrash(
+    fileIds?: string[] | null,
+    confirmOnlyCopy = false
+  ): Promise<PurgeTrashResult> {
+    return invokeNative<PurgeTrashResult>('storage_purge_trash', {
+      ...(fileIds !== undefined ? { fileIds } : {}),
+      confirmOnlyCopy,
+    });
+  },
+
+  async exportLocalVaultBackupNative(
+    includeEncryptedOnlyConfirm: boolean
+  ): Promise<ExportDvbackupResult> {
+    return invokeNative<ExportDvbackupResult>('storage_export_local_vault_backup_native', {
+      includeEncryptedOnlyConfirm,
+    });
+  },
+
+  async restoreFromLocalBackupNative(
+    payload: RestoreFromLocalBackupPayload
+  ): Promise<RestoreFromLocalBackupResult> {
+    return invokeNative<RestoreFromLocalBackupResult>('restore_from_local_backup_native', {
+      recoveryWords: payload.recoveryWords,
+      targetVaultPolicy: payload.targetVaultPolicy,
+      ...(payload.newMasterPassword !== undefined
+        ? { newMasterPassword: payload.newMasterPassword }
+        : {}),
+    });
   },
 
   // --------------------------------------------------------------------
