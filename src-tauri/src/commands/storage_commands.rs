@@ -743,7 +743,7 @@ pub async fn storage_sync_items(
     providers: Option<Vec<String>>,
 ) -> Result<crate::modules::storage_manager::models::SyncItemsResult, String> {
     runtime
-        .sync_items_to_google_drive(
+        .sync_items_to_providers(
             &vault_session,
             file_ids.unwrap_or_default(),
             folder_ids.unwrap_or_default(),
@@ -866,4 +866,30 @@ pub async fn restore_cancel_session(
     session_id: String,
 ) -> Result<crate::modules::storage_manager::models::RestoreCancelResponse, String> {
     Ok(runtime.restore_cancel_session(&session_id))
+}
+
+// ----------------------------------------------------------------------
+// 51–52. Comandos IPC Reais da Fase 4 (`asppibra_managed` — Node)
+// ----------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn storage_connect_asppibra_provider(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    consent_accepted: bool,
+) -> Result<crate::modules::storage_manager::models::ConnectAsppibraProviderResponse, String> {
+    runtime
+        .connect_asppibra_provider(&vault_session, consent_accepted)
+        .await
+}
+
+#[tauri::command]
+pub async fn restore_begin_asppibra_provider(
+    runtime: State<'_, StorageRuntime>,
+    snapshot_label: Option<String>,
+    consent_accepted: bool,
+) -> Result<crate::modules::storage_manager::models::RestoreBeginAsppibraResponse, String> {
+    runtime
+        .restore_begin_asppibra_provider(snapshot_label, consent_accepted)
+        .await
 }
