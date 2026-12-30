@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-rescan-volumes"
+description = "Enables the storage_rescan_volumes command without any pre-configured scope."
+commands.allow = ["storage_rescan_volumes"]
+
+[[permission]]
+identifier = "deny-storage-rescan-volumes"
+description = "Denies the storage_rescan_volumes command without any pre-configured scope."
+commands.deny = ["storage_rescan_volumes"]
