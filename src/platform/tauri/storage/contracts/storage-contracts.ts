@@ -280,3 +280,93 @@ export interface PublicPublicationItem {
   origin: string;
   publishedUtc: string;
 }
+
+// ----------------------------------------------------------------------
+// DTOs dos 13 Comandos IPC Reais da Fase 2 (1ª Entrega Comercial — Node)
+// ----------------------------------------------------------------------
+
+/** Descritor seguro do preview unificado `devos-preview://` (zero `textContent` em IPC). */
+export interface StoragePreviewDescriptor {
+  mode: 'protocol' | 'unsupported';
+  previewUrl?: string;
+  expiresUtc?: string;
+  mimeType: string;
+}
+
+export interface TrashFilesResult {
+  trashedCount: number;
+}
+
+export interface RestoreFromTrashResult {
+  restoredCount: number;
+}
+
+export interface PurgeTrashResult {
+  purgedFilesCount: number;
+  tombstonedObjectsCount: number;
+  deferredByRetention: number;
+}
+
+export interface RecoveryKitMetadata {
+  vaultId: string;
+  createdUtc: string;
+  ttlSeconds: number;
+  kdf: string;
+  cipher: string;
+}
+
+export interface RecoveryWordCheck {
+  index: number;
+  word: string;
+}
+
+export interface GenerateRecoveryKeyResponse {
+  sessionId: string;
+  words: string[];
+  kitMetadata: RecoveryKitMetadata;
+}
+
+export interface ConfirmRecoveryKeyResponse {
+  confirmed: boolean;
+}
+
+export interface BeginRecoveryRotationResponse {
+  rotationId: string;
+  words: string[];
+}
+
+export interface ConfirmRecoveryRotationResponse {
+  status: string;
+  recoveryConfirmed: boolean;
+}
+
+export interface CancelRecoveryRotationResponse {
+  cancelled: boolean;
+}
+
+export interface ExportDvbackupResult {
+  cancelled: boolean;
+  exported: boolean;
+  exportedObjectsCount: number;
+  skippedPlainCount: number;
+}
+
+export type RestoreTargetPolicy = 'clean' | 'replace_storage_only';
+
+export interface RestoreFromLocalBackupPayload {
+  recoveryWords: string[];
+  targetVaultPolicy: RestoreTargetPolicy;
+  newMasterPassword?: string;
+}
+
+export interface RestoreFromLocalBackupResult {
+  cancelled: boolean;
+  restoredVaultId?: string;
+  restoredFilesCount?: number;
+  markedUnlinkedRestored: boolean;
+}
+
+export interface NativeExportFileResponse {
+  cancelled: boolean;
+  bytesWritten?: number;
+}
