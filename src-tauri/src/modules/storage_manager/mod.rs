@@ -4,15 +4,18 @@
 //! catálogo SQLCipher (`storage.sqlite` de 18 tabelas), manifesto externo `backup-manifest.json` (`245B` HMAC `0x14`),
 //! protocolo transacional de 9 passos (`operation_journal` + `swap-journal.json`) e fila cooperativa de jobs.
 
+pub mod catalog_sync;
 pub mod custody;
 pub mod dvbackup;
 pub mod job_queue;
 pub mod journal;
 pub mod local_backup;
 pub mod models;
+pub mod original_source;
 pub mod preview_protocol;
 pub mod providers;
 pub mod recovery;
+pub mod restore_session;
 pub mod scanner;
 pub mod session;
 pub mod stream_crypto;
@@ -68,6 +71,9 @@ use crate::modules::storage_manager::recovery::{
     PendingRecoveryStore, RECOVERY_CIPHER_NAME, RECOVERY_KDF_NAME, RECOVERY_SESSION_TTL,
     RecoveryWordCheck, SmkRecoveryEnvelope,
 };
+use crate::modules::storage_manager::restore_session::{
+    PendingRemoteRestoreStore, RemoteRestoreExecuteResult, RemoteRestoreInspectionResult,
+};
 use crate::modules::storage_manager::scanner::{
     DiscoveredSourceEntry, MAX_SCAN_DEPTH, register_watched_roots_in_db, scan_roots_blocking,
 };
@@ -94,6 +100,7 @@ pub struct StorageRuntime {
     discovered_cache: Arc<Mutex<HashMap<String, DiscoveredSourceEntry>>>,
     preview_registry: PreviewTokenRegistry,
     recovery_store: PendingRecoveryStore,
+    remote_restore_store: PendingRemoteRestoreStore,
 }
 
 impl StorageRuntime {
@@ -106,13 +113,16 @@ impl StorageRuntime {
     ) -> Self {
         let preview_registry = PreviewTokenRegistry::new();
         let recovery_store = PendingRecoveryStore::new();
+        let remote_restore_store = PendingRemoteRestoreStore::new();
         let session = StorageSession::new();
-        // Passo 1 de `lock_all_sessions()`: revoga instantaneamente previews e sessões Recovery em RAM!
+        // Passo 1 de `lock_all_sessions()`: revoga instantaneamente previews e sessões em RAM!
         let pr_clone = preview_registry.clone();
         let rs_clone = recovery_store.clone();
+        let rr_clone = remote_restore_store.clone();
         session.register_preview_revoker(move || {
             pr_clone.revoke_all();
             rs_clone.purge_all();
+            rr_clone.purge_all();
         });
 
         Self {
@@ -127,6 +137,7 @@ impl StorageRuntime {
             discovered_cache: Arc::new(Mutex::new(HashMap::new())),
             preview_registry,
             recovery_store,
+            remote_restore_store,
         }
     }
 
@@ -136,6 +147,10 @@ impl StorageRuntime {
 
     pub fn recovery_store(&self) -> &PendingRecoveryStore {
         &self.recovery_store
+    }
+
+    pub fn remote_restore_store(&self) -> &PendingRemoteRestoreStore {
+        &self.remote_restore_store
     }
 
     pub fn new_default_anchor(
@@ -1835,5 +1850,745 @@ impl StorageRuntime {
             status: "activated".to_string(),
             recovery_confirmed: true,
         })
+    }
+
+    // ------------------------------------------------------------------
+    // Operações dos 11 Comandos IPC Reais da Fase 3 (Google Drive, .dvss & Original)
+    // ------------------------------------------------------------------
+
+    pub async fn connect_google_drive(
+        &self,
+        vault_session: &VaultSession,
+        consent_accepted: bool,
+    ) -> Result<models::ConnectProviderResponse, String> {
+        if !consent_accepted {
+            return Err(
+                "STORAGE_ERR_VALIDATION: Aceite o consentimento explícito de acesso 'drive.file' antes de conectar o Google Drive."
+                    .to_string(),
+            );
+        }
+        let lease = self.session.acquire_key_lease(vault_session)?;
+        let storage_key = zeroize::Zeroizing::new(*lease.storage_key());
+        let vault_id = lease.vault_id().to_string();
+        self.session.touch_activity();
+        drop(lease);
+
+        let client_id = providers::google_drive::resolve_google_drive_client_id_from_env()?;
+        let provider = providers::google_drive::GoogleDriveProvider::new_production(client_id)?;
+        let creds = provider
+            .run_interactive_oauth_flow(true, Duration::from_secs(180))
+            .await?;
+        let hint = creds.account_hint.clone();
+        let sealed = providers::google_drive::seal_provider_credentials_0x13(
+            &storage_key,
+            &vault_id,
+            "google_drive",
+            &creds,
+        )?;
+
+        self.storage_db.with_writer(|conn| {
+            conn.execute(
+                "INSERT INTO provider_configs (provider, enabled, remote_deletions_suspended, config_json_encrypted, account_hint)
+                 VALUES ('google_drive', 1, 0, ?1, ?2)
+                 ON CONFLICT(provider) DO UPDATE SET
+                    enabled = 1,
+                    config_json_encrypted = excluded.config_json_encrypted,
+                    account_hint = excluded.account_hint",
+                params![sealed, &hint],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            Ok(())
+        })?;
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "sync".to_string(),
+            });
+        Ok(models::ConnectProviderResponse {
+            connected: true,
+            account_hint: hint,
+        })
+    }
+
+    pub fn disconnect_provider(
+        &self,
+        vault_session: &VaultSession,
+        provider: &str,
+        purge_pending_queue: bool,
+    ) -> Result<models::DisconnectProviderResponse, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        let parsed = providers::StorageProviderKind::parse_id(provider)?;
+        let prov_id = parsed.as_provider_id();
+
+        self.storage_db.with_writer(|conn| {
+            conn.execute(
+                "UPDATE provider_configs
+                 SET enabled = 0, config_json_encrypted = NULL
+                 WHERE provider = ?1",
+                params![prov_id],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            if purge_pending_queue {
+                let _ = conn.execute(
+                    "DELETE FROM pending_deletions WHERE provider = ?1 AND state != 'DONE'",
+                    params![prov_id],
+                );
+            }
+            Ok(())
+        })?;
+        Ok(models::DisconnectProviderResponse {
+            disconnected: true,
+            soft_disabled: !purge_pending_queue,
+        })
+    }
+
+    fn load_google_drive_creds(
+        &self,
+        storage_key: &[u8; 32],
+        vault_id: &str,
+    ) -> Result<providers::google_drive::GoogleDriveCredentials, String> {
+        let sealed: Option<String> = self.storage_db.with_writer(|conn| {
+            conn.query_row(
+                "SELECT config_json_encrypted FROM provider_configs WHERE provider = 'google_drive' AND enabled = 1",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|_| {
+                "STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED: Google Drive não está conectado nesta instalação."
+                    .to_string()
+            })
+        })?;
+        let sealed_str = sealed.ok_or_else(|| {
+            "STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED: Credenciais do Google Drive ausentes."
+                .to_string()
+        })?;
+        providers::google_drive::unseal_provider_credentials_0x13(
+            storage_key,
+            vault_id,
+            "google_drive",
+            &sealed_str,
+        )
+    }
+
+    pub async fn sync_items_to_google_drive(
+        &self,
+        vault_session: &VaultSession,
+        file_ids: Vec<String>,
+        folder_ids: Vec<String>,
+        providers_list: Vec<String>,
+    ) -> Result<models::SyncItemsResult, String> {
+        if !providers_list.is_empty() && !providers_list.iter().any(|p| p == "google_drive") {
+            return Err(
+                "STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED: Apenas 'google_drive' está habilitado na Fase 3."
+                    .to_string(),
+            );
+        }
+        let lease = self.session.acquire_key_lease(vault_session)?;
+        let storage_key = zeroize::Zeroizing::new(*lease.storage_key());
+        let vault_id = lease.vault_id().to_string();
+        let writer_device_id = lease.writer_device_id().to_string();
+        self.session.touch_activity();
+        drop(lease);
+
+        let hdr = self
+            .vault_db
+            .get_storage_vault_header()
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+            .ok_or_else(|| {
+                "STORAGE_ERR_NOT_INITIALIZED: storage_vault_header ausente.".to_string()
+            })?;
+        let env_json = hdr.smk_recovery_envelope.ok_or_else(|| {
+            "STORAGE_ERR_RECOVERY_NOT_CONFIGURED: Confirme a Storage Recovery Key antes de sincronizar."
+                .to_string()
+        })?;
+        let recovery_env: recovery::SmkRecoveryEnvelope = serde_json::from_str(&env_json)
+            .map_err(|_| "STORAGE_ERR_CRYPTO: smk_recovery_envelope inválido.".to_string())?;
+
+        let mut creds = self.load_google_drive_creds(&storage_key, &vault_id)?;
+        let client_id = providers::google_drive::resolve_google_drive_client_id_from_env()?;
+        let drive = providers::google_drive::GoogleDriveProvider::new_production(client_id)?;
+        let folder_id = match creds.app_folder_id {
+            Some(ref id) => id.clone(),
+            None => {
+                let id = drive.ensure_app_folder(&creds.access_token).await?;
+                creds.app_folder_id = Some(id.clone());
+                id
+            }
+        };
+
+        // 1. Pré-checagem Single-Writer listando snapshots existentes no Drive
+        let remote_files = drive
+            .list_folder_files(&creds.access_token, &folder_id)
+            .await
+            .inspect_err(|e| {
+                if e.starts_with("TOKEN_REVOKED") {
+                    self.event_sink
+                        .emit_provider_alert(StorageProviderAlertEvent {
+                            provider: "google_drive".to_string(),
+                            code: "TOKEN_REVOKED".to_string(),
+                            message: "Sessão Google Drive expirada ou revogada.".to_string(),
+                        });
+                }
+            })?;
+        let mut remote_headers = Vec::new();
+        let mut remote_min_manifests = Vec::new();
+        for rf in &remote_files {
+            if catalog_sync::is_snapshot_filename(&rf.name) {
+                let raw = drive
+                    .download_file_bytes(
+                        &creds.access_token,
+                        &rf.remote_ref,
+                        catalog_sync::DVSS_MAX_COMPRESSED_BYTES + 64 * 1024 + 16,
+                    )
+                    .await?;
+                let (h, p) = catalog_sync::decode_dvss_v1(&storage_key, &raw)?;
+                remote_min_manifests.push(p.min_local_manifest_seq);
+                remote_headers.push(h);
+            }
+        }
+        let (local_synced_id, local_synced_seq): (Option<String>, u64) = self.storage_db.with_writer(|conn| {
+            let row = conn
+                .query_row(
+                    "SELECT last_synced_snapshot_id, last_synced_snapshot_seq FROM provider_configs WHERE provider = 'google_drive'",
+                    [],
+                    |r| Ok((r.get::<_, Option<String>>(0)?, u64::try_from(r.get::<_, i64>(1)?).unwrap_or(0))),
+                )
+                .unwrap_or((None, 0));
+            Ok(row)
+        })?;
+        match catalog_sync::detect_single_writer_conflict(
+            &writer_device_id,
+            hdr.writer_lease_epoch,
+            local_synced_seq,
+            local_synced_id.as_deref(),
+            hdr.last_manifest_seq,
+            &remote_headers,
+            &remote_min_manifests,
+        ) {
+            catalog_sync::ConflictDetectionOutcome::Clean => {}
+            catalog_sync::ConflictDetectionOutcome::Conflict { reason_code, .. } => {
+                let _ = self.storage_db.with_writer(|conn| {
+                    catalog_sync::suspend_remote_deletions_for_provider(conn, "google_drive")
+                });
+                self.event_sink.emit_provider_alert(StorageProviderAlertEvent {
+                    provider: "google_drive".to_string(),
+                    code: reason_code.to_string(),
+                    message: "Conflito Single-Writer detectado; exclusões remotas suspensas até reconciliação."
+                        .to_string(),
+                });
+                return Ok(models::SyncItemsResult {
+                    synced_objects_count: 0,
+                    snapshot_id: None,
+                    snapshot_seq: None,
+                    conflict_detected: true,
+                    conflict_code: Some(reason_code.to_string()),
+                });
+            }
+            catalog_sync::ConflictDetectionOutcome::RollbackDetected { .. } => {
+                let _ = self.storage_db.with_writer(|conn| {
+                    catalog_sync::suspend_remote_deletions_for_provider(conn, "google_drive")
+                });
+                self.session.set_rollback_detected(true);
+                return Err("LOCAL_STATE_ROLLBACK_DETECTED: Snapshot remoto indica manifesto local mais recente.".to_string());
+            }
+            catalog_sync::ConflictDetectionOutcome::ReplayDetected { .. } => {
+                return Err("STALE_REMOTE: Snapshot remoto mais antigo que o último sincronizado localmente.".to_string());
+            }
+        }
+
+        // 2. Coleta objetos ENCRYPTED elegíveis e envia blobs `.devosenc`
+        let candidates: Vec<(String, String, String)> = self.storage_db.with_writer(|conn| {
+            let mut list = Vec::new();
+            let mut seen = std::collections::HashSet::new();
+            let mut collect_obj = |fid: &str| {
+                if let Ok(Some(row)) = rusqlite::OptionalExtension::optional(conn.query_row(
+                    "SELECT co.object_id, co.blob_rel_path, co.ciphertext_sha256
+                     FROM file_versions fv
+                     JOIN content_objects co ON co.object_id = fv.object_id
+                     WHERE fv.file_id = ?1 AND co.protection_state = 'ENCRYPTED' AND co.local_state = 'VERIFIED'
+                     ORDER BY fv.version_number DESC LIMIT 1",
+                    params![fid],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)),
+                )) && seen.insert(row.0.clone())
+                {
+                    list.push(row);
+                }
+            };
+            for fid in &file_ids {
+                collect_obj(fid);
+            }
+            let _ = &folder_ids;
+            if file_ids.is_empty() {
+                let mut st = conn
+                    .prepare(
+                        "SELECT object_id, blob_rel_path, ciphertext_sha256
+                         FROM content_objects
+                         WHERE protection_state = 'ENCRYPTED' AND local_state = 'VERIFIED'",
+                    )
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                for r in st
+                    .query_map([], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
+                    })
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+                {
+                    let row = r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                    if seen.insert(row.0.clone()) {
+                        list.push(row);
+                    }
+                }
+            }
+            Ok(list)
+        })?;
+
+        let now_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let mut synced_count = 0usize;
+        for (obj_id, rel_path, ct_sha) in candidates {
+            let blob_path = self.storage_db.store_dir().join(&rel_path);
+            let blob_bytes = std::fs::read(&blob_path)
+                .map_err(|e| format!("STORAGE_ERR_IO: Falha ao ler .devosenc '{obj_id}': {e}"))?;
+            let remote_name = format!("blob-{obj_id}.devosenc");
+            let remote_ref = drive
+                .upload_immutable_file(&creds.access_token, &folder_id, &remote_name, blob_bytes)
+                .await?;
+            self.storage_db.with_writer(|conn| {
+                conn.execute(
+                    "INSERT INTO sync_replicas (
+                        object_id, provider, remote_ref, cid_canonical_v1, replica_state,
+                        verified_ciphertext_sha256, last_verified_utc, last_error
+                     ) VALUES (?1, 'google_drive', ?2, NULL, 'SYNCED', ?3, ?4, NULL)
+                     ON CONFLICT(object_id, provider) DO UPDATE SET
+                        remote_ref = excluded.remote_ref,
+                        replica_state = 'SYNCED',
+                        verified_ciphertext_sha256 = excluded.verified_ciphertext_sha256,
+                        last_verified_utc = excluded.last_verified_utc,
+                        last_error = NULL",
+                    params![&obj_id, &remote_ref, &ct_sha, &now_utc],
+                )
+                .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                Ok(())
+            })?;
+            synced_count += 1;
+        }
+
+        // 3. Publica novo Snapshot `.dvss` v1 imutável (append-only)
+        let next_seq = remote_headers
+            .iter()
+            .map(|h| h.snapshot_seq)
+            .max()
+            .unwrap_or(0)
+            .max(local_synced_seq)
+            .saturating_add(1);
+        let snap_id = uuid::Uuid::new_v4().to_string();
+        let payload = self.storage_db.with_writer(|conn| {
+            catalog_sync::export_portable_payload_from_conn(conn, hdr.last_manifest_seq)
+        })?;
+        let (dvss_hdr, wire) = catalog_sync::encode_dvss_v1(
+            &storage_key,
+            &vault_id,
+            &snap_id,
+            local_synced_id,
+            next_seq,
+            &writer_device_id,
+            hdr.writer_lease_epoch,
+            recovery_env,
+            &payload,
+        )?;
+        let snap_filename = catalog_sync::format_snapshot_filename(next_seq, &snap_id);
+        let snap_ref = drive
+            .upload_immutable_file(&creds.access_token, &folder_id, &snap_filename, wire)
+            .await?;
+
+        self.storage_db.with_writer(|conn| {
+            conn.execute(
+                "INSERT INTO remote_snapshots (
+                    snapshot_id, parent_snapshot_id, snapshot_seq, writer_device_id,
+                    writer_lease_epoch, provider, remote_ref, cid_canonical_v1,
+                    retention_state, created_utc
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, 'google_drive', ?6, NULL, 'ACTIVE', ?7)",
+                params![
+                    &dvss_hdr.snapshot_id,
+                    &dvss_hdr.parent_snapshot_id,
+                    i64::try_from(dvss_hdr.snapshot_seq).unwrap_or(1),
+                    &dvss_hdr.writer_device_id,
+                    i64::try_from(dvss_hdr.writer_lease_epoch).unwrap_or(1),
+                    &snap_ref,
+                    &dvss_hdr.created_utc,
+                ],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            conn.execute(
+                "UPDATE provider_configs
+                 SET last_synced_snapshot_id = ?1,
+                     last_synced_snapshot_seq = ?2,
+                     remote_deletions_suspended = 0
+                 WHERE provider = 'google_drive'",
+                params![
+                    &dvss_hdr.snapshot_id,
+                    i64::try_from(dvss_hdr.snapshot_seq).unwrap_or(0),
+                ],
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            Ok(())
+        })?;
+
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "sync".to_string(),
+            });
+
+        Ok(models::SyncItemsResult {
+            synced_objects_count: synced_count,
+            snapshot_id: Some(dvss_hdr.snapshot_id),
+            snapshot_seq: Some(dvss_hdr.snapshot_seq),
+            conflict_detected: false,
+            conflict_code: None,
+        })
+    }
+
+    pub async fn resolve_conflict(
+        &self,
+        vault_session: &VaultSession,
+        provider: &str,
+        resolution: &str,
+    ) -> Result<models::ResolveConflictResult, String> {
+        if provider != "google_drive" {
+            return Err(
+                "STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED: Provedor não habilitado na Fase 3."
+                    .to_string(),
+            );
+        }
+        let lease = self.session.acquire_key_lease(vault_session)?;
+        let storage_key = zeroize::Zeroizing::new(*lease.storage_key());
+        let db_key = zeroize::Zeroizing::new(*lease.storage_db_key());
+        let manifest_key = zeroize::Zeroizing::new(*lease.storage_manifest_key());
+        let vault_id = lease.vault_id().to_string();
+        let writer_device_id = lease.writer_device_id().to_string();
+        self.session.touch_activity();
+        drop(lease);
+
+        let mut hdr = self
+            .vault_db
+            .get_storage_vault_header()
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?
+            .ok_or_else(|| {
+                "STORAGE_ERR_NOT_INITIALIZED: storage_vault_header ausente.".to_string()
+            })?;
+        let creds = self.load_google_drive_creds(&storage_key, &vault_id)?;
+        let client_id = providers::google_drive::resolve_google_drive_client_id_from_env()?;
+        let drive = providers::google_drive::GoogleDriveProvider::new_production(client_id)?;
+        let folder_id = creds.app_folder_id.clone().ok_or_else(|| {
+            "STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED: Pasta do app ausente.".to_string()
+        })?;
+        let listed = drive
+            .list_folder_files(&creds.access_token, &folder_id)
+            .await?;
+        let mut decoded = Vec::new();
+        for rf in listed {
+            if catalog_sync::is_snapshot_filename(&rf.name) {
+                let raw = drive
+                    .download_file_bytes(
+                        &creds.access_token,
+                        &rf.remote_ref,
+                        catalog_sync::DVSS_MAX_COMPRESSED_BYTES + 64 * 1024 + 16,
+                    )
+                    .await?;
+                let (sh, sp) = catalog_sync::decode_dvss_v1(&storage_key, &raw)?;
+                decoded.push((rf.remote_ref, sh, sp));
+            }
+        }
+        let (top_ref, top_hdr, top_payload) = decoded
+            .into_iter()
+            .max_by_key(|(_, h, _)| (h.writer_lease_epoch, h.snapshot_seq))
+            .ok_or_else(|| {
+                "STORAGE_ERR_NOT_FOUND: Nenhum snapshot remoto encontrado.".to_string()
+            })?;
+
+        match resolution {
+            "adopt_remote" => {
+                // Backup obrigatório `pre_adopt` (retido 30 dias)
+                let backup_rec = local_backup::create_authenticated_catalog_backup(
+                    &self.vault_db,
+                    &self.storage_db,
+                    &db_key,
+                    &manifest_key,
+                    &vault_id,
+                    local_backup::CatalogBackupKind::PreAdopt,
+                    Some(top_hdr.snapshot_id.clone()),
+                    self.anchor.as_ref(),
+                )?;
+                let _ = catalog_sync::apply_portable_payload_in_db(
+                    &self.storage_db,
+                    &top_hdr,
+                    &top_payload,
+                    "google_drive",
+                    &top_ref,
+                    true,
+                )?;
+                hdr.writer_lease_epoch = top_hdr.writer_lease_epoch;
+                hdr.updated_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+                let _ = self.vault_db.upsert_storage_vault_header(&hdr);
+                self.event_sink
+                    .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                        reason: "conflict".to_string(),
+                    });
+                Ok(models::ResolveConflictResult {
+                    resolved: true,
+                    resolution: "adopt_remote".to_string(),
+                    backup_id: Some(backup_rec.backup_id),
+                    snapshot_id: Some(top_hdr.snapshot_id),
+                })
+            }
+            "publish_local" => {
+                let env_json = hdr.smk_recovery_envelope.clone().ok_or_else(|| {
+                    "STORAGE_ERR_RECOVERY_NOT_CONFIGURED: Recovery Key obrigatória.".to_string()
+                })?;
+                let rec_env: recovery::SmkRecoveryEnvelope = serde_json::from_str(&env_json)
+                    .map_err(|_| {
+                        "STORAGE_ERR_CRYPTO: smk_recovery_envelope inválido.".to_string()
+                    })?;
+                let new_epoch = hdr
+                    .writer_lease_epoch
+                    .max(top_hdr.writer_lease_epoch)
+                    .saturating_add(1);
+                let new_seq = top_hdr.snapshot_seq.saturating_add(1);
+                let new_snap_id = uuid::Uuid::new_v4().to_string();
+                let payload = self.storage_db.with_writer(|conn| {
+                    catalog_sync::export_portable_payload_from_conn(conn, hdr.last_manifest_seq)
+                })?;
+                let (dvss_hdr, wire) = catalog_sync::encode_dvss_v1(
+                    &storage_key,
+                    &vault_id,
+                    &new_snap_id,
+                    Some(top_hdr.snapshot_id),
+                    new_seq,
+                    &writer_device_id,
+                    new_epoch,
+                    rec_env,
+                    &payload,
+                )?;
+                let snap_name = catalog_sync::format_snapshot_filename(new_seq, &new_snap_id);
+                let snap_ref = drive
+                    .upload_immutable_file(&creds.access_token, &folder_id, &snap_name, wire)
+                    .await?;
+                hdr.writer_lease_epoch = new_epoch;
+                hdr.updated_utc = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+                let _ = self.vault_db.upsert_storage_vault_header(&hdr);
+                self.storage_db.with_writer(|conn| {
+                    conn.execute(
+                        "INSERT INTO remote_snapshots (
+                            snapshot_id, parent_snapshot_id, snapshot_seq, writer_device_id,
+                            writer_lease_epoch, provider, remote_ref, cid_canonical_v1,
+                            retention_state, created_utc
+                         ) VALUES (?1, ?2, ?3, ?4, ?5, 'google_drive', ?6, NULL, 'ACTIVE', ?7)",
+                        params![
+                            &dvss_hdr.snapshot_id,
+                            &dvss_hdr.parent_snapshot_id,
+                            i64::try_from(new_seq).unwrap_or(1),
+                            &writer_device_id,
+                            i64::try_from(new_epoch).unwrap_or(1),
+                            &snap_ref,
+                            &dvss_hdr.created_utc,
+                        ],
+                    )
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                    conn.execute(
+                        "UPDATE provider_configs
+                         SET last_synced_snapshot_id = ?1,
+                             last_synced_snapshot_seq = ?2,
+                             remote_deletions_suspended = 0
+                         WHERE provider = 'google_drive'",
+                        params![&dvss_hdr.snapshot_id, i64::try_from(new_seq).unwrap_or(1)],
+                    )
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                    Ok(())
+                })?;
+                self.event_sink
+                    .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                        reason: "conflict".to_string(),
+                    });
+                Ok(models::ResolveConflictResult {
+                    resolved: true,
+                    resolution: "publish_local".to_string(),
+                    backup_id: None,
+                    snapshot_id: Some(dvss_hdr.snapshot_id),
+                })
+            }
+            other => Err(format!(
+                "STORAGE_ERR_VALIDATION: Resolução de conflito inválida ('{other}'). Use 'adopt_remote' ou 'publish_local'."
+            )),
+        }
+    }
+
+    pub fn expire_retained_snapshots(
+        &self,
+        vault_session: &VaultSession,
+        provider: &str,
+        keep_latest_only: bool,
+    ) -> Result<models::ExpireRetainedSnapshotsResult, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        let (expired, queued) = self.storage_db.with_writer(|conn| {
+            catalog_sync::expire_retained_snapshots_in_conn(conn, provider, keep_latest_only)
+        })?;
+        Ok(models::ExpireRetainedSnapshotsResult {
+            expired_snapshots_count: expired,
+            queued_deletions_count: queued,
+        })
+    }
+
+    pub async fn remove_original_source(
+        &self,
+        vault_session: &VaultSession,
+        file_id: String,
+        confirmed_cloud_propagation: bool,
+    ) -> Result<models::RemoveOriginalSourceResponse, String> {
+        let lease = self.session.acquire_key_lease(vault_session)?;
+        let writer_dev = lease.writer_device_id().to_string();
+        self.session.touch_activity();
+        drop(lease);
+
+        let recovery_confirmed = self
+            .vault_db
+            .get_storage_vault_header()
+            .ok()
+            .flatten()
+            .map(|h| h.recovery_confirmed)
+            .unwrap_or(false);
+        let storage_db = Arc::clone(&self.storage_db);
+        let outcome = tokio::task::spawn_blocking(move || {
+            original_source::remove_original_source_blocking(
+                &storage_db,
+                &writer_dev,
+                recovery_confirmed,
+                &file_id,
+                confirmed_cloud_propagation,
+            )
+        })
+        .await
+        .map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))??;
+
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "rename".to_string(),
+            });
+        Ok(models::RemoveOriginalSourceResponse {
+            removed: outcome.removed,
+            warning: outcome.warning,
+        })
+    }
+
+    pub async fn relink_original_source_with_dialog(
+        &self,
+        vault_session: &VaultSession,
+        dialog: &dyn DialogPort,
+        file_id: String,
+    ) -> Result<models::RelinkOriginalSourceResponse, String> {
+        let lease = self.session.acquire_key_lease(vault_session)?;
+        let writer_dev = lease.writer_device_id().to_string();
+        self.session.touch_activity();
+        drop(lease);
+
+        let Some(chosen) = dialog
+            .pick_open_file("Selecionar Arquivo Original para Re-vínculo", &[])
+            .await?
+        else {
+            return Ok(models::RelinkOriginalSourceResponse {
+                cancelled: true,
+                linked: false,
+            });
+        };
+        let storage_db = Arc::clone(&self.storage_db);
+        let linked = tokio::task::spawn_blocking(move || {
+            original_source::relink_original_source_blocking(
+                &storage_db,
+                &writer_dev,
+                &file_id,
+                &chosen,
+            )
+        })
+        .await
+        .map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))??;
+        Ok(models::RelinkOriginalSourceResponse {
+            cancelled: false,
+            linked,
+        })
+    }
+
+    pub async fn restore_begin_google_drive(
+        &self,
+        consent_accepted: bool,
+    ) -> Result<models::RestoreBeginResponse, String> {
+        let client_id = providers::google_drive::resolve_google_drive_client_id_from_env()?;
+        let provider = providers::google_drive::GoogleDriveProvider::new_production(client_id)?;
+        let creds = provider
+            .run_interactive_oauth_flow(consent_accepted, Duration::from_secs(180))
+            .await?;
+        let snapshots =
+            restore_session::fetch_google_drive_snapshots_for_restore(&provider, &creds).await?;
+        let (session_id, account_hint) = self.remote_restore_store.create_session(
+            "google_drive".to_string(),
+            creds,
+            snapshots,
+        )?;
+        Ok(models::RestoreBeginResponse {
+            session_id,
+            account_hint,
+        })
+    }
+
+    pub fn restore_inspect_remote_snapshot(
+        &self,
+        session_id: &str,
+    ) -> Result<RemoteRestoreInspectionResult, String> {
+        self.remote_restore_store
+            .inspect_session(session_id, &self.vault_db)
+    }
+
+    pub async fn restore_execute_from_session(
+        &self,
+        vault_session: &VaultSession,
+        session_id: String,
+        recovery_words: zeroize::Zeroizing<Vec<zeroize::Zeroizing<String>>>,
+        policy: RestoreTargetPolicy,
+        selected_snapshot_id: Option<String>,
+    ) -> Result<RemoteRestoreExecuteResult, String> {
+        let active_dek = match policy {
+            RestoreTargetPolicy::ReplaceStorageOnly => {
+                let dek = vault_session
+                    .with_dek(|d| Ok(zeroize::Zeroizing::new(*d)))
+                    .map_err(|_| {
+                        "STORAGE_ERR_VAULT_LOCKED: Desbloqueie o cofre ativo para executar 'replace_storage_only'."
+                            .to_string()
+                    })?;
+                Some(dek)
+            }
+            RestoreTargetPolicy::Clean { .. } => None,
+        };
+        let store = self.remote_restore_store.clone();
+        let vault_db = Arc::clone(&self.vault_db);
+        let storage_db = Arc::clone(&self.storage_db);
+        tokio::task::spawn_blocking(move || {
+            store.execute_restore(
+                &session_id,
+                &vault_db,
+                &storage_db,
+                active_dek.as_deref(),
+                &recovery_words,
+                &policy,
+                selected_snapshot_id.as_deref(),
+            )
+        })
+        .await
+        .map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))?
+    }
+
+    pub fn restore_cancel_session(&self, session_id: &str) -> models::RestoreCancelResponse {
+        let _ = self.remote_restore_store.cancel_session(session_id);
+        models::RestoreCancelResponse { cleared: true }
     }
 }
