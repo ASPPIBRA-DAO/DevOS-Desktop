@@ -402,6 +402,8 @@ pub fn run() {
                 commands::restore_inspect_remote_snapshot,
                 commands::restore_execute_from_session,
                 commands::restore_cancel_session,
+                commands::storage_connect_asppibra_provider,
+                commands::restore_begin_asppibra_provider,
             ))
     };
 
