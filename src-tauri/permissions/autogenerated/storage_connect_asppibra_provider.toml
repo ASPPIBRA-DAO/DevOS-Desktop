@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-connect-asppibra-provider"
+description = "Enables the storage_connect_asppibra_provider command without any pre-configured scope."
+commands.allow = ["storage_connect_asppibra_provider"]
+
+[[permission]]
+identifier = "deny-storage-connect-asppibra-provider"
+description = "Denies the storage_connect_asppibra_provider command without any pre-configured scope."
+commands.deny = ["storage_connect_asppibra_provider"]
