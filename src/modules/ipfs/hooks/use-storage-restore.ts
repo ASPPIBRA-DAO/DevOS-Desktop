@@ -4,6 +4,7 @@ import type {
   RestoreTargetPolicy,
   ExportDvbackupResult,
   RestoreFromLocalBackupResult,
+  RemoteRestoreInspectionResult,
 } from 'src/platform/tauri/storage/storage-bridge';
 
 import { useRef, useState, useEffect, useCallback } from 'react';
@@ -37,6 +38,10 @@ export function useStorageRestore() {
   const [kitMetadata, setKitMetadata] = useState<RecoveryKitMetadata | null>(null);
   const [lastExport, setLastExport] = useState<ExportDvbackupResult | null>(null);
   const [lastRestore, setLastRestore] = useState<RestoreFromLocalBackupResult | null>(null);
+  const [remoteSessionId, setRemoteSessionId] = useState<string | null>(null);
+  const [remoteAccountHint, setRemoteAccountHint] = useState<string | null>(null);
+  const [remoteInspection, setRemoteInspection] =
+    useState<RemoteRestoreInspectionResult | null>(null);
 
   const wordsRef = useRef<string[]>([]);
 
@@ -47,6 +52,9 @@ export function useStorageRestore() {
     setActiveSessionId(null);
     setKitMetadata(null);
     setIsRotationMode(false);
+    setRemoteSessionId(null);
+    setRemoteAccountHint(null);
+    setRemoteInspection(null);
   }, []);
 
   useEffect(() => {
@@ -198,6 +206,74 @@ export function useStorageRestore() {
     []
   );
 
+  const beginGoogleDriveRestore = useCallback(async (consentAccepted: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const started = await StorageBridge.restoreBeginGoogleDrive(consentAccepted);
+      setRemoteSessionId(started.sessionId);
+      setRemoteAccountHint(started.accountHint);
+      const inspected = await StorageBridge.restoreInspectRemoteSnapshot(started.sessionId);
+      setRemoteInspection(inspected);
+      return inspected;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao inspecionar snapshot remoto.');
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const executeRemoteRestore = useCallback(
+    async (
+      rawPhrase: string,
+      targetVaultPolicy: RestoreTargetPolicy,
+      newMasterPassword?: string,
+      selectedSnapshotId?: string
+    ) => {
+      if (!remoteSessionId) {
+        throw new Error('Nenhuma sessão de restauração remota ativa.');
+      }
+      const tokens = rawPhrase
+        .trim()
+        .split(/\s+/)
+        .filter((w) => w.length > 0);
+      setBusy(true);
+      setError(null);
+      try {
+        const res = await StorageBridge.restoreExecuteFromSession({
+          sessionId: remoteSessionId,
+          recoveryWords: tokens,
+          targetVaultPolicy,
+          newMasterPassword,
+          selectedSnapshotId,
+        });
+        clearEphemeralState();
+        return res;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Falha ao restaurar do Google Drive.');
+        throw err;
+      } finally {
+        wipeWordsArray(tokens);
+        setBusy(false);
+      }
+    },
+    [clearEphemeralState, remoteSessionId]
+  );
+
+  const cancelRemoteRestore = useCallback(async () => {
+    const sid = remoteSessionId;
+    clearEphemeralState();
+    setError(null);
+    if (sid) {
+      try {
+        await StorageBridge.restoreCancelSession(sid);
+      } catch {
+        // Estado efêmero já foi descartado
+      }
+    }
+  }, [clearEphemeralState, remoteSessionId]);
+
   return {
     busy,
     error,
@@ -207,12 +283,18 @@ export function useStorageRestore() {
     kitMetadata,
     lastExport,
     lastRestore,
+    remoteSessionId,
+    remoteAccountHint,
+    remoteInspection,
     generateRecoveryKey,
     beginRotation,
     confirmRecoveryKey,
     cancelRecoveryKey,
     exportDvbackup,
     restoreDvbackup,
+    beginGoogleDriveRestore,
+    executeRemoteRestore,
+    cancelRemoteRestore,
     clearEphemeralState,
   };
 }
