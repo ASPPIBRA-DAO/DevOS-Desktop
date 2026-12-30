@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-export-local-vault-backup-native"
+description = "Enables the storage_export_local_vault_backup_native command without any pre-configured scope."
+commands.allow = ["storage_export_local_vault_backup_native"]
+
+[[permission]]
+identifier = "deny-storage-export-local-vault-backup-native"
+description = "Denies the storage_export_local_vault_backup_native command without any pre-configured scope."
+commands.deny = ["storage_export_local_vault_backup_native"]
