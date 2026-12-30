@@ -11,9 +11,12 @@ use tauri::{AppHandle, State};
 use crate::modules::ipfs::content::register_runtime_app_data_dir;
 use crate::modules::storage_manager::StorageRuntime;
 use crate::modules::storage_manager::models::{
-    DeleteFolderResult, EnqueuedJobResponse, JobMutationResponse, ListFilesFilter,
-    LocalCatalogBackupItem, NativeImportJobResponse, PaginatedVaultFiles, QueuePauseResponse,
-    RestoreLocalCatalogBackupResult, StorageJobItem, StorageRuntimeStatus, VaultFolderSummary,
+    DeleteFolderResult, DeleteOldVersionsResult, EnqueuedJobResponse, FileVersionItem,
+    JobMutationResponse, ListFilesFilter, LocalCatalogBackupItem, MoveItemsResult,
+    NativeImportJobResponse, PaginatedVaultFiles, PublicPublicationItem, QueuePauseResponse,
+    RenameItemResult, RestoreLocalCatalogBackupResult, RootSelectionResponse, ScanRootsResult,
+    StorageActivitySeries, StorageJobItem, StorageOverview, StorageRuntimeStatus,
+    ToggleFavoriteResult, VaultFolderSummary,
 };
 use crate::modules::vault::VaultSession;
 use crate::shared::dialog_port::TauriNativeDialog;
@@ -316,4 +319,212 @@ pub async fn storage_verify_integrity(
     scope: String,
 ) -> Result<EnqueuedJobResponse, String> {
     storage_verify_integrity_inner(&runtime, &vault_session, scope)
+}
+
+// ----------------------------------------------------------------------
+// 16–26. Comandos IPC Reais da Fase 1B (Paridade 1:1 — Total 26 no Node)
+// ----------------------------------------------------------------------
+
+pub(crate) async fn storage_get_overview_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+) -> Result<StorageOverview, String> {
+    runtime.get_overview(vault_session).await
+}
+
+#[tauri::command]
+pub async fn storage_get_overview(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+) -> Result<StorageOverview, String> {
+    storage_get_overview_inner(&runtime, &vault_session).await
+}
+
+pub(crate) async fn storage_get_activity_series_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    period: String,
+) -> Result<StorageActivitySeries, String> {
+    runtime.get_activity_series(vault_session, period).await
+}
+
+#[tauri::command]
+pub async fn storage_get_activity_series(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    period: String,
+) -> Result<StorageActivitySeries, String> {
+    storage_get_activity_series_inner(&runtime, &vault_session, period).await
+}
+
+#[tauri::command]
+pub async fn storage_pick_roots_native(
+    app: AppHandle,
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+) -> Result<RootSelectionResponse, String> {
+    use tauri::Manager;
+    if let Ok(dir) = app.path().app_data_dir() {
+        register_runtime_app_data_dir(dir);
+    }
+    let dialog = TauriNativeDialog::new(app);
+    runtime
+        .pick_roots_with_dialog(&vault_session, &dialog)
+        .await
+}
+
+pub(crate) async fn storage_scan_roots_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    max_depth: Option<u32>,
+) -> Result<ScanRootsResult, String> {
+    runtime.scan_roots(vault_session, max_depth).await
+}
+
+#[tauri::command]
+pub async fn storage_scan_roots(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    max_depth: Option<u32>,
+) -> Result<ScanRootsResult, String> {
+    storage_scan_roots_inner(&runtime, &vault_session, max_depth).await
+}
+
+pub(crate) fn storage_import_discovered_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    folder_id: String,
+    discovered_ids: Vec<String>,
+) -> Result<NativeImportJobResponse, String> {
+    runtime.import_discovered(Arc::new(vault_session.clone()), folder_id, discovered_ids)
+}
+
+#[tauri::command]
+pub async fn storage_import_discovered(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    folder_id: String,
+    discovered_ids: Vec<String>,
+) -> Result<NativeImportJobResponse, String> {
+    storage_import_discovered_inner(&runtime, &vault_session, folder_id, discovered_ids)
+}
+
+pub(crate) fn storage_toggle_favorite_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    item_type: String,
+    item_id: String,
+    is_favorited: bool,
+) -> Result<ToggleFavoriteResult, String> {
+    runtime.toggle_favorite(vault_session, item_type, item_id, is_favorited)
+}
+
+#[tauri::command]
+pub async fn storage_toggle_favorite(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    item_type: String,
+    item_id: String,
+    is_favorited: bool,
+) -> Result<ToggleFavoriteResult, String> {
+    storage_toggle_favorite_inner(&runtime, &vault_session, item_type, item_id, is_favorited)
+}
+
+pub(crate) fn storage_rename_item_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    item_type: String,
+    item_id: String,
+    new_name: String,
+) -> Result<RenameItemResult, String> {
+    runtime.rename_item(vault_session, item_type, item_id, new_name)
+}
+
+#[tauri::command]
+pub async fn storage_rename_item(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    item_type: String,
+    item_id: String,
+    new_name: String,
+) -> Result<RenameItemResult, String> {
+    storage_rename_item_inner(&runtime, &vault_session, item_type, item_id, new_name)
+}
+
+pub(crate) fn storage_move_items_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    file_ids: Vec<String>,
+    folder_ids: Vec<String>,
+    target_folder_id: String,
+) -> Result<MoveItemsResult, String> {
+    runtime.move_items(vault_session, file_ids, folder_ids, target_folder_id)
+}
+
+#[tauri::command]
+pub async fn storage_move_items(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    file_ids: Vec<String>,
+    folder_ids: Vec<String>,
+    target_folder_id: String,
+) -> Result<MoveItemsResult, String> {
+    storage_move_items_inner(
+        &runtime,
+        &vault_session,
+        file_ids,
+        folder_ids,
+        target_folder_id,
+    )
+}
+
+pub(crate) async fn storage_list_file_versions_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    file_id: String,
+) -> Result<Vec<FileVersionItem>, String> {
+    runtime.list_file_versions(vault_session, file_id).await
+}
+
+#[tauri::command]
+pub async fn storage_list_file_versions(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    file_id: String,
+) -> Result<Vec<FileVersionItem>, String> {
+    storage_list_file_versions_inner(&runtime, &vault_session, file_id).await
+}
+
+pub(crate) fn storage_delete_old_versions_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    file_id: String,
+    keep_latest_count: Option<u32>,
+) -> Result<DeleteOldVersionsResult, String> {
+    runtime.delete_old_versions(vault_session, file_id, keep_latest_count)
+}
+
+#[tauri::command]
+pub async fn storage_delete_old_versions(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    file_id: String,
+    keep_latest_count: Option<u32>,
+) -> Result<DeleteOldVersionsResult, String> {
+    storage_delete_old_versions_inner(&runtime, &vault_session, file_id, keep_latest_count)
+}
+
+pub(crate) async fn storage_list_public_publications_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+) -> Result<Vec<PublicPublicationItem>, String> {
+    runtime.list_public_publications(vault_session).await
+}
+
+#[tauri::command]
+pub async fn storage_list_public_publications(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+) -> Result<Vec<PublicPublicationItem>, String> {
+    storage_list_public_publications_inner(&runtime, &vault_session).await
 }
