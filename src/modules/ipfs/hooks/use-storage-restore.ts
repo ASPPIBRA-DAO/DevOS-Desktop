@@ -261,6 +261,34 @@ export function useStorageRestore() {
     [clearEphemeralState, remoteSessionId]
   );
 
+  const beginAsppibraRestore = useCallback(
+    async (consentAccepted: boolean, snapshotLabel?: string) => {
+      setBusy(true);
+      setError(null);
+      try {
+        const started = await StorageBridge.restoreBeginAsppibraProvider(
+          consentAccepted,
+          snapshotLabel
+        );
+        setRemoteSessionId(started.sessionId);
+        setRemoteAccountHint('ASPPIBRA Gerenciado');
+        const inspected = await StorageBridge.restoreInspectRemoteSnapshot(started.sessionId);
+        setRemoteInspection(inspected);
+        return inspected;
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Falha ao iniciar restauração no Armazenamento Gerenciado ASPPIBRA.'
+        );
+        throw err;
+      } finally {
+        setBusy(false);
+      }
+    },
+    []
+  );
+
   const cancelRemoteRestore = useCallback(async () => {
     const sid = remoteSessionId;
     clearEphemeralState();
@@ -293,6 +321,7 @@ export function useStorageRestore() {
     exportDvbackup,
     restoreDvbackup,
     beginGoogleDriveRestore,
+    beginAsppibraRestore,
     executeRemoteRestore,
     cancelRemoteRestore,
     clearEphemeralState,
