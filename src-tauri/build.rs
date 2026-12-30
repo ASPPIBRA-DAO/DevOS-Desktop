@@ -91,6 +91,18 @@ const TAURI_APP_COMMANDS: &[&str] = &[
     "vault_cancel_recovery_key_rotation",
     "storage_export_local_vault_backup_native",
     "restore_from_local_backup_native",
+    // Módulo de Armazenamento & Custódia Local (DevOS Node — Fase 3, Google Drive/.dvss/Original, zero stubs)
+    "storage_connect_google_drive",
+    "storage_disconnect_provider",
+    "storage_sync_items",
+    "storage_resolve_conflict",
+    "storage_expire_retained_snapshots",
+    "storage_remove_original_source",
+    "storage_relink_original_source_native",
+    "restore_begin_google_drive",
+    "restore_inspect_remote_snapshot",
+    "restore_execute_from_session",
+    "restore_cancel_session",
     // Módulo imobiliário e importação de dados (Cockpit)
     "get_real_estate_stats",
     "preview_real_estate_import",
