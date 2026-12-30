@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-expire-retained-snapshots"
+description = "Enables the storage_expire_retained_snapshots command without any pre-configured scope."
+commands.allow = ["storage_expire_retained_snapshots"]
+
+[[permission]]
+identifier = "deny-storage-expire-retained-snapshots"
+description = "Denies the storage_expire_retained_snapshots command without any pre-configured scope."
+commands.deny = ["storage_expire_retained_snapshots"]
