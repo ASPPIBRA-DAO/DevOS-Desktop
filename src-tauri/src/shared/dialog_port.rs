@@ -29,6 +29,13 @@ pub trait DialogPort: Send + Sync {
         filters: &'a [DialogFilter<'a>],
     ) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, String>> + Send + 'a>>;
 
+    /// Abre seletor nativo para escolha de múltiplos arquivos existentes em lote.
+    fn pick_open_files<'a>(
+        &'a self,
+        title: &'a str,
+        filters: &'a [DialogFilter<'a>],
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<PathBuf>>, String>> + Send + 'a>>;
+
     /// Abre seletor nativo para escolha do destino de salvamento de um arquivo.
     fn pick_save_file<'a>(
         &'a self,
@@ -83,6 +90,50 @@ impl DialogPort for TauriNativeDialog {
 
             rx.await.map_err(|_| {
                 "O diálogo nativo de seleção de arquivo foi interrompido.".to_string()
+            })?
+        })
+    }
+
+    fn pick_open_files<'a>(
+        &'a self,
+        title: &'a str,
+        filters: &'a [DialogFilter<'a>],
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<PathBuf>>, String>> + Send + 'a>> {
+        Box::pin(async move {
+            let mut builder = self.app.dialog().file().set_title(title);
+            for filter in filters {
+                builder = builder.add_filter(filter.name, filter.extensions);
+            }
+
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            builder.pick_files(move |selected| {
+                let resolved = match selected {
+                    Some(files) if !files.is_empty() => {
+                        let mut paths = Vec::with_capacity(files.len());
+                        let mut conv_err = None;
+                        for fp in files {
+                            match fp.into_path() {
+                                Ok(p) => paths.push(p),
+                                Err(e) => {
+                                    conv_err = Some(format!(
+                                        "Caminho inválido retornado pelo diálogo nativo: {e}"
+                                    ));
+                                    break;
+                                }
+                            }
+                        }
+                        match conv_err {
+                            Some(err) => Err(err),
+                            None => Ok(Some(paths)),
+                        }
+                    }
+                    _ => Ok(None),
+                };
+                let _ = tx.send(resolved);
+            });
+
+            rx.await.map_err(|_| {
+                "O diálogo nativo de seleção múltipla de arquivos foi interrompido.".to_string()
             })?
         })
     }
@@ -151,6 +202,7 @@ impl DialogPort for TauriNativeDialog {
 #[cfg(test)]
 pub(crate) struct FakeDialogPort {
     pub open_result: Option<PathBuf>,
+    pub open_many_result: Option<Vec<PathBuf>>,
     pub save_result: Option<PathBuf>,
     pub confirm_result: bool,
     pub open_calls: AtomicUsize,
@@ -165,10 +217,25 @@ impl FakeDialogPort {
         save_result: Option<PathBuf>,
         confirm_result: bool,
     ) -> Self {
+        let open_many_result = open_result.clone().map(|p| vec![p]);
         Self {
             open_result,
+            open_many_result,
             save_result,
             confirm_result,
+            open_calls: AtomicUsize::new(0),
+            save_calls: AtomicUsize::new(0),
+            confirm_calls: AtomicUsize::new(0),
+        }
+    }
+
+    pub(crate) fn with_multiple_files(files: Option<Vec<PathBuf>>) -> Self {
+        let first = files.as_ref().and_then(|v| v.first().cloned());
+        Self {
+            open_result: first,
+            open_many_result: files,
+            save_result: None,
+            confirm_result: true,
             open_calls: AtomicUsize::new(0),
             save_calls: AtomicUsize::new(0),
             confirm_calls: AtomicUsize::new(0),
@@ -185,6 +252,16 @@ impl DialogPort for FakeDialogPort {
     ) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, String>> + Send + 'a>> {
         self.open_calls.fetch_add(1, Ordering::SeqCst);
         let out = self.open_result.clone();
+        Box::pin(async move { Ok(out) })
+    }
+
+    fn pick_open_files<'a>(
+        &'a self,
+        _title: &'a str,
+        _filters: &'a [DialogFilter<'a>],
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<PathBuf>>, String>> + Send + 'a>> {
+        self.open_calls.fetch_add(1, Ordering::SeqCst);
+        let out = self.open_many_result.clone();
         Box::pin(async move { Ok(out) })
     }
 
