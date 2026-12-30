@@ -168,6 +168,28 @@ impl MigrationManager {
             )?;
         }
 
+        // Migração 6: Cabeçalho criptográfico isolado do módulo Storage & Custódia (SMK embrulhada pela DEK)
+        if current_version < 6 {
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS storage_vault_header (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    vault_id TEXT NOT NULL,
+                    writer_device_id TEXT NOT NULL,
+                    writer_lease_epoch INTEGER NOT NULL DEFAULT 1 CHECK (writer_lease_epoch >= 1),
+                    last_manifest_seq INTEGER NOT NULL DEFAULT 0 CHECK (last_manifest_seq >= 0),
+                    wrapped_smk_by_dek TEXT NOT NULL,
+                    smk_recovery_envelope TEXT NULL,
+                    pending_smk_recovery_envelope TEXT NULL,
+                    recovery_confirmed INTEGER NOT NULL DEFAULT 0 CHECK (recovery_confirmed IN (0, 1)),
+                    created_utc TEXT NOT NULL,
+                    updated_utc TEXT NOT NULL
+                );
+
+                INSERT INTO schema_migrations (version, applied_at)
+                VALUES (6, datetime('now'));",
+            )?;
+        }
+
         tx.commit()?;
 
         // Banco de dados inicializado limpo, pronto para carteiras reais
