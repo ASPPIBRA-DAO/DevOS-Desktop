@@ -56,6 +56,7 @@ import type {
   RestoreFromLocalBackupResult,
   RelinkOriginalSourceResponse,
   RemoveOriginalSourceResponse,
+  RestoreBeginAsppibraResponse,
   RestoreFromLocalBackupPayload,
   BeginRecoveryRotationResponse,
   ExpireRetainedSnapshotsResult,
@@ -63,6 +64,7 @@ import type {
   CancelRecoveryRotationResponse,
   RemoteSnapshotCandidateSummary,
   ConfirmRecoveryRotationResponse,
+  ConnectAsppibraProviderResponse,
   RestoreLocalCatalogBackupResult,
 } from './contracts/storage-contracts';
 
@@ -141,9 +143,9 @@ export type {
 };
 
 /**
- * Ponte de comunicação IPC do módulo de Armazenamento & Custódia (Fases 1A + 1B — DevOS Node).
+ * Ponte de comunicação IPC do módulo de Armazenamento & Custódia (Fases 1A–4 — DevOS Node).
  *
- * Contém exclusivamente os 26 comandos reais (15 F1A + 11 F1B) e os assinantes
+ * Contém exclusivamente os 52 comandos reais (15 F1A + 11 F1B + 13 F2 + 11 F3 + 2 F4) e os assinantes
  * tipados dos 4 eventos `storage://*` livres de PII (zero comandos stub).
  */
 export const StorageBridge = {
@@ -506,6 +508,28 @@ export const StorageBridge = {
   async restoreCancelSession(sessionId: string): Promise<RestoreCancelResponse> {
     return invokeNative<RestoreCancelResponse>('restore_cancel_session', {
       sessionId,
+    });
+  },
+
+  // --------------------------------------------------------------------
+  // Fase 4 — Armazenamento Gerenciado ASPPIBRA (`asppibra_managed`, 2 cmds)
+  // --------------------------------------------------------------------
+
+  async connectAsppibraProvider(
+    consentAccepted: boolean
+  ): Promise<ConnectAsppibraProviderResponse> {
+    return invokeNative<ConnectAsppibraProviderResponse>('storage_connect_asppibra_provider', {
+      consentAccepted,
+    });
+  },
+
+  async restoreBeginAsppibraProvider(
+    consentAccepted: boolean,
+    snapshotLabel?: string
+  ): Promise<RestoreBeginAsppibraResponse> {
+    return invokeNative<RestoreBeginAsppibraResponse>('restore_begin_asppibra_provider', {
+      consentAccepted,
+      ...(snapshotLabel !== undefined ? { snapshotLabel } : {}),
     });
   },
 
