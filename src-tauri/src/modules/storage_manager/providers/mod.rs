@@ -8,6 +8,7 @@
 //! - Modela explicitamente controle individual de cliente, cotas, consumo e disponibilidade sem acoplar o
 //!   motor local (`Storage Core`) a um fornecedor externo específico.
 
+pub mod asppibra_provider;
 pub mod endpoint_validator;
 pub mod google_drive;
 
