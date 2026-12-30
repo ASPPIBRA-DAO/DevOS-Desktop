@@ -2,18 +2,33 @@ import type { UnlistenFn } from '@tauri-apps/api/event';
 import type {
   VaultFileItem,
   StorageJobItem,
+  CatalogItemType,
+  FileVersionItem,
   ListFilesFilter,
+  MoveItemsResult,
+  ScanRootsResult,
+  StorageOverview,
+  RenameItemResult,
   StorageLockReason,
   CustodyVisualBadge,
   DeleteFolderResult,
+  DiscoveredFileItem,
   QueuePauseResponse,
   VaultFolderSummary,
   EnqueuedJobResponse,
   JobMutationResponse,
   PaginatedVaultFiles,
+  StorageCategoryStat,
   IntegrityVerifyScope,
   StorageRuntimeStatus,
+  ToggleFavoriteResult,
+  PublicPublicationItem,
+  RootSelectionResponse,
+  StorageActivityBucket,
+  StorageActivityPeriod,
+  StorageActivitySeries,
   LocalCatalogBackupItem,
+  DeleteOldVersionsResult,
   NativeImportJobResponse,
   StorageJobProgressEvent,
   VaultLockedEventPayload,
@@ -32,18 +47,33 @@ export { STORAGE_EVENTS };
 export type {
   VaultFileItem,
   StorageJobItem,
+  CatalogItemType,
+  FileVersionItem,
   ListFilesFilter,
+  MoveItemsResult,
+  ScanRootsResult,
+  StorageOverview,
+  RenameItemResult,
   StorageLockReason,
   CustodyVisualBadge,
   DeleteFolderResult,
+  DiscoveredFileItem,
   QueuePauseResponse,
   VaultFolderSummary,
   EnqueuedJobResponse,
   JobMutationResponse,
   PaginatedVaultFiles,
+  StorageCategoryStat,
   IntegrityVerifyScope,
   StorageRuntimeStatus,
+  ToggleFavoriteResult,
+  PublicPublicationItem,
+  RootSelectionResponse,
+  StorageActivityBucket,
+  StorageActivityPeriod,
+  StorageActivitySeries,
   LocalCatalogBackupItem,
+  DeleteOldVersionsResult,
   NativeImportJobResponse,
   StorageJobProgressEvent,
   VaultLockedEventPayload,
@@ -53,12 +83,16 @@ export type {
 };
 
 /**
- * Ponte de comunicação IPC do módulo de Armazenamento & Custódia (Fase 1A — DevOS Node).
+ * Ponte de comunicação IPC do módulo de Armazenamento & Custódia (Fases 1A + 1B — DevOS Node).
  *
- * Contém exclusivamente os 15 comandos reais entregues na Fase 1A e os assinantes
+ * Contém exclusivamente os 26 comandos reais (15 F1A + 11 F1B) e os assinantes
  * tipados dos 4 eventos `storage://*` livres de PII (zero comandos stub).
  */
 export const StorageBridge = {
+  // --------------------------------------------------------------------
+  // Fase 1A (15 comandos)
+  // --------------------------------------------------------------------
+
   async getStatus(): Promise<StorageRuntimeStatus> {
     return invokeNative<StorageRuntimeStatus>('storage_get_status');
   },
@@ -151,6 +185,96 @@ export const StorageBridge = {
     return invokeNative<EnqueuedJobResponse>('storage_verify_integrity', {
       scope,
     });
+  },
+
+  // --------------------------------------------------------------------
+  // Fase 1B (11 comandos)
+  // --------------------------------------------------------------------
+
+  async getOverview(): Promise<StorageOverview> {
+    return invokeNative<StorageOverview>('storage_get_overview');
+  },
+
+  async getActivitySeries(period: StorageActivityPeriod): Promise<StorageActivitySeries> {
+    return invokeNative<StorageActivitySeries>('storage_get_activity_series', {
+      period,
+    });
+  },
+
+  async pickRootsNative(): Promise<RootSelectionResponse> {
+    return invokeNative<RootSelectionResponse>('storage_pick_roots_native');
+  },
+
+  async scanRoots(maxDepth?: number): Promise<ScanRootsResult> {
+    return invokeNative<ScanRootsResult>('storage_scan_roots', {
+      ...(maxDepth !== undefined ? { maxDepth } : {}),
+    });
+  },
+
+  async importDiscovered(
+    folderId: string,
+    discoveredIds: string[]
+  ): Promise<NativeImportJobResponse> {
+    return invokeNative<NativeImportJobResponse>('storage_import_discovered', {
+      folderId,
+      discoveredIds,
+    });
+  },
+
+  async toggleFavorite(
+    itemType: CatalogItemType,
+    itemId: string,
+    isFavorited: boolean
+  ): Promise<ToggleFavoriteResult> {
+    return invokeNative<ToggleFavoriteResult>('storage_toggle_favorite', {
+      itemType,
+      itemId,
+      isFavorited,
+    });
+  },
+
+  async renameItem(
+    itemType: CatalogItemType,
+    itemId: string,
+    newName: string
+  ): Promise<RenameItemResult> {
+    return invokeNative<RenameItemResult>('storage_rename_item', {
+      itemType,
+      itemId,
+      newName,
+    });
+  },
+
+  async moveItems(
+    fileIds: string[],
+    folderIds: string[],
+    targetFolderId: string
+  ): Promise<MoveItemsResult> {
+    return invokeNative<MoveItemsResult>('storage_move_items', {
+      fileIds,
+      folderIds,
+      targetFolderId,
+    });
+  },
+
+  async listFileVersions(fileId: string): Promise<FileVersionItem[]> {
+    return invokeNative<FileVersionItem[]>('storage_list_file_versions', {
+      fileId,
+    });
+  },
+
+  async deleteOldVersions(
+    fileId: string,
+    keepLatestCount = 1
+  ): Promise<DeleteOldVersionsResult> {
+    return invokeNative<DeleteOldVersionsResult>('storage_delete_old_versions', {
+      fileId,
+      keepLatestCount,
+    });
+  },
+
+  async listPublicPublications(): Promise<PublicPublicationItem[]> {
+    return invokeNative<PublicPublicationItem[]>('storage_list_public_publications');
   },
 
   // --------------------------------------------------------------------
