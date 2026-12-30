@@ -103,6 +103,9 @@ const TAURI_APP_COMMANDS: &[&str] = &[
     "restore_inspect_remote_snapshot",
     "restore_execute_from_session",
     "restore_cancel_session",
+    // Módulo de Armazenamento & Custódia Local (DevOS Node — Fase 4, ASPPIBRA Managed, zero stubs)
+    "storage_connect_asppibra_provider",
+    "restore_begin_asppibra_provider",
     // Módulo imobiliário e importação de dados (Cockpit)
     "get_real_estate_stats",
     "preview_real_estate_import",
