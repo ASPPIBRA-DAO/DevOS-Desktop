@@ -124,6 +124,8 @@ export class TauriErrorMapper {
       upper.includes('STORAGE_ERR_PROVIDER_CONFIG') ||
       upper.includes('STORAGE_ERR_CUSTODY_LOCKED') ||
       upper.includes('STORAGE_ERR_KUBO_VERSION') ||
+      upper.includes('STORAGE_ERR_VOLUME_OFFLINE') ||
+      upper.includes('STORAGE_ERR_VOLUME_FILE_TOO_LARGE') ||
       upper.includes('REMOTE_DELETIONS_SUSPENDED') ||
       upper.includes('ORIGINAL_MODIFIED_SINCE_IMPORT') ||
       upper.includes('QUOTA_EXCEEDED') ||
@@ -310,6 +312,14 @@ export class TauriErrorMapper {
 
     if (upper.includes('ROTATION_SYNC_PENDING')) {
       return 'A rotação da Recovery Key ainda aguarda confirmação em todos os provedores conectados. A chave anterior permanece ativa.';
+    }
+
+    if (upper.includes('STORAGE_ERR_VOLUME_OFFLINE')) {
+      return 'O volume externo que contém este arquivo está desconectado (OFFLINE_VOLUME). Nenhum arquivo foi removido da nuvem; reconecte o disco e reescaneie os volumes.';
+    }
+
+    if (upper.includes('STORAGE_ERR_VOLUME_FILE_TOO_LARGE')) {
+      return 'O arquivo excede o tamanho máximo suportado pelo sistema de arquivos do volume destino (ex.: limite de 4 GB do FAT32).';
     }
 
     if (normalized.includes('ambiente nao suportado')) {
