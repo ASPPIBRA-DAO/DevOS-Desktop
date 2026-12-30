@@ -29,6 +29,7 @@ aes = { version = "=0.8.4", features = ["zeroize"] }
 ghash = { version = "=0.5.1", features = ["zeroize"] }
 polyval = { version = "=0.6.2", features = ["zeroize"] }
 tar = "0.4"
+zstd = "0.13"
 argon2 = "0.5"
 rand = "0.8"
 hex = "0.4"

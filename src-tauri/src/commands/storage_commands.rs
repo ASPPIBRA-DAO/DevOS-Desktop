@@ -704,3 +704,166 @@ pub async fn restore_from_local_backup_native(
         .restore_from_local_backup_with_dialog(&vault_session, &dialog, zeroized_words, policy)
         .await
 }
+
+// ----------------------------------------------------------------------
+// 40–50. Comandos IPC Reais da Fase 3 (Google Drive, .dvss & Original — Node)
+// ----------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn storage_connect_google_drive(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    consent_accepted: bool,
+) -> Result<crate::modules::storage_manager::models::ConnectProviderResponse, String> {
+    runtime
+        .connect_google_drive(&vault_session, consent_accepted)
+        .await
+}
+
+#[tauri::command]
+pub async fn storage_disconnect_provider(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    provider: String,
+    purge_pending_queue: Option<bool>,
+) -> Result<crate::modules::storage_manager::models::DisconnectProviderResponse, String> {
+    runtime.disconnect_provider(
+        &vault_session,
+        &provider,
+        purge_pending_queue.unwrap_or(false),
+    )
+}
+
+#[tauri::command]
+pub async fn storage_sync_items(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    file_ids: Option<Vec<String>>,
+    folder_ids: Option<Vec<String>>,
+    providers: Option<Vec<String>>,
+) -> Result<crate::modules::storage_manager::models::SyncItemsResult, String> {
+    runtime
+        .sync_items_to_google_drive(
+            &vault_session,
+            file_ids.unwrap_or_default(),
+            folder_ids.unwrap_or_default(),
+            providers.unwrap_or_default(),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn storage_resolve_conflict(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    provider: String,
+    resolution: String,
+) -> Result<crate::modules::storage_manager::models::ResolveConflictResult, String> {
+    runtime
+        .resolve_conflict(&vault_session, &provider, &resolution)
+        .await
+}
+
+#[tauri::command]
+pub async fn storage_expire_retained_snapshots(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    provider: String,
+    keep_latest_only: Option<bool>,
+) -> Result<crate::modules::storage_manager::models::ExpireRetainedSnapshotsResult, String> {
+    runtime.expire_retained_snapshots(&vault_session, &provider, keep_latest_only.unwrap_or(false))
+}
+
+#[tauri::command]
+pub async fn storage_remove_original_source(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    file_id: String,
+    confirmed_cloud_propagation: bool,
+) -> Result<crate::modules::storage_manager::models::RemoveOriginalSourceResponse, String> {
+    runtime
+        .remove_original_source(&vault_session, file_id, confirmed_cloud_propagation)
+        .await
+}
+
+#[tauri::command]
+pub async fn storage_relink_original_source_native(
+    app: AppHandle,
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    file_id: String,
+) -> Result<crate::modules::storage_manager::models::RelinkOriginalSourceResponse, String> {
+    use tauri::Manager;
+    if let Ok(dir) = app.path().app_data_dir() {
+        register_runtime_app_data_dir(dir);
+    }
+    let dialog = TauriNativeDialog::new(app);
+    runtime
+        .relink_original_source_with_dialog(&vault_session, &dialog, file_id)
+        .await
+}
+
+#[tauri::command]
+pub async fn restore_begin_google_drive(
+    runtime: State<'_, StorageRuntime>,
+    consent_accepted: bool,
+) -> Result<crate::modules::storage_manager::models::RestoreBeginResponse, String> {
+    runtime.restore_begin_google_drive(consent_accepted).await
+}
+
+#[tauri::command]
+pub async fn restore_inspect_remote_snapshot(
+    runtime: State<'_, StorageRuntime>,
+    session_id: String,
+) -> Result<crate::modules::storage_manager::restore_session::RemoteRestoreInspectionResult, String>
+{
+    runtime.restore_inspect_remote_snapshot(&session_id)
+}
+
+#[tauri::command]
+pub async fn restore_execute_from_session(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    session_id: String,
+    recovery_words: Vec<String>,
+    target_vault_policy: String,
+    new_master_password: Option<String>,
+    selected_snapshot_id: Option<String>,
+) -> Result<crate::modules::storage_manager::restore_session::RemoteRestoreExecuteResult, String> {
+    use zeroize::Zeroizing;
+    let zeroized_words = Zeroizing::new(recovery_words.into_iter().map(Zeroizing::new).collect());
+    let policy = match target_vault_policy.as_str() {
+        "clean" => {
+            let pw = new_master_password.ok_or_else(|| {
+                "STORAGE_ERR_VALIDATION: Informe 'newMasterPassword' para restauração com política 'clean'."
+                    .to_string()
+            })?;
+            RestoreTargetPolicy::Clean {
+                new_master_password: pw,
+            }
+        }
+        "replace_storage_only" => RestoreTargetPolicy::ReplaceStorageOnly,
+        other => {
+            return Err(format!(
+                "STORAGE_ERR_VALIDATION: Política de restauração inválida ('{other}'). Use 'clean' ou 'replace_storage_only'."
+            ));
+        }
+    };
+    runtime
+        .restore_execute_from_session(
+            &vault_session,
+            session_id,
+            zeroized_words,
+            policy,
+            selected_snapshot_id,
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn restore_cancel_session(
+    runtime: State<'_, StorageRuntime>,
+    session_id: String,
+) -> Result<crate::modules::storage_manager::models::RestoreCancelResponse, String> {
+    Ok(runtime.restore_cancel_session(&session_id))
+}
