@@ -1035,6 +1035,20 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         "storage_list_file_versions",
         "storage_delete_old_versions",
         "storage_list_public_publications",
+        // Fase 2 (13 comandos — 1ª Entrega Comercial)
+        "storage_encrypt_items",
+        "storage_export_file_native",
+        "storage_get_preview_descriptor",
+        "storage_trash_files",
+        "storage_restore_from_trash",
+        "storage_purge_trash",
+        "vault_generate_storage_recovery_key",
+        "vault_confirm_storage_recovery_key",
+        "vault_begin_recovery_key_rotation",
+        "vault_confirm_recovery_key_rotation",
+        "vault_cancel_recovery_key_rotation",
+        "storage_export_local_vault_backup_native",
+        "restore_from_local_backup_native",
     ];
     let expected_perms: BTreeSet<String> = expected_storage_cmds
         .iter()
@@ -1042,7 +1056,7 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         .collect();
     assert_eq!(
         node_storage_perms, expected_perms,
-        "node-storage.json deve conter exatamente as 26 permissões reais (15 F1A + 11 F1B, zero stubs)"
+        "node-storage.json deve conter exatamente as 39 permissões reais (15 F1A + 11 F1B + 13 F2, zero stubs)"
     );
 
     // 2. Inclusão de `node-storage` apenas em `tauri.conf.json` e `tauri.node.conf.json`;
@@ -1094,10 +1108,12 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         }
     }
 
-    // 4. Paridade estrita 1:1 dos 15 comandos Fase 1A entre `build.rs`, `storage_commands.rs` e `lib.rs`
+    // 4. Paridade estrita 1:1 dos 39 comandos (15 F1A + 11 F1B + 13 F2) entre `build.rs`, handlers e `lib.rs`
     let build_rs = fs::read_to_string(manifest_path("build.rs")).unwrap();
     let storage_cmds_rs =
         fs::read_to_string(manifest_path("src/commands/storage_commands.rs")).unwrap();
+    let vault_cmds_rs =
+        fs::read_to_string(manifest_path("src/commands/vault_commands.rs")).unwrap();
     let lib_rs = fs::read_to_string(manifest_path("src/lib.rs")).unwrap();
     let (_, node_invoke_section) = lib_rs
         .split_once("let builder = if is_cockpit {")
@@ -1113,9 +1129,14 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
             build_rs.contains(&format!("\"{cmd}\"")),
             "build.rs deve listar '{cmd}'"
         );
+        let impl_source = if cmd.starts_with("vault_") {
+            &vault_cmds_rs
+        } else {
+            &storage_cmds_rs
+        };
         assert!(
-            storage_cmds_rs.contains(&format!("pub async fn {cmd}(")),
-            "storage_commands.rs deve implementar '{cmd}'"
+            impl_source.contains(&format!("pub async fn {cmd}(")),
+            "Handler real deve implementar '{cmd}'"
         );
         assert!(
             node_invoke_section.contains(&format!("commands::{cmd}")),
@@ -1124,6 +1145,19 @@ fn test_phase1a_node_storage_capability_isolated_and_event_acl_least_privilege()
         assert!(
             !cockpit_invoke_section.contains(&format!("commands::{cmd}")),
             "lib.rs NÃO pode registrar '{cmd}' no branch Cockpit"
+        );
+    }
+
+    // Confirma CSP contendo `devos-preview:` nas três configs Tauri
+    for conf_name in [
+        "tauri.conf.json",
+        "tauri.node.conf.json",
+        "tauri.cockpit.conf.json",
+    ] {
+        let raw_conf = fs::read_to_string(manifest_path(conf_name)).unwrap();
+        assert!(
+            raw_conf.contains("devos-preview:"),
+            "{conf_name} deve autorizar o protocolo devos-preview: na CSP"
         );
     }
     assert!(
