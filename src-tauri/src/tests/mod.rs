@@ -9,3 +9,6 @@ mod document_integration_test;
 
 #[cfg(test)]
 mod ipfs_integration_tests;
+
+#[cfg(test)]
+mod storage_phase1a_tests;
