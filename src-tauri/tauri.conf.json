@@ -25,7 +25,8 @@
     ],
     "security": {
       "capabilities": [
-        "desktop-vault"
+        "desktop-vault",
+        "node-storage"
       ],
       "csp": {
         "default-src": [
