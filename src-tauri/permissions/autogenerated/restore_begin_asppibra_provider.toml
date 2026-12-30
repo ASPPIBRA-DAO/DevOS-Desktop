@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-restore-begin-asppibra-provider"
+description = "Enables the restore_begin_asppibra_provider command without any pre-configured scope."
+commands.allow = ["restore_begin_asppibra_provider"]
+
+[[permission]]
+identifier = "deny-restore-begin-asppibra-provider"
+description = "Denies the restore_begin_asppibra_provider command without any pre-configured scope."
+commands.deny = ["restore_begin_asppibra_provider"]
