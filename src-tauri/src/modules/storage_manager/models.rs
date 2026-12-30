@@ -635,3 +635,29 @@ pub struct RestoreBeginResponse {
 pub struct RestoreCancelResponse {
     pub cleared: bool,
 }
+
+// ----------------------------------------------------------------------
+// DTOs dos 2 Novos Comandos IPC Reais da Fase 4 (`asppibra_managed`)
+// ----------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectAsppibraProviderResponse {
+    pub connected: bool,
+    pub account_hint: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quota_bytes: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreBeginAsppibraResponse {
+    pub session_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RotationProviderStatusItem {
+    pub provider: String,
+    pub status: String,
+}
