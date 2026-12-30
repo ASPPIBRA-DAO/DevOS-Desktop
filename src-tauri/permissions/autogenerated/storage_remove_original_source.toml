@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-remove-original-source"
+description = "Enables the storage_remove_original_source command without any pre-configured scope."
+commands.allow = ["storage_remove_original_source"]
+
+[[permission]]
+identifier = "deny-storage-remove-original-source"
+description = "Denies the storage_remove_original_source command without any pre-configured scope."
+commands.deny = ["storage_remove_original_source"]
