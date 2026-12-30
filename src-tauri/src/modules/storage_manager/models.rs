@@ -561,3 +561,77 @@ pub struct NativeExportFileResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bytes_written: Option<u64>,
 }
+
+// ----------------------------------------------------------------------
+// DTOs dos 11 Comandos IPC Reais da Fase 3 (Google Drive, .dvss & Original)
+// ----------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectProviderResponse {
+    pub connected: bool,
+    pub account_hint: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DisconnectProviderResponse {
+    pub disconnected: bool,
+    pub soft_disabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncItemsResult {
+    pub synced_objects_count: usize,
+    pub snapshot_id: Option<String>,
+    pub snapshot_seq: Option<u64>,
+    pub conflict_detected: bool,
+    pub conflict_code: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolveConflictResult {
+    pub resolved: bool,
+    pub resolution: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backup_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snapshot_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpireRetainedSnapshotsResult {
+    pub expired_snapshots_count: usize,
+    pub queued_deletions_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoveOriginalSourceResponse {
+    pub removed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RelinkOriginalSourceResponse {
+    pub cancelled: bool,
+    pub linked: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreBeginResponse {
+    pub session_id: String,
+    pub account_hint: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreCancelResponse {
+    pub cleared: bool,
+}
