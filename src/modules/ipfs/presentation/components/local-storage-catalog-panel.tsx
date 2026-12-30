@@ -287,6 +287,46 @@ export function LocalStorageCatalogPanel() {
     }
   };
 
+  const handleSyncSingleFile = async (file: VaultFileItem) => {
+    try {
+      const res = await StorageBridge.syncItems({
+        fileIds: [file.fileId],
+        providers: ['google_drive'],
+      });
+      if (res.conflictDetected) {
+        toast.warning(
+          `Conflito Single-Writer (${res.conflictCode ?? 'CONFLICT'}): resolva na visão geral.`
+        );
+      } else {
+        toast.success(`"${file.displayName}" sincronizado com Google Drive.`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao sincronizar arquivo.');
+    }
+  };
+
+  const handleRemoveOriginal = async (file: VaultFileItem) => {
+    try {
+      const res = await StorageBridge.removeOriginalSource(file.fileId, true);
+      if (res.removed) {
+        toast.success(res.warning ?? 'Arquivo original removido do computador com segurança.');
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Não foi possível remover o original.');
+    }
+  };
+
+  const handleRelinkOriginal = async (file: VaultFileItem) => {
+    try {
+      const res = await StorageBridge.relinkOriginalSourceNative(file.fileId);
+      if (!res.cancelled && res.linked) {
+        toast.success(`"${file.displayName}" revinculado com sucesso.`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao revincular arquivo original.');
+    }
+  };
+
   return (
     <Stack spacing={2.5}>
       {error && <Alert severity="warning">{error}</Alert>}
@@ -473,6 +513,33 @@ export function LocalStorageCatalogPanel() {
                               <Iconify icon="solar:lock-keyhole-bold-duotone" width={16} />
                             </IconButton>
                           )}
+                          {file.protectionState === 'ENCRYPTED' && (
+                            <IconButton
+                              size="small"
+                              color="success"
+                              aria-label="Sincronizar com Google Drive"
+                              onClick={() => void handleSyncSingleFile(file)}
+                            >
+                              <Iconify icon="solar:cloud-storage-bold-duotone" width={16} />
+                            </IconButton>
+                          )}
+                          {file.visualBadge === 'PROTECTED_SYNCED' && (
+                            <IconButton
+                              size="small"
+                              color="warning"
+                              aria-label="Remover arquivo original do computador"
+                              onClick={() => void handleRemoveOriginal(file)}
+                            >
+                              <Iconify icon="solar:eraser-bold" width={16} />
+                            </IconButton>
+                          )}
+                          <IconButton
+                            size="small"
+                            aria-label="Revincular arquivo original"
+                            onClick={() => void handleRelinkOriginal(file)}
+                          >
+                            <Iconify icon="solar:link-bold-duotone" width={16} />
+                          </IconButton>
                           <IconButton
                             size="small"
                             aria-label="Exportar cópia"
