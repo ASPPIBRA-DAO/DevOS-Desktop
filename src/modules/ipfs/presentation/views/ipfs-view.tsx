@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import type { VolumeInfo } from 'src/platform/tauri/storage/contracts/storage-contracts';
+
 import { useNavigate } from 'react-router';
+import React, { useState, useEffect, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
@@ -20,6 +22,7 @@ import { useIpfsDaemon } from '../../hooks/use-ipfs-daemon';
 import { useStorageJobs } from '../../hooks/use-storage-jobs';
 import { useIpfsStorage } from '../../hooks/use-ipfs-storage';
 import { useStorageCatalog } from '../../hooks/use-storage-catalog';
+import { StorageVolumesPanel } from '../components/storage-volumes-panel';
 import { IpfsStorageProviders } from '../components/ipfs-storage-providers';
 import { IpfsDataActivityCard } from '../components/ipfs-data-activity-card';
 import { IpfsStorageOverviewCard } from '../components/ipfs-storage-overview-card';
@@ -50,11 +53,57 @@ export function IpfsView() {
   const [asppibraAccountHint, setAsppibraAccountHint] = useState<string | null>(null);
   const [asppibraQuotaBytes, setAsppibraQuotaBytes] = useState(0);
   const [syncBusy, setSyncBusy] = useState(false);
+  const [volumes, setVolumes] = useState<VolumeInfo[]>([]);
+  const [volumesLoading, setVolumesLoading] = useState(false);
+
+  const loadVolumes = useCallback(async () => {
+    setVolumesLoading(true);
+    try {
+      const list = await StorageBridge.listVolumes();
+      setVolumes(list);
+    } catch {
+      // Cofre pode estar bloqueado durante o render inicial
+    } finally {
+      setVolumesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadVolumes();
+  }, [loadVolumes]);
+
+  const handleRescanVolumes = async () => {
+    setVolumesLoading(true);
+    try {
+      const list = await StorageBridge.rescanVolumes();
+      setVolumes(list);
+      toast.success('Volumes de armazenamento reescaneados.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao reescanear volumes.');
+    } finally {
+      setVolumesLoading(false);
+    }
+  };
+
+  const handleRelocateBlobs = async (sourceVolumeId: string) => {
+    try {
+      const res = await StorageBridge.relocateBlobsNative(sourceVolumeId);
+      if (!res.cancelled) {
+        toast.success('Realocação retomável de blobs enfileirada.');
+        void loadVolumes();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao iniciar realocação de blobs.');
+    }
+  };
 
   const hasConflictAlert = alerts.some(
     (a) => a.code === 'CONFLICT' || a.code === 'WRITER_LEASE_SUPERSEDED'
   );
   const hasRotationPendingAlert = alerts.some((a) => a.code === 'ROTATION_SYNC_PENDING');
+  const hasOfflineVolumeAlert =
+    alerts.some((a) => a.code === 'OFFLINE_VOLUME') ||
+    volumes.some((v) => v.state === 'OFFLINE_VOLUME');
 
   const handleConnectAsppibra = async () => {
     try {
@@ -215,6 +264,22 @@ export function IpfsView() {
         </Stack>
       </Box>
 
+      {/* Banner de volume externo desconectado (Princípio 3) */}
+      {hasOfflineVolumeAlert && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2.5 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => void handleRescanVolumes()}>
+              Reescanear
+            </Button>
+          }
+        >
+          Um volume externo de armazenamento está desconectado (OFFLINE_VOLUME). Nenhum arquivo foi
+          excluído da nuvem — reconecte o disco e clique em &quot;Reescanear&quot;.
+        </Alert>
+      )}
+
       {/* Banner de rotação multi-provedor pendente */}
       {hasRotationPendingAlert && (
         <Alert severity="warning" sx={{ mb: 2.5 }}>
@@ -305,6 +370,14 @@ export function IpfsView() {
           totalQuotaBytes={status?.storage_max_bytes ?? 0}
         />
       </Box>
+
+      {/* Painel de Volumes Externos & Interno (Fase 5 — DevOS Node) */}
+      <StorageVolumesPanel
+        volumes={volumes}
+        loading={volumesLoading}
+        onRescan={() => void handleRescanVolumes()}
+        onRelocate={(volId) => void handleRelocateBlobs(volId)}
+      />
 
       {/* Fila Real de Jobs Cooperativos (Fase 1B) */}
       <Card sx={{ p: 2.5 }}>
