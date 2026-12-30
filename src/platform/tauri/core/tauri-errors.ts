@@ -93,7 +93,9 @@ export class TauriErrorMapper {
     // Prefixos determinísticos do Motor Local de Custódia (Fase 1A+)
     if (
       upper.includes('STORAGE_ERR_VAULT_LOCKED') ||
-      upper.includes('STORAGE_ERR_UNTRUSTED_PARENT_DIR')
+      upper.includes('STORAGE_ERR_UNTRUSTED_PARENT_DIR') ||
+      upper.includes('STORAGE_ERR_SSRF_BLOCKED') ||
+      upper.includes('TOKEN_REVOKED')
     ) {
       return 'PERMISSION_DENIED_ERROR';
     }
@@ -118,7 +120,12 @@ export class TauriErrorMapper {
       upper.includes('STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED') ||
       upper.includes('STORAGE_ERR_FOLDER_NOT_EMPTY') ||
       upper.includes('STORAGE_ERR_SYSTEM_FOLDER') ||
-      upper.includes('STORAGE_ERR_JOB_STATE')
+      upper.includes('STORAGE_ERR_JOB_STATE') ||
+      upper.includes('STORAGE_ERR_PROVIDER_CONFIG') ||
+      upper.includes('REMOTE_DELETIONS_SUSPENDED') ||
+      upper.includes('ORIGINAL_MODIFIED_SINCE_IMPORT') ||
+      upper.includes('QUOTA_EXCEEDED') ||
+      upper.includes('SNAPSHOT_TOO_LARGE')
     ) {
       return 'BUSINESS_ERROR';
     }
@@ -257,6 +264,38 @@ export class TauriErrorMapper {
 
     if (upper.includes('STORAGE_ERR_MEMORY_BUDGET')) {
       return 'O limite de memória de custódia está temporariamente ocupado. Aguarde a conclusão das tarefas ativas.';
+    }
+
+    if (upper.includes('STORAGE_ERR_UNTRUSTED_PARENT_DIR')) {
+      return 'O diretório pai do arquivo original pertence a outro usuário ou possui permissão de escrita insegura. Remova o arquivo manualmente.';
+    }
+
+    if (upper.includes('ORIGINAL_MODIFIED_SINCE_IMPORT')) {
+      return 'O arquivo original foi alterado desde a importação. A exclusão foi cancelada para proteger seus dados.';
+    }
+
+    if (upper.includes('REMOTE_DELETIONS_SUSPENDED')) {
+      return 'Exclusões remotas estão suspensas devido a um conflito Single-Writer ou alerta de integridade. Reconcilie o conflito antes de prosseguir.';
+    }
+
+    if (upper.includes('TOKEN_REVOKED')) {
+      return 'A autorização do provedor remoto expirou ou foi revogada. Reconecte sua conta.';
+    }
+
+    if (upper.includes('QUOTA_EXCEEDED')) {
+      return 'A cota de armazenamento do provedor remoto foi atingida.';
+    }
+
+    if (upper.includes('STORAGE_ERR_PROVIDER_CONFIG')) {
+      return 'O identificador OAuth do Google Drive (DEVOS_GOOGLE_DRIVE_CLIENT_ID) não está configurado neste ambiente.';
+    }
+
+    if (upper.includes('STORAGE_ERR_SSRF_BLOCKED')) {
+      return 'Conexão bloqueada pela política de segurança de endpoints remotos.';
+    }
+
+    if (upper.includes('SNAPSHOT_TOO_LARGE')) {
+      return 'O snapshot remoto excede os limites de segurança permitidos.';
     }
 
     if (normalized.includes('ambiente nao suportado')) {
