@@ -351,6 +351,36 @@ pub(crate) enum PhysicalFileId {
     },
 }
 
+impl PhysicalFileId {
+    /// Codifica a identidade física do descritor aberto em representação canônica estável para `local_file_sources`.
+    pub(crate) fn to_canonical_string(self) -> String {
+        match self {
+            #[cfg(unix)]
+            PhysicalFileId::Unix { dev, ino } => format!("unix:{dev:016x}:{ino:016x}"),
+            #[cfg(target_os = "windows")]
+            PhysicalFileId::Windows {
+                volume_serial,
+                file_id,
+            } => format!("win:{volume_serial:016x}:{}", hex::encode(file_id)),
+        }
+    }
+}
+
+/// Extrai o `PhysicalFileId` diretamente de um `std::fs::File` aberto sem reabrir o caminho.
+pub(crate) fn extract_physical_file_id_from_open_file(
+    file: &File,
+) -> std::io::Result<PhysicalFileId> {
+    #[cfg(unix)]
+    {
+        physical_file_id_from_file(file)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::io::AsRawHandle;
+        win_fs_guard::physical_id_from_handle(file.as_raw_handle())
+    }
+}
+
 /// Resolve um caminho possivelmente ainda inexistente canonicalizando o ancestral existente mais profundo
 /// e anexando os componentes restantes (compatível com prefixo `\\?\` no Windows e diretórios futuros).
 fn canonicalize_deepest_existing_ancestor(path: &Path) -> std::io::Result<PathBuf> {
