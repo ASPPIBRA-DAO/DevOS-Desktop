@@ -1389,3 +1389,95 @@ pub fn rotate_vault_password(
 
     Ok(true)
 }
+
+// ----------------------------------------------------------------------
+// Storage Recovery Key (24 palavras — isolamento exclusivo na SMK, Node)
+// ----------------------------------------------------------------------
+
+fn require_node_storage_runtime<'a>(
+    app: &'a tauri::AppHandle,
+) -> Result<tauri::State<'a, crate::modules::storage_manager::StorageRuntime>, String> {
+    use tauri::Manager;
+    app.try_state::<crate::modules::storage_manager::StorageRuntime>()
+        .ok_or_else(|| {
+            "STORAGE_ERR_UNSUPPORTED_EDITION: Storage Recovery Key está disponível exclusivamente na edição DevOS Node."
+                .to_string()
+        })
+}
+
+#[tauri::command]
+pub async fn vault_generate_storage_recovery_key(
+    app: tauri::AppHandle,
+    session: State<'_, VaultSession>,
+    limiter: State<'_, StepUpLimiter>,
+    master_password: String,
+) -> Result<crate::modules::storage_manager::models::GenerateRecoveryKeyResponse, String> {
+    use crate::modules::storage_manager::models::GenerateRecoveryKeyResponse;
+    let pw = Zeroizing::new(master_password);
+    validate_master_password_size(&pw)?;
+    let rt = require_node_storage_runtime(&app)?;
+    let (session_id, words, kit_metadata) = limiter.verify_with(
+        "Senha mestre incorreta. Geração da Storage Recovery Key recusada.",
+        || match rt.generate_storage_recovery_key(&session, &pw, false) {
+            Ok(out) => Ok(Some(out)),
+            Err(e) if e.contains("Senha mestre incorreta") => Ok(None),
+            Err(e) => Err(e),
+        },
+    )?;
+    Ok(GenerateRecoveryKeyResponse {
+        session_id,
+        words,
+        kit_metadata,
+    })
+}
+
+#[tauri::command]
+pub async fn vault_confirm_storage_recovery_key(
+    app: tauri::AppHandle,
+    session: State<'_, VaultSession>,
+    session_id: String,
+    word_checks: Vec<crate::modules::storage_manager::recovery::RecoveryWordCheck>,
+) -> Result<crate::modules::storage_manager::models::ConfirmRecoveryKeyResponse, String> {
+    let rt = require_node_storage_runtime(&app)?;
+    rt.confirm_storage_recovery_key(&session, &session_id, &word_checks, false)
+}
+
+#[tauri::command]
+pub async fn vault_begin_recovery_key_rotation(
+    app: tauri::AppHandle,
+    session: State<'_, VaultSession>,
+    limiter: State<'_, StepUpLimiter>,
+    master_password: String,
+) -> Result<crate::modules::storage_manager::models::BeginRecoveryRotationResponse, String> {
+    let pw = Zeroizing::new(master_password);
+    validate_master_password_size(&pw)?;
+    let rt = require_node_storage_runtime(&app)?;
+    limiter.verify_with(
+        "Senha mestre incorreta. Rotação da Storage Recovery Key recusada.",
+        || match rt.begin_recovery_key_rotation(&session, &pw) {
+            Ok(out) => Ok(Some(out)),
+            Err(e) if e.contains("Senha mestre incorreta") => Ok(None),
+            Err(e) => Err(e),
+        },
+    )
+}
+
+#[tauri::command]
+pub async fn vault_confirm_recovery_key_rotation(
+    app: tauri::AppHandle,
+    session: State<'_, VaultSession>,
+    rotation_id: String,
+    word_checks: Vec<crate::modules::storage_manager::recovery::RecoveryWordCheck>,
+) -> Result<crate::modules::storage_manager::models::ConfirmRecoveryRotationResponse, String> {
+    let rt = require_node_storage_runtime(&app)?;
+    rt.confirm_recovery_key_rotation(&session, &rotation_id, &word_checks)
+}
+
+#[tauri::command]
+pub async fn vault_cancel_recovery_key_rotation(
+    app: tauri::AppHandle,
+    rotation_id: String,
+) -> Result<crate::modules::storage_manager::models::CancelRecoveryRotationResponse, String> {
+    let rt = require_node_storage_runtime(&app)?;
+    Ok(rt.cancel_recovery_rotation(&rotation_id))
+}
