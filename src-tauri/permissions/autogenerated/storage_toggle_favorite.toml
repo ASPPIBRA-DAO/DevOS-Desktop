@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-toggle-favorite"
+description = "Enables the storage_toggle_favorite command without any pre-configured scope."
+commands.allow = ["storage_toggle_favorite"]
+
+[[permission]]
+identifier = "deny-storage-toggle-favorite"
+description = "Denies the storage_toggle_favorite command without any pre-configured scope."
+commands.deny = ["storage_toggle_favorite"]
