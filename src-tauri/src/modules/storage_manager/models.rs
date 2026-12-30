@@ -438,3 +438,126 @@ pub struct PublicPublicationItem {
     pub origin: String,
     pub published_utc: String,
 }
+
+// ----------------------------------------------------------------------
+// DTOs dos 13 Comandos IPC Reais da Fase 2 (1ª Entrega Comercial)
+// ----------------------------------------------------------------------
+
+/// Descritor do preview unificado `devos-preview://` (zero `textContent` em IPC).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StoragePreviewDescriptor {
+    pub mode: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_utc: Option<String>,
+    pub mime_type: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashFilesResult {
+    pub trashed_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreFromTrashResult {
+    pub restored_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PurgeTrashResult {
+    pub purged_files_count: usize,
+    pub tombstoned_objects_count: usize,
+    pub deferred_by_retention: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryKitMetadata {
+    pub vault_id: String,
+    pub created_utc: String,
+    pub ttl_seconds: u64,
+    pub kdf: String,
+    pub cipher: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GenerateRecoveryKeyResponse {
+    pub session_id: String,
+    pub words: Vec<String>,
+    pub kit_metadata: RecoveryKitMetadata,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfirmRecoveryKeyResponse {
+    pub confirmed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BeginRecoveryRotationResponse {
+    pub rotation_id: String,
+    pub words: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfirmRecoveryRotationResponse {
+    pub status: String,
+    pub recovery_confirmed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CancelRecoveryRotationResponse {
+    pub cancelled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportDvbackupResult {
+    pub cancelled: bool,
+    pub exported: bool,
+    pub exported_objects_count: usize,
+    pub skipped_plain_count: usize,
+}
+
+/// União discriminada estrita (`#[serde(deny_unknown_fields)]`) para restauração `.dvbackup`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(
+    tag = "targetVaultPolicy",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub enum RestoreTargetPolicy {
+    Clean {
+        #[serde(rename = "newMasterPassword")]
+        new_master_password: String,
+    },
+    ReplaceStorageOnly,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreFromLocalBackupResult {
+    pub cancelled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub restored_vault_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub restored_files_count: Option<usize>,
+    pub marked_unlinked_restored: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeExportFileResponse {
+    pub cancelled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bytes_written: Option<u64>,
+}
