@@ -8,6 +8,7 @@ import type {
   MoveItemsResult,
   ScanRootsResult,
   StorageOverview,
+  SyncItemsResult,
   RenameItemResult,
   TrashFilesResult,
   PurgeTrashResult,
@@ -28,27 +29,39 @@ import type {
   StorageRuntimeStatus,
   ToggleFavoriteResult,
   ExportDvbackupResult,
+  RestoreBeginResponse,
   PublicPublicationItem,
   RootSelectionResponse,
   StorageActivityBucket,
   StorageActivityPeriod,
   StorageActivitySeries,
+  ResolveConflictResult,
+  RestoreCancelResponse,
   LocalCatalogBackupItem,
   RestoreFromTrashResult,
   DeleteOldVersionsResult,
   NativeImportJobResponse,
   StorageJobProgressEvent,
   VaultLockedEventPayload,
+  ConnectProviderResponse,
   StoragePreviewDescriptor,
   NativeExportFileResponse,
   StorageProviderAlertEvent,
   StorageCatalogUpdatedEvent,
   ConfirmRecoveryKeyResponse,
+  DisconnectProviderResponse,
+  ConflictResolutionStrategy,
+  RemoteRestoreExecuteResult,
   GenerateRecoveryKeyResponse,
   RestoreFromLocalBackupResult,
+  RelinkOriginalSourceResponse,
+  RemoveOriginalSourceResponse,
   RestoreFromLocalBackupPayload,
   BeginRecoveryRotationResponse,
+  ExpireRetainedSnapshotsResult,
+  RemoteRestoreInspectionResult,
   CancelRecoveryRotationResponse,
+  RemoteSnapshotCandidateSummary,
   ConfirmRecoveryRotationResponse,
   RestoreLocalCatalogBackupResult,
 } from './contracts/storage-contracts';
@@ -69,6 +82,7 @@ export type {
   MoveItemsResult,
   ScanRootsResult,
   StorageOverview,
+  SyncItemsResult,
   RenameItemResult,
   TrashFilesResult,
   PurgeTrashResult,
@@ -89,27 +103,39 @@ export type {
   StorageRuntimeStatus,
   ToggleFavoriteResult,
   ExportDvbackupResult,
+  RestoreBeginResponse,
   PublicPublicationItem,
   RootSelectionResponse,
   StorageActivityBucket,
   StorageActivityPeriod,
   StorageActivitySeries,
+  ResolveConflictResult,
+  RestoreCancelResponse,
   LocalCatalogBackupItem,
   RestoreFromTrashResult,
   DeleteOldVersionsResult,
   NativeImportJobResponse,
   StorageJobProgressEvent,
   VaultLockedEventPayload,
+  ConnectProviderResponse,
   StoragePreviewDescriptor,
   NativeExportFileResponse,
   StorageProviderAlertEvent,
   StorageCatalogUpdatedEvent,
   ConfirmRecoveryKeyResponse,
+  DisconnectProviderResponse,
+  ConflictResolutionStrategy,
+  RemoteRestoreExecuteResult,
   GenerateRecoveryKeyResponse,
   RestoreFromLocalBackupResult,
+  RelinkOriginalSourceResponse,
+  RemoveOriginalSourceResponse,
   RestoreFromLocalBackupPayload,
   BeginRecoveryRotationResponse,
+  ExpireRetainedSnapshotsResult,
+  RemoteRestoreInspectionResult,
   CancelRecoveryRotationResponse,
+  RemoteSnapshotCandidateSummary,
   ConfirmRecoveryRotationResponse,
   RestoreLocalCatalogBackupResult,
 };
@@ -376,6 +402,110 @@ export const StorageBridge = {
       ...(payload.newMasterPassword !== undefined
         ? { newMasterPassword: payload.newMasterPassword }
         : {}),
+    });
+  },
+
+  // --------------------------------------------------------------------
+  // Fase 3 — Google Drive, Snapshots .dvss & Exclusão Segura de Original (11 cmds)
+  // --------------------------------------------------------------------
+
+  async connectGoogleDrive(consentAccepted: boolean): Promise<ConnectProviderResponse> {
+    return invokeNative<ConnectProviderResponse>('storage_connect_google_drive', {
+      consentAccepted,
+    });
+  },
+
+  async disconnectProvider(
+    provider: string,
+    purgePendingQueue = false
+  ): Promise<DisconnectProviderResponse> {
+    return invokeNative<DisconnectProviderResponse>('storage_disconnect_provider', {
+      provider,
+      purgePendingQueue,
+    });
+  },
+
+  async syncItems(
+    options: { fileIds?: string[]; folderIds?: string[]; providers?: string[] } = {}
+  ): Promise<SyncItemsResult> {
+    return invokeNative<SyncItemsResult>('storage_sync_items', {
+      ...(options.fileIds !== undefined ? { fileIds: options.fileIds } : {}),
+      ...(options.folderIds !== undefined ? { folderIds: options.folderIds } : {}),
+      ...(options.providers !== undefined ? { providers: options.providers } : {}),
+    });
+  },
+
+  async resolveConflict(
+    provider: string,
+    resolution: ConflictResolutionStrategy
+  ): Promise<ResolveConflictResult> {
+    return invokeNative<ResolveConflictResult>('storage_resolve_conflict', {
+      provider,
+      resolution,
+    });
+  },
+
+  async expireRetainedSnapshots(
+    provider: string,
+    keepLatestOnly = false
+  ): Promise<ExpireRetainedSnapshotsResult> {
+    return invokeNative<ExpireRetainedSnapshotsResult>('storage_expire_retained_snapshots', {
+      provider,
+      keepLatestOnly,
+    });
+  },
+
+  async removeOriginalSource(
+    fileId: string,
+    confirmedCloudPropagation = false
+  ): Promise<RemoveOriginalSourceResponse> {
+    return invokeNative<RemoveOriginalSourceResponse>('storage_remove_original_source', {
+      fileId,
+      confirmedCloudPropagation,
+    });
+  },
+
+  async relinkOriginalSourceNative(fileId: string): Promise<RelinkOriginalSourceResponse> {
+    return invokeNative<RelinkOriginalSourceResponse>('storage_relink_original_source_native', {
+      fileId,
+    });
+  },
+
+  async restoreBeginGoogleDrive(consentAccepted: boolean): Promise<RestoreBeginResponse> {
+    return invokeNative<RestoreBeginResponse>('restore_begin_google_drive', {
+      consentAccepted,
+    });
+  },
+
+  async restoreInspectRemoteSnapshot(sessionId: string): Promise<RemoteRestoreInspectionResult> {
+    return invokeNative<RemoteRestoreInspectionResult>('restore_inspect_remote_snapshot', {
+      sessionId,
+    });
+  },
+
+  async restoreExecuteFromSession(payload: {
+    sessionId: string;
+    recoveryWords: string[];
+    targetVaultPolicy: RestoreTargetPolicy;
+    newMasterPassword?: string;
+    selectedSnapshotId?: string;
+  }): Promise<RemoteRestoreExecuteResult> {
+    return invokeNative<RemoteRestoreExecuteResult>('restore_execute_from_session', {
+      sessionId: payload.sessionId,
+      recoveryWords: payload.recoveryWords,
+      targetVaultPolicy: payload.targetVaultPolicy,
+      ...(payload.newMasterPassword !== undefined
+        ? { newMasterPassword: payload.newMasterPassword }
+        : {}),
+      ...(payload.selectedSnapshotId !== undefined
+        ? { selectedSnapshotId: payload.selectedSnapshotId }
+        : {}),
+    });
+  },
+
+  async restoreCancelSession(sessionId: string): Promise<RestoreCancelResponse> {
+    return invokeNative<RestoreCancelResponse>('restore_cancel_session', {
+      sessionId,
     });
   },
 
