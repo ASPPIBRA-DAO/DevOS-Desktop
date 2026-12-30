@@ -313,6 +313,17 @@ pub fn run() {
             commands::storage_cancel_job,
             commands::storage_retry_job,
             commands::storage_verify_integrity,
+            commands::storage_get_overview,
+            commands::storage_get_activity_series,
+            commands::storage_pick_roots_native,
+            commands::storage_scan_roots,
+            commands::storage_import_discovered,
+            commands::storage_toggle_favorite,
+            commands::storage_rename_item,
+            commands::storage_move_items,
+            commands::storage_list_file_versions,
+            commands::storage_delete_old_versions,
+            commands::storage_list_public_publications,
         ))
     };
 
