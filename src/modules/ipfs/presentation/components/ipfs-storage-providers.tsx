@@ -47,11 +47,17 @@ export interface IpfsStorageProvidersProps {
   /** Estado opcional de conexão do Google Drive pessoal (Fase 3) */
   googleDriveConnected?: boolean;
   googleDriveAccountHint?: string | null;
+  /** Estado opcional de conexão do Armazenamento Gerenciado ASPPIBRA (Fase 4 — sem token Pinata) */
+  asppibraConnected?: boolean;
+  asppibraAccountHint?: string | null;
+  asppibraQuotaBytes?: number;
   /** Lista customizada de provedores (opcional) */
   providers?: StorageProviderItem[];
   onRefreshLocal?: () => void;
   onConnectGoogleDrive?: () => void;
   onDisconnectGoogleDrive?: () => void;
+  onConnectAsppibra?: () => void;
+  onDisconnectAsppibra?: () => void;
   /** Callback acionado ao clicar em um card para abrir o gerenciador de arquivos do provedor */
   onSelectProvider?: (providerId: string) => void;
 }
@@ -190,10 +196,15 @@ export function IpfsStorageProviders({
   managedLocalFilesCount = 0,
   googleDriveConnected = false,
   googleDriveAccountHint = null,
+  asppibraConnected = false,
+  asppibraAccountHint = null,
+  asppibraQuotaBytes = 0,
   providers,
   onRefreshLocal,
   onConnectGoogleDrive,
   onDisconnectGoogleDrive,
+  onConnectAsppibra,
+  onDisconnectAsppibra,
   onSelectProvider,
 }: IpfsStorageProvidersProps) {
   const theme = useTheme();
@@ -229,12 +240,16 @@ export function IpfsStorageProviders({
     },
     {
       id: 'ipfs',
-      name: 'IPFS',
+      name: 'ASPPIBRA Gerenciado / IPFS',
       brandIcon: 'ipfs',
       iconColor: theme.palette.success.main,
       usedBytes: localRepoBytes,
-      totalBytes: localQuotaBytes,
-      statusLabel: localQuotaBytes <= 0 ? `${formatStorageSize(localRepoBytes)} no nó local` : undefined,
+      totalBytes: asppibraQuotaBytes > 0 ? asppibraQuotaBytes : localQuotaBytes,
+      statusLabel: asppibraConnected
+        ? `Conectado (${asppibraAccountHint ?? 'ASPPIBRA'})`
+        : localQuotaBytes <= 0
+          ? `${formatStorageSize(localRepoBytes)} no nó local`
+          : undefined,
     },
   ];
 
@@ -355,10 +370,10 @@ export function IpfsStorageProviders({
               {/* Leitura honesta usado / total ou status real alinhada à direita */}
               <Stack
                 direction="row"
-                spacing={0.5}
+                spacing={0.75}
                 sx={{
                   mt: 1.75,
-                  justifyContent: 'flex-end',
+                  justifyContent: item.statusLabel && item.totalBytes > 0 ? 'space-between' : 'flex-end',
                   alignItems: 'baseline',
                   fontVariantNumeric: 'tabular-nums',
                 }}
@@ -369,18 +384,29 @@ export function IpfsStorageProviders({
                   </Typography>
                 ) : (
                   <>
-                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.8rem' }}>
-                      {formatStorageSize(item.usedBytes)}
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.8rem' }}>
-                      /
-                    </Typography>
-                    <Typography
-                      variant="caption"
-                      sx={{ color: 'text.primary', fontWeight: 700, fontSize: '0.8rem' }}
-                    >
-                      {formatStorageSize(item.totalBytes)}
-                    </Typography>
+                    {item.statusLabel ? (
+                      <Typography
+                        variant="caption"
+                        noWrap
+                        sx={{ color: 'text.secondary', fontSize: '0.75rem' }}
+                      >
+                        {item.statusLabel}
+                      </Typography>
+                    ) : null}
+                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'baseline', flexShrink: 0 }}>
+                      <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.8rem' }}>
+                        {formatStorageSize(item.usedBytes)}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: 'text.disabled', fontSize: '0.8rem' }}>
+                        /
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        sx={{ color: 'text.primary', fontWeight: 700, fontSize: '0.8rem' }}
+                      >
+                        {formatStorageSize(item.totalBytes)}
+                      </Typography>
+                    </Stack>
                   </>
                 )}
               </Stack>
@@ -420,6 +446,28 @@ export function IpfsStorageProviders({
           >
             <Iconify icon="solar:close-circle-bold-duotone" width={18} sx={{ mr: 1.25 }} />
             Desconectar Google Drive
+          </MenuItem>
+        )}
+        {activeProviderId === 'ipfs' && !asppibraConnected && onConnectAsppibra && (
+          <MenuItem
+            onClick={() => {
+              onConnectAsppibra();
+              handleCloseMenu();
+            }}
+          >
+            <Iconify icon="solar:cloud-storage-bold-duotone" width={18} sx={{ mr: 1.25 }} />
+            Conectar Armazenamento ASPPIBRA
+          </MenuItem>
+        )}
+        {activeProviderId === 'ipfs' && asppibraConnected && onDisconnectAsppibra && (
+          <MenuItem
+            onClick={() => {
+              onDisconnectAsppibra();
+              handleCloseMenu();
+            }}
+          >
+            <Iconify icon="solar:close-circle-bold-duotone" width={18} sx={{ mr: 1.25 }} />
+            Desconectar ASPPIBRA
           </MenuItem>
         )}
       </Menu>
