@@ -724,8 +724,79 @@ pub(crate) async fn ipfs_unpin_cid_inner(
     .await
 }
 
-pub(crate) async fn ipfs_unpin_cid_with_dialog_inner(
+/// Normaliza um CID (v0 `Qm...` ou v1 `bafy...`) para sua forma canônica CIDv1 (multihash idêntico).
+/// Permite bloquear em modo *fail-closed* tentativas de despinar um CIDv0 equivalente a um CIDv1 sob custódia.
+pub(crate) fn canonicalize_cid_v1(raw_cid: &str) -> Result<String, String> {
+    use std::str::FromStr;
+    let parsed = cid::Cid::from_str(raw_cid.trim())
+        .map_err(|_| "CID inválido para normalização canônica CIDv0↔v1.".to_string())?;
+    if parsed.version() == cid::Version::V0 {
+        let v1 = cid::Cid::new_v1(parsed.codec(), *parsed.hash());
+        Ok(v1.to_string())
+    } else {
+        Ok(parsed.to_string())
+    }
+}
+
+/// Verifica se `target_cid` (ou sua forma equivalente CIDv0 ↔ CIDv1) está protegido em
+/// `sync_replicas` ou `remote_snapshots` do `StorageDatabase` (modo *fail-closed*).
+pub(crate) fn ensure_cid_not_under_storage_custody(
+    storage_runtime: &StorageRuntime,
+    target_cid: &str,
+) -> Result<(), String> {
+    let target_v1 = canonicalize_cid_v1(target_cid)?;
+    let target_raw = target_cid.trim().to_string();
+
+    let protected_hit = storage_runtime.storage_db().with_writer(|conn| {
+        let mut st_sr = conn
+            .prepare(
+                "SELECT cid_canonical_v1 FROM sync_replicas
+                 WHERE cid_canonical_v1 IS NOT NULL
+                   AND replica_state NOT IN ('LOCAL_ONLY', 'FAILED')",
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let sr_rows = st_sr
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        for row in sr_rows {
+            let stored = row.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            let stored_norm = canonicalize_cid_v1(&stored).unwrap_or_else(|_| stored.clone());
+            if stored == target_raw || stored_norm == target_v1 {
+                return Ok(Some("sync_replicas"));
+            }
+        }
+
+        let mut st_rs = conn
+            .prepare(
+                "SELECT cid_canonical_v1 FROM remote_snapshots
+                 WHERE cid_canonical_v1 IS NOT NULL
+                   AND retention_state IN ('ACTIVE', 'RETAINED', 'EXPIRED_PENDING_DELETE')",
+            )
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        let rs_rows = st_rs
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+        for row in rs_rows {
+            let stored = row.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+            let stored_norm = canonicalize_cid_v1(&stored).unwrap_or_else(|_| stored.clone());
+            if stored == target_raw || stored_norm == target_v1 {
+                return Ok(Some("remote_snapshots"));
+            }
+        }
+        Ok(None)
+    })?;
+
+    if let Some(table) = protected_hit {
+        return Err(format!(
+            "STORAGE_ERR_CUSTODY_LOCKED: Desfixação bloqueada (fail-closed) — o CID (ou sua forma equivalente CIDv0↔v1) está sob custódia ativa/retida em '{table}'."
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) async fn ipfs_unpin_cid_with_dialog_and_storage_inner(
     session: &VaultSession,
+    storage_runtime: Option<&StorageRuntime>,
     dialog: &dyn DialogPort,
     client: &KuboClient,
     request: IpfsUnpinRequest,
@@ -733,6 +804,11 @@ pub(crate) async fn ipfs_unpin_cid_with_dialog_inner(
     require_unlocked_vault_session(session)?;
 
     let valid_cid = validate_cid(request.cid.trim())?.to_string();
+
+    // No DevOS Node (`StorageRuntime` presente), aplica trava fail-closed CIDv0↔v1 ANTES de abrir o modal!
+    if let Some(rt) = storage_runtime {
+        ensure_cid_not_under_storage_custody(rt, &valid_cid)?;
+    }
 
     let prompt = format!(
         "Deseja remover a fixação local (unpin) do CID '{valid_cid}' no repositório Kubo?\n\nNota: desfixar libera a retenção local para o futuro Garbage Collector, mas não apaga cópias já replicadas em outros nós IPFS."
@@ -771,16 +847,34 @@ pub(crate) async fn ipfs_unpin_cid_with_dialog_inner(
     })
 }
 
-/// Remove a fixação de um CID após confirmação modal nativa com proteção contra exclusão de pins externos.
+#[cfg(test)]
+pub(crate) async fn ipfs_unpin_cid_with_dialog_inner(
+    session: &VaultSession,
+    dialog: &dyn DialogPort,
+    client: &KuboClient,
+    request: IpfsUnpinRequest,
+) -> Result<IpfsUnpinNativeResponse, String> {
+    ipfs_unpin_cid_with_dialog_and_storage_inner(session, None, dialog, client, request).await
+}
+
+/// Remove a fixação de um CID após confirmação modal nativa com trava fail-closed CIDv0↔v1 no DevOS Node.
 #[tauri::command]
 pub async fn ipfs_unpin_cid(
     app: AppHandle,
     session: State<'_, VaultSession>,
     request: IpfsUnpinRequest,
 ) -> Result<IpfsUnpinNativeResponse, String> {
-    let dialog = TauriNativeDialog::new(app);
+    let storage_rt = app.try_state::<StorageRuntime>();
+    let dialog = TauriNativeDialog::new(app.clone());
     let client = KuboClient::new()?;
-    ipfs_unpin_cid_with_dialog_inner(&session, &dialog, &client, request).await
+    ipfs_unpin_cid_with_dialog_and_storage_inner(
+        &session,
+        storage_rt.as_deref(),
+        &dialog,
+        &client,
+        request,
+    )
+    .await
 }
 
 pub(crate) async fn ipfs_verify_cid_custody_inner(
