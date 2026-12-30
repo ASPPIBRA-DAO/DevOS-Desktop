@@ -88,6 +88,45 @@ export class TauriErrorMapper {
    * Classifica o erro utilizando as categorias IPC com suporte multilíngue (PT/EN).
    */
   private static classifyErrorCode(message: string): IpcErrorCode {
+    const upper = message.toUpperCase();
+
+    // Prefixos determinísticos do Motor Local de Custódia (Fase 1A+)
+    if (
+      upper.includes('STORAGE_ERR_VAULT_LOCKED') ||
+      upper.includes('STORAGE_ERR_UNTRUSTED_PARENT_DIR')
+    ) {
+      return 'PERMISSION_DENIED_ERROR';
+    }
+
+    if (
+      upper.includes('STORAGE_ERR_CRYPTO') ||
+      upper.includes('BACKUP_MANIFEST_CORRUPTED') ||
+      upper.includes('LOCAL_STATE_ROLLBACK_DETECTED')
+    ) {
+      return 'CRYPTO_ERROR';
+    }
+
+    if (upper.includes('STORAGE_ERR_NOT_FOUND')) {
+      return 'NOT_FOUND_ERROR';
+    }
+
+    if (upper.includes('STORAGE_ERR_VALIDATION')) {
+      return 'VALIDATION_ERROR';
+    }
+
+    if (
+      upper.includes('STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED') ||
+      upper.includes('STORAGE_ERR_FOLDER_NOT_EMPTY') ||
+      upper.includes('STORAGE_ERR_SYSTEM_FOLDER') ||
+      upper.includes('STORAGE_ERR_JOB_STATE')
+    ) {
+      return 'BUSINESS_ERROR';
+    }
+
+    if (upper.includes('STORAGE_ERR_')) {
+      return 'STORAGE_ERROR';
+    }
+
     const normalized = TauriErrorMapper.normalizeMessage(message);
 
     const containsAny = (...terms: string[]): boolean =>
@@ -190,6 +229,35 @@ export class TauriErrorMapper {
     command?: string
   ): string {
     const normalized = TauriErrorMapper.normalizeMessage(rawMessage);
+    const upper = rawMessage.toUpperCase();
+
+    if (upper.includes('STORAGE_ERR_VAULT_LOCKED')) {
+      return 'O cofre está bloqueado. Desbloqueie sua sessão para acessar o armazenamento.';
+    }
+
+    if (upper.includes('LOCAL_STATE_ROLLBACK_DETECTED')) {
+      return 'Foi detectada uma regressão no estado local do catálogo. Operações destrutivas foram bloqueadas por segurança.';
+    }
+
+    if (upper.includes('BACKUP_MANIFEST_CORRUPTED')) {
+      return 'A verificação criptográfica do manifesto de backups falhou. Nenhum arquivo foi removido.';
+    }
+
+    if (upper.includes('STORAGE_ERR_REMOTE_PROVIDER_NOT_CONFIGURED')) {
+      return 'Nenhum provedor remoto de custódia está configurado para verificação externa.';
+    }
+
+    if (upper.includes('STORAGE_ERR_FOLDER_NOT_EMPTY')) {
+      return 'A pasta selecionada contém itens. Confirme o envio recursivo para a lixeira.';
+    }
+
+    if (upper.includes('STORAGE_ERR_SYSTEM_FOLDER')) {
+      return 'Pastas reservadas do sistema não podem ser removidas.';
+    }
+
+    if (upper.includes('STORAGE_ERR_MEMORY_BUDGET')) {
+      return 'O limite de memória de custódia está temporariamente ocupado. Aguarde a conclusão das tarefas ativas.';
+    }
 
     if (normalized.includes('ambiente nao suportado')) {
       return rawMessage;
