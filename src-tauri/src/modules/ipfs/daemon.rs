@@ -313,6 +313,68 @@ pub enum DaemonOrigin {
     Offline,
 }
 
+/// Versão semântica mínima exigida do Kubo (Diretriz Bloco D `#44` / Fase 4).
+pub const MIN_KUBO_VERSION: (u64, u64, u64) = (0, 43, 0);
+
+/// Valida se uma string de versão Kubo (ex.: `"0.43.1"`, `"v0.43.0-rc1"`, `"kubo 0.42.9"`)
+/// atende ao requisito mínimo `>= 0.43.0`.
+pub fn parse_and_validate_kubo_semver(raw: &str) -> Result<(u64, u64, u64), String> {
+    let token = raw
+        .split_whitespace()
+        .find(|part| {
+            let trimmed = part.trim_start_matches(['v', 'V']);
+            trimmed.chars().next().is_some_and(|c| c.is_ascii_digit()) && trimmed.contains('.')
+        })
+        .unwrap_or(raw.trim());
+    let (major, minor, patch, _) = parse_kubo_version_key(token);
+    if (major, minor, patch) == (0, 0, 0) {
+        return Err(format!(
+            "STORAGE_ERR_KUBO_VERSION: Não foi possível interpretar a versão do Kubo ('{raw}')."
+        ));
+    }
+    if (major, minor, patch) < MIN_KUBO_VERSION {
+        return Err(format!(
+            "STORAGE_ERR_KUBO_VERSION: Versão do Kubo ({major}.{minor}.{patch}) abaixo do mínimo exigido (>= {}.{}.{}). Atualize o binário Kubo.",
+            MIN_KUBO_VERSION.0, MIN_KUBO_VERSION.1, MIN_KUBO_VERSION.2
+        ));
+    }
+    Ok((major, minor, patch))
+}
+
+fn validate_kubo_binary_min_version(bin_path: &Path) -> Result<(u64, u64, u64), String> {
+    let output = Command::new(bin_path)
+        .arg("version")
+        .stdin(Stdio::null())
+        .stderr(Stdio::piped())
+        .stdout(Stdio::piped())
+        .output()
+        .map_err(|e| format!("STORAGE_ERR_KUBO_VERSION: Falha ao consultar versão do Kubo: {e}"))?;
+    if !output.status.success() {
+        return Err(
+            "STORAGE_ERR_KUBO_VERSION: Comando 'ipfs version' retornou código de erro.".to_string(),
+        );
+    }
+    let raw = String::from_utf8_lossy(&output.stdout);
+    parse_and_validate_kubo_semver(&raw)
+}
+
+/// Diretório canônico onde o instalador DevOS poderá distribuir futuramente o sidecar Kubo
+/// (e, em fase posterior, componentes do IPFS Cluster respeitando papéis trusted/follower).
+pub fn get_managed_kubo_binary_candidate() -> Option<PathBuf> {
+    let exe_name = ipfs_executable_name();
+    if let Ok(exe_path) = std::env::current_exe()
+        && let Some(exe_dir) = exe_path.parent()
+    {
+        for rel in ["kubo", "resources/kubo", "binaries/kubo"] {
+            let cand = exe_dir.join(rel).join(&exe_name);
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+    }
+    dirs::data_dir().map(|d| d.join("devos").join("bin").join("kubo").join(&exe_name))
+}
+
 pub struct DaemonManager;
 
 impl DaemonManager {
@@ -381,6 +443,14 @@ impl DaemonManager {
     /// 4. Caminhos padrão de sistema (`/usr/local/bin`, `/usr/bin`, `/opt/kubo`, `/opt/kubo/bin`).
     pub fn resolve_ipfs_binary() -> Option<PathBuf> {
         let exe_name = ipfs_executable_name();
+
+        // 0. Prioriza binário Kubo gerenciado/empacotado pelo instalador DevOS quando presente
+        if let Some(managed) = get_managed_kubo_binary_candidate()
+            && managed.is_file()
+            && probe_ipfs_binary(&managed)
+        {
+            return Some(managed);
+        }
 
         // 1. Tentar diretamente no PATH
         let path_cmd = PathBuf::from(&exe_name);
@@ -624,6 +694,8 @@ impl DaemonManager {
             let bin = Self::resolve_ipfs_binary().ok_or_else(|| {
                 "Binário 'ipfs' (Kubo) não encontrado no PATH do sistema nem nos caminhos canônicos (~/.local/opt/kubo, ~/.local/bin, /usr/local/bin).".to_string()
             })?;
+
+            validate_kubo_binary_min_version(&bin)?;
 
             let dir = Self::get_dedicated_devos_repo_dir().ok_or_else(|| {
                 "Não foi possível resolver o diretório de dados dedicado do DevOS para o repositório IPFS.".to_string()
