@@ -10,17 +10,24 @@ pub mod journal;
 pub mod local_backup;
 pub mod models;
 pub mod providers;
+pub mod scanner;
 pub mod session;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rusqlite::params;
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::modules::storage_manager::custody::{
-    create_folder_in_conn, delete_folder_in_conn, list_files_in_conn, list_folders_in_conn,
+    CatalogPublishCandidate, create_folder_in_conn, delete_folder_in_conn,
+    delete_old_versions_in_conn, get_activity_series_in_conn, get_overview_in_conn,
+    list_file_versions_in_conn, list_files_in_conn, list_folders_in_conn,
+    list_public_publications_in_conn, migrate_legacy_managed_pins_in_conn, move_items_in_conn,
+    record_public_publication_in_conn, rename_item_in_conn,
+    resolve_catalog_publish_candidate_in_conn, toggle_favorite_in_conn,
 };
 use crate::modules::storage_manager::job_queue::{
     JOB_TYPE_IMPORT_FILES, JOB_TYPE_IMPORT_NEW_VERSION, JOB_TYPE_VERIFY_INTEGRITY_LOCAL,
@@ -35,11 +42,16 @@ use crate::modules::storage_manager::local_backup::{
     ConfigDirMonotonicAnchor, MonotonicAnchorPort, load_and_authenticate_manifest,
 };
 use crate::modules::storage_manager::models::{
-    DeleteFolderResult, EnqueuedJobResponse, JobMutationResponse, ListFilesFilter,
-    LocalCatalogBackupItem, LockReason, NativeImportJobResponse, PaginatedVaultFiles,
-    QueuePauseResponse, RestoreLocalCatalogBackupResult, StorageCatalogUpdatedEvent,
-    StorageEventSink, StorageJobItem, StorageProviderAlertEvent, StorageRuntimeStatus,
+    DeleteFolderResult, DeleteOldVersionsResult, EnqueuedJobResponse, FileVersionItem,
+    JobMutationResponse, ListFilesFilter, LocalCatalogBackupItem, LockReason, MoveItemsResult,
+    NativeImportJobResponse, PaginatedVaultFiles, PublicPublicationItem, QueuePauseResponse,
+    RenameItemResult, RestoreLocalCatalogBackupResult, RootSelectionResponse, ScanRootsResult,
+    StorageActivitySeries, StorageCatalogUpdatedEvent, StorageEventSink, StorageJobItem,
+    StorageOverview, StorageProviderAlertEvent, StorageRuntimeStatus, ToggleFavoriteResult,
     VaultFolderSummary, VaultLockedEventPayload,
+};
+use crate::modules::storage_manager::scanner::{
+    DiscoveredSourceEntry, MAX_SCAN_DEPTH, register_watched_roots_in_db, scan_roots_blocking,
 };
 use crate::modules::storage_manager::session::{GlobalMemoryBudget, StorageSession};
 use crate::modules::vault::VaultSession;
@@ -58,6 +70,7 @@ pub struct StorageRuntime {
     anchor: Arc<dyn MonotonicAnchorPort>,
     event_sink: Arc<dyn StorageEventSink>,
     lifecycle_mutex: Arc<AsyncMutex<()>>,
+    discovered_cache: Arc<Mutex<HashMap<String, DiscoveredSourceEntry>>>,
 }
 
 impl StorageRuntime {
@@ -77,6 +90,7 @@ impl StorageRuntime {
             anchor,
             event_sink,
             lifecycle_mutex: Arc::new(AsyncMutex::new(())),
+            discovered_cache: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -222,7 +236,16 @@ impl StorageRuntime {
             }
         }
 
-        // 4. Reconcilia `operation_journal` e retoma jobs pausados pelo bloqueio anterior
+        // 4. Migração idempotente de `managed-pins.json -> public_publications` (somente DevOS Node)
+        if let Ok(legacy_pins) = crate::modules::ipfs::pinning::list_managed_pins()
+            && !legacy_pins.is_empty()
+        {
+            let _ = self
+                .storage_db
+                .with_writer(|conn| migrate_legacy_managed_pins_in_conn(conn, &legacy_pins));
+        }
+
+        // 5. Reconcilia `operation_journal` e retoma jobs pausados pelo bloqueio anterior
         let resumed_jobs = reconcile_in_db_journal_and_jobs_on_unlock(&self.storage_db)?;
         let epoch = vault_session.current_epoch();
         for jid in resumed_jobs {
@@ -289,6 +312,9 @@ impl StorageRuntime {
 
         // Passo 5
         self.session.step5_zeroize_keys_after_drain();
+        if let Ok(mut cache) = self.discovered_cache.lock() {
+            cache.clear();
+        }
 
         // Passo 6
         vault_session.lock();
@@ -334,6 +360,9 @@ impl StorageRuntime {
         };
         self.storage_db.close_all();
         self.session.step5_zeroize_keys_after_drain();
+        if let Ok(mut cache) = self.discovered_cache.lock() {
+            cache.clear();
+        }
         vault_session.lock();
         crate::modules::wallets::GLOBAL_CREATION_STORE.purge_all();
 
@@ -950,5 +979,321 @@ impl StorageRuntime {
 
     pub fn is_valid_local_root(_p: &Path) -> bool {
         true
+    }
+
+    // ------------------------------------------------------------------
+    // Operações dos 11 Comandos IPC da Fase 1B
+    // ------------------------------------------------------------------
+
+    pub async fn get_overview(
+        &self,
+        vault_session: &VaultSession,
+    ) -> Result<StorageOverview, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        drop(_lease);
+        self.storage_db.with_reader(get_overview_in_conn).await
+    }
+
+    pub async fn get_activity_series(
+        &self,
+        vault_session: &VaultSession,
+        period: String,
+    ) -> Result<StorageActivitySeries, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        drop(_lease);
+        self.storage_db
+            .with_reader(move |conn| get_activity_series_in_conn(conn, &period))
+            .await
+    }
+
+    pub async fn pick_roots_with_dialog(
+        &self,
+        vault_session: &VaultSession,
+        dialog: &dyn DialogPort,
+    ) -> Result<RootSelectionResponse, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        drop(_lease);
+
+        let Some(selected_roots) = dialog
+            .pick_open_folders("Selecionar Pastas Raiz para Catalogação Local")
+            .await?
+        else {
+            return Ok(RootSelectionResponse {
+                cancelled: true,
+                roots_added: 0,
+            });
+        };
+
+        if selected_roots.is_empty() {
+            return Ok(RootSelectionResponse {
+                cancelled: true,
+                roots_added: 0,
+            });
+        }
+
+        let storage_db = Arc::clone(&self.storage_db);
+        let accepted = tokio::task::spawn_blocking(move || {
+            register_watched_roots_in_db(&storage_db, &selected_roots)
+        })
+        .await
+        .map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))??;
+
+        Ok(RootSelectionResponse {
+            cancelled: false,
+            roots_added: accepted.len(),
+        })
+    }
+
+    pub async fn scan_roots(
+        &self,
+        vault_session: &VaultSession,
+        max_depth: Option<u32>,
+    ) -> Result<ScanRootsResult, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        drop(_lease);
+
+        let roots: Vec<PathBuf> = self
+            .storage_db
+            .with_reader(|conn| {
+                let mut st = conn
+                    .prepare("SELECT os_path FROM watched_roots ORDER BY os_path ASC")
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                let rows = st
+                    .query_map([], |r| r.get::<_, String>(0))
+                    .map_err(|e| format!("STORAGE_ERR_DB: {e}"))?;
+                let mut list = Vec::new();
+                for r in rows {
+                    list.push(PathBuf::from(
+                        r.map_err(|e| format!("STORAGE_ERR_DB: {e}"))?,
+                    ));
+                }
+                Ok(list)
+            })
+            .await?;
+
+        let depth = max_depth
+            .map(|d| d as usize)
+            .unwrap_or(MAX_SCAN_DEPTH)
+            .min(MAX_SCAN_DEPTH);
+        let storage_db = Arc::clone(&self.storage_db);
+        let cancel = self.session.current_cancel_token();
+
+        let (report, discovered) = tokio::task::spawn_blocking(move || {
+            scan_roots_blocking(&storage_db, &roots, depth, &cancel)
+        })
+        .await
+        .map_err(|e| format!("STORAGE_ERR_INTERNAL: {e}"))??;
+
+        if let Ok(mut cache) = self.discovered_cache.lock() {
+            *cache = discovered;
+        }
+        Ok(report)
+    }
+
+    pub fn import_discovered(
+        &self,
+        vault_session: Arc<VaultSession>,
+        folder_id: String,
+        discovered_ids: Vec<String>,
+    ) -> Result<NativeImportJobResponse, String> {
+        let _lease = self.session.acquire_key_lease(&vault_session)?;
+        self.session.touch_activity();
+        if discovered_ids.is_empty() {
+            return Err(
+                "STORAGE_ERR_VALIDATION: Nenhum item descoberto foi selecionado para importação."
+                    .to_string(),
+            );
+        }
+
+        let selected_paths: Vec<PathBuf> = {
+            let cache = self
+                .discovered_cache
+                .lock()
+                .map_err(|_| "STORAGE_ERR_INTERNAL: Cache de descoberta envenenado.".to_string())?;
+            let mut paths = Vec::with_capacity(discovered_ids.len());
+            for id in &discovered_ids {
+                let entry = cache.get(id).ok_or_else(|| {
+                    "STORAGE_ERR_NOT_FOUND: Item descoberto ausente ou sessão expirada; execute nova varredura."
+                        .to_string()
+                })?;
+                paths.push(entry.path.clone());
+            }
+            paths
+        };
+        drop(_lease);
+
+        let job_id = self.enqueue_import_files_paths(vault_session, folder_id, selected_paths)?;
+        Ok(NativeImportJobResponse {
+            cancelled: false,
+            job_id: Some(job_id),
+        })
+    }
+
+    pub fn toggle_favorite(
+        &self,
+        vault_session: &VaultSession,
+        item_type: String,
+        item_id: String,
+        is_favorited: bool,
+    ) -> Result<ToggleFavoriteResult, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        let res = self.storage_db.with_writer(|conn| {
+            toggle_favorite_in_conn(conn, &item_type, &item_id, is_favorited)
+        })?;
+        drop(_lease);
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "favorite".to_string(),
+            });
+        Ok(res)
+    }
+
+    pub fn rename_item(
+        &self,
+        vault_session: &VaultSession,
+        item_type: String,
+        item_id: String,
+        new_name: String,
+    ) -> Result<RenameItemResult, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        let res = self
+            .storage_db
+            .with_writer(|conn| rename_item_in_conn(conn, &item_type, &item_id, &new_name))?;
+        drop(_lease);
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "rename".to_string(),
+            });
+        Ok(res)
+    }
+
+    pub fn move_items(
+        &self,
+        vault_session: &VaultSession,
+        file_ids: Vec<String>,
+        folder_ids: Vec<String>,
+        target_folder_id: String,
+    ) -> Result<MoveItemsResult, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        let res = self.storage_db.with_writer(|conn| {
+            move_items_in_conn(conn, &file_ids, &folder_ids, &target_folder_id)
+        })?;
+        drop(_lease);
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "move".to_string(),
+            });
+        Ok(res)
+    }
+
+    pub async fn list_file_versions(
+        &self,
+        vault_session: &VaultSession,
+        file_id: String,
+    ) -> Result<Vec<FileVersionItem>, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        drop(_lease);
+        self.storage_db
+            .with_reader(move |conn| list_file_versions_in_conn(conn, &file_id))
+            .await
+    }
+
+    pub fn delete_old_versions(
+        &self,
+        vault_session: &VaultSession,
+        file_id: String,
+        keep_latest_count: Option<u32>,
+    ) -> Result<DeleteOldVersionsResult, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        let keep = keep_latest_count.unwrap_or(1).max(1);
+        let res = self
+            .storage_db
+            .with_writer(|conn| delete_old_versions_in_conn(conn, &file_id, keep))?;
+        drop(_lease);
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "version_prune".to_string(),
+            });
+        Ok(res)
+    }
+
+    pub async fn list_public_publications(
+        &self,
+        vault_session: &VaultSession,
+    ) -> Result<Vec<PublicPublicationItem>, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        drop(_lease);
+        self.storage_db
+            .with_reader(list_public_publications_in_conn)
+            .await
+    }
+
+    pub async fn resolve_catalog_publish_candidate(
+        &self,
+        vault_session: &VaultSession,
+        file_id: String,
+    ) -> Result<CatalogPublishCandidate, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        drop(_lease);
+        self.storage_db
+            .with_reader(move |conn| resolve_catalog_publish_candidate_in_conn(conn, &file_id))
+            .await
+    }
+
+    pub fn record_public_publication(
+        &self,
+        vault_session: &VaultSession,
+        display_name: &str,
+        cid: &str,
+        repo_context: &str,
+        pin_type: &str,
+        plaintext_sha256: &str,
+        size_bytes: u64,
+        origin: &str,
+        published_utc: &str,
+    ) -> Result<PublicPublicationItem, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        let item = self.storage_db.with_writer(|conn| {
+            record_public_publication_in_conn(
+                conn,
+                display_name,
+                cid,
+                repo_context,
+                pin_type,
+                plaintext_sha256,
+                size_bytes,
+                origin,
+                published_utc,
+            )
+        })?;
+        drop(_lease);
+        self.event_sink
+            .emit_catalog_updated(StorageCatalogUpdatedEvent {
+                reason: "public_publish".to_string(),
+            });
+        Ok(item)
+    }
+
+    pub fn migrate_legacy_managed_pins_now(
+        &self,
+        vault_session: &VaultSession,
+        records: &[crate::modules::ipfs::models::ManagedPinRecord],
+    ) -> Result<usize, String> {
+        let _lease = self.session.acquire_key_lease(vault_session)?;
+        self.session.touch_activity();
+        self.storage_db
+            .with_writer(|conn| migrate_legacy_managed_pins_in_conn(conn, records))
     }
 }
