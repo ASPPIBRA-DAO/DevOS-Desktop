@@ -963,6 +963,19 @@ impl KuboClient {
         Ok(pins)
     }
 
+    /// Dispara coleta de lixo local em best-effort via `/api/v0/repo/gc` (usado somente em repo exclusivo DevOS).
+    pub async fn repo_gc(&self) -> Result<(), String> {
+        let url = self.endpoint_url("repo/gc");
+        let _ = self
+            .client
+            .post(&url)
+            .timeout(Duration::from_secs(RPC_OPERATION_TIMEOUT_SECS))
+            .send()
+            .await
+            .map_err(|e| format!("Falha ao acionar /repo/gc no Kubo: {e}"))?;
+        Ok(())
+    }
+
     /// Consulta se um CID específico está fixado via `/api/v0/pin/ls?arg=<cid>&type=all`.
     /// Retorna `Ok(Some(pin_type))` se estiver fixado ou `Ok(None)` se não estiver fixado.
     pub async fn pin_ls(&self, cid: &str) -> Result<Option<IpfsPinType>, String> {
