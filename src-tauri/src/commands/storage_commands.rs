@@ -11,12 +11,14 @@ use tauri::{AppHandle, State};
 use crate::modules::ipfs::content::register_runtime_app_data_dir;
 use crate::modules::storage_manager::StorageRuntime;
 use crate::modules::storage_manager::models::{
-    DeleteFolderResult, DeleteOldVersionsResult, EnqueuedJobResponse, FileVersionItem,
-    JobMutationResponse, ListFilesFilter, LocalCatalogBackupItem, MoveItemsResult,
-    NativeImportJobResponse, PaginatedVaultFiles, PublicPublicationItem, QueuePauseResponse,
-    RenameItemResult, RestoreLocalCatalogBackupResult, RootSelectionResponse, ScanRootsResult,
-    StorageActivitySeries, StorageJobItem, StorageOverview, StorageRuntimeStatus,
-    ToggleFavoriteResult, VaultFolderSummary,
+    DeleteFolderResult, DeleteOldVersionsResult, EnqueuedJobResponse, ExportDvbackupResult,
+    FileVersionItem, JobMutationResponse, ListFilesFilter, LocalCatalogBackupItem, MoveItemsResult,
+    NativeExportFileResponse, NativeImportJobResponse, PaginatedVaultFiles, PublicPublicationItem,
+    PurgeTrashResult, QueuePauseResponse, RenameItemResult, RestoreFromLocalBackupResult,
+    RestoreFromTrashResult, RestoreLocalCatalogBackupResult, RestoreTargetPolicy,
+    RootSelectionResponse, ScanRootsResult, StorageActivitySeries, StorageJobItem, StorageOverview,
+    StoragePreviewDescriptor, StorageRuntimeStatus, ToggleFavoriteResult, TrashFilesResult,
+    VaultFolderSummary,
 };
 use crate::modules::vault::VaultSession;
 use crate::shared::dialog_port::TauriNativeDialog;
@@ -527,4 +529,178 @@ pub async fn storage_list_public_publications(
     vault_session: State<'_, VaultSession>,
 ) -> Result<Vec<PublicPublicationItem>, String> {
     storage_list_public_publications_inner(&runtime, &vault_session).await
+}
+
+// ----------------------------------------------------------------------
+// 27–34. Comandos IPC Reais da Fase 2 (1ª Entrega Comercial — Node)
+// ----------------------------------------------------------------------
+
+pub(crate) fn storage_encrypt_items_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    file_ids: Vec<String>,
+    folder_ids: Vec<String>,
+) -> Result<EnqueuedJobResponse, String> {
+    runtime.encrypt_items(Arc::new(vault_session.clone()), file_ids, folder_ids)
+}
+
+#[tauri::command]
+pub async fn storage_encrypt_items(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    file_ids: Vec<String>,
+    folder_ids: Vec<String>,
+) -> Result<EnqueuedJobResponse, String> {
+    storage_encrypt_items_inner(&runtime, &vault_session, file_ids, folder_ids)
+}
+
+#[tauri::command]
+pub async fn storage_export_file_native(
+    app: AppHandle,
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    file_id: String,
+    version: Option<u32>,
+) -> Result<NativeExportFileResponse, String> {
+    use tauri::Manager;
+    if let Ok(dir) = app.path().app_data_dir() {
+        register_runtime_app_data_dir(dir);
+    }
+    let dialog = TauriNativeDialog::new(app);
+    runtime
+        .export_file_with_dialog(&vault_session, &dialog, file_id, version)
+        .await
+}
+
+pub(crate) async fn storage_get_preview_descriptor_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    file_id: String,
+    version: Option<u32>,
+) -> Result<StoragePreviewDescriptor, String> {
+    runtime
+        .get_preview_descriptor(vault_session, file_id, version)
+        .await
+}
+
+#[tauri::command]
+pub async fn storage_get_preview_descriptor(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    file_id: String,
+    version: Option<u32>,
+) -> Result<StoragePreviewDescriptor, String> {
+    storage_get_preview_descriptor_inner(&runtime, &vault_session, file_id, version).await
+}
+
+pub(crate) fn storage_trash_files_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    file_ids: Vec<String>,
+) -> Result<TrashFilesResult, String> {
+    runtime.trash_files(vault_session, file_ids)
+}
+
+#[tauri::command]
+pub async fn storage_trash_files(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    file_ids: Vec<String>,
+) -> Result<TrashFilesResult, String> {
+    storage_trash_files_inner(&runtime, &vault_session, file_ids)
+}
+
+pub(crate) fn storage_restore_from_trash_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    file_ids: Vec<String>,
+) -> Result<RestoreFromTrashResult, String> {
+    runtime.restore_from_trash(vault_session, file_ids)
+}
+
+#[tauri::command]
+pub async fn storage_restore_from_trash(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    file_ids: Vec<String>,
+) -> Result<RestoreFromTrashResult, String> {
+    storage_restore_from_trash_inner(&runtime, &vault_session, file_ids)
+}
+
+pub(crate) fn storage_purge_trash_inner(
+    runtime: &StorageRuntime,
+    vault_session: &VaultSession,
+    file_ids: Option<Vec<String>>,
+    confirm_only_copy: bool,
+) -> Result<PurgeTrashResult, String> {
+    runtime.purge_trash(vault_session, file_ids, confirm_only_copy)
+}
+
+#[tauri::command]
+pub async fn storage_purge_trash(
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    file_ids: Option<Vec<String>>,
+    confirm_only_copy: bool,
+) -> Result<PurgeTrashResult, String> {
+    storage_purge_trash_inner(&runtime, &vault_session, file_ids, confirm_only_copy)
+}
+
+#[tauri::command]
+pub async fn storage_export_local_vault_backup_native(
+    app: AppHandle,
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    include_encrypted_only_confirm: bool,
+) -> Result<ExportDvbackupResult, String> {
+    use tauri::Manager;
+    if let Ok(dir) = app.path().app_data_dir() {
+        register_runtime_app_data_dir(dir);
+    }
+    let dialog = TauriNativeDialog::new(app);
+    runtime
+        .export_local_vault_backup_with_dialog(
+            &vault_session,
+            &dialog,
+            include_encrypted_only_confirm,
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn restore_from_local_backup_native(
+    app: AppHandle,
+    runtime: State<'_, StorageRuntime>,
+    vault_session: State<'_, VaultSession>,
+    recovery_words: Vec<String>,
+    target_vault_policy: String,
+    new_master_password: Option<String>,
+) -> Result<RestoreFromLocalBackupResult, String> {
+    use tauri::Manager;
+    use zeroize::Zeroizing;
+    if let Ok(dir) = app.path().app_data_dir() {
+        register_runtime_app_data_dir(dir);
+    }
+    let zeroized_words = Zeroizing::new(recovery_words.into_iter().map(Zeroizing::new).collect());
+    let policy = match target_vault_policy.as_str() {
+        "clean" => {
+            let pw = new_master_password.ok_or_else(|| {
+                "STORAGE_ERR_VALIDATION: Informe 'newMasterPassword' para restauração com política 'clean'."
+                    .to_string()
+            })?;
+            RestoreTargetPolicy::Clean {
+                new_master_password: pw,
+            }
+        }
+        "replace_storage_only" => RestoreTargetPolicy::ReplaceStorageOnly,
+        other => {
+            return Err(format!(
+                "STORAGE_ERR_VALIDATION: Política de restauração inválida ('{other}'). Use 'clean' ou 'replace_storage_only'."
+            ));
+        }
+    };
+    let dialog = TauriNativeDialog::new(app);
+    runtime
+        .restore_from_local_backup_with_dialog(&vault_session, &dialog, zeroized_words, policy)
+        .await
 }
