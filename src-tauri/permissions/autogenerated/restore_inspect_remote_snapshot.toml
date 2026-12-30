@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-restore-inspect-remote-snapshot"
+description = "Enables the restore_inspect_remote_snapshot command without any pre-configured scope."
+commands.allow = ["restore_inspect_remote_snapshot"]
+
+[[permission]]
+identifier = "deny-restore-inspect-remote-snapshot"
+description = "Denies the restore_inspect_remote_snapshot command without any pre-configured scope."
+commands.deny = ["restore_inspect_remote_snapshot"]
