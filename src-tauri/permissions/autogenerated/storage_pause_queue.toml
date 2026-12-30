@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-storage-pause-queue"
+description = "Enables the storage_pause_queue command without any pre-configured scope."
+commands.allow = ["storage_pause_queue"]
+
+[[permission]]
+identifier = "deny-storage-pause-queue"
+description = "Denies the storage_pause_queue command without any pre-configured scope."
+commands.deny = ["storage_pause_queue"]
