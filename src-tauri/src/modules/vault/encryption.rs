@@ -195,6 +195,16 @@ pub enum AadDomain<'a> {
         creation_id: &'a str,
         derivation_path: &'a str,
     },
+    StorageWrappedFek {
+        object_id: &'a str,
+    },
+    StorageWrappedSmkByDek {
+        vault_id: &'a str,
+    },
+    StorageProviderCredentials {
+        vault_id: &'a str,
+        provider: &'a str,
+    },
 }
 
 impl<'a> AadDomain<'a> {
@@ -258,6 +268,19 @@ impl<'a> AadDomain<'a> {
                 Self::push_length_prefixed_str(&mut buf, creation_id)?;
                 Self::push_length_prefixed_str(&mut buf, derivation_path)?;
             }
+            AadDomain::StorageWrappedFek { object_id } => {
+                buf.push(0x11);
+                Self::push_length_prefixed_str(&mut buf, object_id)?;
+            }
+            AadDomain::StorageWrappedSmkByDek { vault_id } => {
+                buf.push(0x12);
+                Self::push_length_prefixed_str(&mut buf, vault_id)?;
+            }
+            AadDomain::StorageProviderCredentials { vault_id, provider } => {
+                buf.push(0x13);
+                Self::push_length_prefixed_str(&mut buf, vault_id)?;
+                Self::push_length_prefixed_str(&mut buf, provider)?;
+            }
         }
         Ok(buf)
     }
@@ -279,6 +302,7 @@ impl Subkeys {
     pub const IDENTITY_INFO: &'static [u8] = b"DEVOS/IDENTITY/V2";
     pub const SSI_INFO: &'static [u8] = b"DEVOS/SSI/V2";
     pub const BACKUP_INFO: &'static [u8] = b"DEVOS/BACKUP/V2";
+    pub const STORAGE_WRAP_INFO: &'static [u8] = b"DEVOS/STORAGE_WRAP/V2";
 
     /// Deriva uma subchave de 256 bits a partir da Master DEK utilizando HKDF-SHA256.
     /// Protege o PRK e o OKM intermediários com `Zeroizing` contra unwind/vazamento na stack.
@@ -315,6 +339,40 @@ impl Subkeys {
 
     pub fn derive_backup_key(master_dek: &[u8; 32]) -> Zeroizing<[u8; 32]> {
         Self::derive_subkey(master_dek, Self::BACKUP_INFO)
+    }
+
+    /// Deriva a chave `storage_wrap_key` (exclusiva para embrulhar localmente a `SMK` sob domínio AAD `0x12`).
+    pub fn derive_storage_wrap_key(master_dek: &[u8; 32]) -> Zeroizing<[u8; 32]> {
+        Self::derive_subkey(master_dek, Self::STORAGE_WRAP_INFO)
+    }
+}
+
+/// Hierarquia criptográfica isolada da Storage Master Key (`SMK`, 256 bits CSPRNG).
+///
+/// A `SMK` é 100% independente da `DEK` de carteiras/DIDs: nenhuma subchave derivada da `SMK`
+/// permite acessar `wallets_key`, `identity_key`, `ssi_key` ou `backup_key`.
+pub struct SmkSubkeys;
+
+impl SmkSubkeys {
+    pub const STORAGE_DATA_INFO: &'static [u8] = b"DEVOS/STORAGE_DATA/V2";
+    pub const STORAGE_DB_INFO: &'static [u8] = b"DEVOS/STORAGE_DB/V2";
+    pub const STORAGE_MANIFEST_INFO: &'static [u8] = b"DEVOS/STORAGE_MANIFEST/V2";
+
+    /// Gera uma nova `SMK` criptograficamente segura de 256 bits via `OsRng`.
+    pub fn generate_smk() -> Result<Zeroizing<[u8; 32]>, VaultCryptoError> {
+        VaultCrypto::generate_dek()
+    }
+
+    pub fn derive_storage_key(smk: &[u8; 32]) -> Zeroizing<[u8; 32]> {
+        Subkeys::derive_subkey(smk, Self::STORAGE_DATA_INFO)
+    }
+
+    pub fn derive_storage_db_key(smk: &[u8; 32]) -> Zeroizing<[u8; 32]> {
+        Subkeys::derive_subkey(smk, Self::STORAGE_DB_INFO)
+    }
+
+    pub fn derive_storage_manifest_key(smk: &[u8; 32]) -> Zeroizing<[u8; 32]> {
+        Subkeys::derive_subkey(smk, Self::STORAGE_MANIFEST_INFO)
     }
 }
 
@@ -726,6 +784,45 @@ impl VaultCrypto {
         let parsed: WalletPiiPayload =
             serde_json::from_slice(&plaintext).map_err(|_| VaultCryptoError::DecryptionFailed)?;
         Ok((parsed.user_name, parsed.client_doc))
+    }
+
+    /// Embrulha a `SMK` (32 bytes) utilizando `storage_wrap_key = HKDF(dek, "DEVOS/STORAGE_WRAP/V2")`
+    /// e domínio AAD canônico `0x12` vinculado a `vault_id`.
+    pub fn wrap_smk_with_dek(
+        dek: &[u8; 32],
+        vault_id: &str,
+        smk: &[u8; 32],
+    ) -> Result<String, VaultCryptoError> {
+        if vault_id.trim().is_empty() {
+            return Err(VaultCryptoError::CorruptedOrUnsupportedParameters);
+        }
+        let wrap_key = Subkeys::derive_storage_wrap_key(dek);
+        let aad = AadDomain::StorageWrappedSmkByDek { vault_id }.try_to_canonical_bytes()?;
+        let envelope = Self::encrypt_with_aead(&wrap_key, smk, &aad)?;
+        serde_json::to_string(&envelope)
+            .map_err(|e| VaultCryptoError::SerializationError(e.to_string()))
+    }
+
+    /// Desencapsula a `SMK` (32 bytes) protegida por `storage_wrap_key` sob domínio AAD `0x12`.
+    pub fn unwrap_smk_with_dek(
+        dek: &[u8; 32],
+        vault_id: &str,
+        wrapped_smk_json: &str,
+    ) -> Result<Zeroizing<[u8; 32]>, VaultCryptoError> {
+        if vault_id.trim().is_empty() {
+            return Err(VaultCryptoError::CorruptedOrUnsupportedParameters);
+        }
+        let envelope: AeadEnvelope = serde_json::from_str(wrapped_smk_json)
+            .map_err(|_| VaultCryptoError::CorruptedOrUnsupportedParameters)?;
+        let wrap_key = Subkeys::derive_storage_wrap_key(dek);
+        let aad = AadDomain::StorageWrappedSmkByDek { vault_id }.try_to_canonical_bytes()?;
+        let raw = Self::decrypt_with_aead(&wrap_key, &envelope, &aad)?;
+        if raw.len() != KEY_BYTES {
+            return Err(VaultCryptoError::DecryptionFailed);
+        }
+        let mut smk = Zeroizing::new([0u8; KEY_BYTES]);
+        smk.copy_from_slice(&raw);
+        Ok(smk)
     }
 
     // --------------------------------------------------------------
