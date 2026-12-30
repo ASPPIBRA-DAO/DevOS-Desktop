@@ -207,15 +207,14 @@ pub(crate) async fn ipfs_publish_public_with_dialog_and_storage_inner(
                         .to_string()
                 })?
                 .to_string();
-            let enc_root = rt.storage_db().store_dir().join("encrypted");
-            let rel_path = candidate.blob_rel_path.clone();
-            if rel_path.contains("..") || rel_path.starts_with('/') || rel_path.starts_with('\\') {
-                return Err(
-                    "STORAGE_ERR_SECURITY: Caminho relativo inválido para blob criptografado."
-                        .to_string(),
-                );
-            }
-            let enc_path = rt.storage_db().store_dir().join(&rel_path);
+            let enc_path =
+                crate::modules::storage_manager::volumes::ensure_volume_online_and_resolve_blob(
+                    &candidate.volume_id,
+                    &candidate.volume_root_path,
+                    &candidate.volume_state,
+                    &candidate.blob_rel_path,
+                )?;
+            let enc_root = std::path::PathBuf::from(&candidate.volume_root_path).join("encrypted");
             if !enc_path.starts_with(&enc_root) {
                 return Err(
                     "STORAGE_ERR_SECURITY: Blob criptografado fora de store/encrypted/ recusado."
@@ -377,14 +376,14 @@ pub(crate) async fn ipfs_publish_public_with_dialog_and_storage_inner(
             ));
         }
 
-        let managed_root = rt.storage_db().store_dir().join("managed");
-        let rel_path = candidate.blob_rel_path.clone();
-        if rel_path.contains("..") || rel_path.starts_with('/') || rel_path.starts_with('\\') {
-            return Err(
-                "STORAGE_ERR_SECURITY: Caminho relativo inválido para blob gerenciado.".to_string(),
-            );
-        }
-        let blob_path = rt.storage_db().store_dir().join(&rel_path);
+        let blob_path =
+            crate::modules::storage_manager::volumes::ensure_volume_online_and_resolve_blob(
+                &candidate.volume_id,
+                &candidate.volume_root_path,
+                &candidate.volume_state,
+                &candidate.blob_rel_path,
+            )?;
+        let managed_root = std::path::PathBuf::from(&candidate.volume_root_path).join("managed");
         if !blob_path.starts_with(&managed_root) {
             return Err(
                 "STORAGE_ERR_SECURITY: Blob gerenciado fora de store/managed/ recusado."
