@@ -9,6 +9,7 @@ import { currentEdition as cockpitEdition } from 'src/app/editions/edition.cockp
 import { VaultBridge } from 'src/platform/tauri/vault/vault-bridge';
 import { StorageBridge } from 'src/platform/tauri/storage/storage-bridge';
 
+import { StorageVolumesPanel } from 'src/modules/ipfs/presentation/components/storage-volumes-panel';
 import {
   CockpitIpfsView,
   CustodyStatusBadge,
@@ -465,5 +466,103 @@ describe('Fase 4 — Armazenamento Gerenciado ASPPIBRA (52 cmds) & Isolamento', 
     const cockpitHtml = renderToString(<CockpitIpfsView />);
     expect(cockpitHtml).toContain('Cockpit Isolado');
     expect(cockpitHtml).not.toContain('ASPPIBRA Gerenciado');
+  });
+});
+
+describe('Fase 5 — Volumes Externos (55 cmds — Final do Storage v1)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('encaminha os 3 novos comandos IPC reais da Fase 5 via StorageBridge', async () => {
+    const called: string[] = [];
+    const sampleVolumes = [
+      {
+        id: 'internal',
+        label: 'Armazenamento Interno',
+        rootPath: '/var/lib/devos/store',
+        fsType: 'ext4',
+        state: 'ONLINE',
+        blobCount: 2,
+        usedBytes: 4096,
+        isInternal: true,
+      },
+      {
+        id: 'ext-1',
+        label: 'Pendrive Campo',
+        rootPath: '/mnt/usb',
+        fsType: 'vfat',
+        maxFileBytes: 4_294_967_295,
+        state: 'OFFLINE_VOLUME',
+        blobCount: 1,
+        usedBytes: 1024,
+        isInternal: false,
+      },
+    ];
+
+    ipcHandlers.set('storage_list_volumes', () => {
+      called.push('storage_list_volumes');
+      return sampleVolumes;
+    });
+    ipcHandlers.set('storage_rescan_volumes', () => {
+      called.push('storage_rescan_volumes');
+      return sampleVolumes;
+    });
+    ipcHandlers.set('storage_relocate_blobs_native', () => {
+      called.push('storage_relocate_blobs_native');
+      return { cancelled: false, jobId: 'job-reloc-1' };
+    });
+
+    const listed = await StorageBridge.listVolumes();
+    expect(listed).toHaveLength(2);
+    const rescanned = await StorageBridge.rescanVolumes();
+    expect(rescanned[1].state).toBe('OFFLINE_VOLUME');
+    const reloc = await StorageBridge.relocateBlobsNative('internal');
+    expect(reloc.jobId).toBe('job-reloc-1');
+
+    expect(called).toEqual([
+      'storage_list_volumes',
+      'storage_rescan_volumes',
+      'storage_relocate_blobs_native',
+    ]);
+  });
+
+  it('renderiza estados honestos Online, Volume Offline e Limite FAT32 no StorageVolumesPanel', () => {
+    const html = renderToString(
+      <StorageVolumesPanel
+        volumes={[
+          {
+            id: 'internal',
+            label: 'Interno DevOS',
+            rootPath: '/internal',
+            fsType: 'ext4',
+            state: 'ONLINE',
+            blobCount: 3,
+            usedBytes: 2 * 1024 * 1024,
+            isInternal: true,
+          },
+          {
+            id: 'ext-fat',
+            label: 'Pendrive FAT32',
+            rootPath: '/mnt/fat',
+            fsType: 'vfat',
+            maxFileBytes: 4_294_967_295,
+            state: 'OFFLINE_VOLUME',
+            blobCount: 1,
+            usedBytes: 512 * 1024,
+            isInternal: false,
+          },
+        ]}
+      />
+    );
+    expect(html).toContain('Interno DevOS');
+    expect(html).toContain('Online');
+    expect(html).toContain('Pendrive FAT32');
+    expect(html).toContain('Volume Offline');
+    expect(html).toContain('Limite FAT32 (4 GB)');
+    expect(html).toContain('Externo (Apenas Blobs)');
+
+    const cockpitHtml = renderToString(<CockpitIpfsView />);
+    expect(cockpitHtml).not.toContain('Volumes de Armazenamento');
   });
 });
