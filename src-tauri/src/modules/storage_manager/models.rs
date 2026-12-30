@@ -302,3 +302,139 @@ pub struct JobMutationResponse {
 pub struct EnqueuedJobResponse {
     pub job_id: String,
 }
+
+// ----------------------------------------------------------------------
+// DTOs dos 11 Comandos IPC da Fase 1B
+// ----------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageCategoryStat {
+    pub category: String,
+    pub files_count: usize,
+    pub total_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageOverview {
+    pub total_files: usize,
+    pub total_versions: usize,
+    pub total_managed_bytes: u64,
+    pub imported_unencrypted_count: usize,
+    pub protected_local_count: usize,
+    pub protected_synced_count: usize,
+    pub trashed_files_count: usize,
+    pub active_jobs_count: usize,
+    pub public_publications_count: usize,
+    pub categories: Vec<StorageCategoryStat>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageActivityBucket {
+    pub label: String,
+    pub images: usize,
+    pub media: usize,
+    pub documents: usize,
+    pub other: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageActivitySeries {
+    pub period: String,
+    pub buckets: Vec<StorageActivityBucket>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RootSelectionResponse {
+    pub cancelled: bool,
+    pub roots_added: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveredFileItem {
+    pub discovered_id: String,
+    pub display_name: String,
+    pub extension: String,
+    pub category: String,
+    pub size_bytes: u64,
+    pub mtime_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanRootsResult {
+    pub roots_scanned: usize,
+    pub discovered_items: Vec<DiscoveredFileItem>,
+    pub skipped_symlinks: usize,
+    pub skipped_reserved_names: usize,
+    pub skipped_cross_device: usize,
+    pub skipped_cloud_placeholders: usize,
+    pub skipped_protected_paths: usize,
+    pub skipped_max_depth: usize,
+    pub skipped_special_files: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ToggleFavoriteResult {
+    pub item_type: String,
+    pub item_id: String,
+    pub is_favorited: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameItemResult {
+    pub item_type: String,
+    pub item_id: String,
+    pub new_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveItemsResult {
+    pub moved_files_count: usize,
+    pub moved_folders_count: usize,
+    pub target_folder_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileVersionItem {
+    pub file_id: String,
+    pub version_number: u32,
+    pub object_id: String,
+    pub size_bytes: u64,
+    pub plaintext_sha256: String,
+    pub local_state: String,
+    pub protection_state: String,
+    pub created_utc: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteOldVersionsResult {
+    pub file_id: String,
+    pub deleted_versions_count: usize,
+    pub tombstoned_objects_count: usize,
+    pub kept_version_number: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicPublicationItem {
+    pub pub_id: String,
+    pub display_name: String,
+    pub cid: String,
+    pub repo_context: String,
+    pub pin_type: String,
+    pub plaintext_sha256: String,
+    pub size_bytes: u64,
+    pub origin: String,
+    pub published_utc: String,
+}
