@@ -1,7 +1,6 @@
 import type { UserAccountData } from './use-account';
 
 import * as z from 'zod';
-import currentEdition from '@edition';
 import React, { useMemo, useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -837,7 +836,7 @@ export function AccountGeneral() {
   const hasOfficialId = isOfficialUserNumber(issuedUserNumber);
   const isEmailLockedByAuth = Boolean(user.email?.trim());
   const walletModuleLabel =
-    currentEdition.editionId === 'cockpit' ? 'Carteiras & Banco Digital' : 'Carteira';
+    import.meta.env.MODE === 'cockpit' ? 'Carteiras & Banco Digital' : 'Carteira';
 
   const normalizedCountry = (watchedCountry || '').trim().toLowerCase();
   const isBrazilCountry =
