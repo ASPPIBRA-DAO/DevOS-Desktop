@@ -44,26 +44,23 @@ export function AccountSocialsView({ socialLinks: propSocialLinks, onSave: propO
 
   return (
     <AccountLayout>
-      <Stack spacing={2} sx={{ mb: 2 }}>
-        {isVaultLocked && (
-          <Alert severity="warning">
-            O cofre seguro está bloqueado. Desbloqueie com sua senha mestre para alterar seus dados cadastrais.
-          </Alert>
-        )}
+      {(migrationStatus === 'conflict' || error) && (
+        <Stack spacing={2} sx={{ mb: 2 }}>
+          {migrationStatus === 'conflict' && (
+            <Alert severity="warning">
+              Existe um conflito de reconciliação de dados entre o cofre e o ambiente anterior.
+            </Alert>
+          )}
 
-        {migrationStatus === 'conflict' && (
-          <Alert severity="warning">
-            Existe um conflito de reconciliação de dados entre o cofre e o ambiente anterior.
-          </Alert>
-        )}
-
-        {error && <Alert severity="error">{error}</Alert>}
-      </Stack>
+          {error && <Alert severity="error">{error}</Alert>}
+        </Stack>
+      )}
 
       <AccountSocials
         socialLinks={activeSocialLinks}
         onSave={handleSave}
         canSave={canSave}
+        isVaultLocked={isVaultLocked}
       />
     </AccountLayout>
   );

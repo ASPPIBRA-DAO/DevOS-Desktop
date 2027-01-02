@@ -8,6 +8,7 @@ export * from './vault-backup-helpers';
 export * from './identity-ssi-helpers';
 export * from './account-vault-backup';
 export * from './account-notifications';
+export * from './account-socials-helpers';
 export * from './account-change-password';
 export * from './account-ssi-identity-card';
 export * from './use-notification-preferences';

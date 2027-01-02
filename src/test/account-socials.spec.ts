@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { it, expect, describe } from 'vitest';
 
 import {
@@ -5,9 +7,10 @@ import {
   MAX_URL_LENGTH,
   createDefaultValues,
   normalizeSocialLinks,
-} from 'src/sections/account/account-socials';
+  getSafeExternalSocialUrl,
+} from 'src/sections/account/account-socials-helpers';
 
-describe('AccountSocials — Validação e Normalização de Presença Digital', () => {
+describe('AccountSocials — Validação, Normalização e Blindagem de Presença Digital', () => {
   it('deve aceitar URLs válidas de cada plataforma correspondente com HTTPS', () => {
     const valid = {
       linkedin: 'https://www.linkedin.com/in/sandro-dev',
@@ -78,6 +81,32 @@ describe('AccountSocials — Validação e Normalização de Presença Digital',
     expect(errors.twitter).toContain('HTTPS válida');
   });
 
+  it('deve rejeitar domínios raiz sem caminho de perfil', () => {
+    const rootOnly = {
+      instagram: 'https://www.instagram.com/',
+      linkedin: 'https://www.linkedin.com',
+      twitter: 'https://x.com///',
+      facebook: 'https://facebook.com/',
+    };
+
+    const { errors } = normalizeSocialLinks(rootOnly);
+    expect(errors.instagram).toContain('domínio raiz');
+    expect(errors.linkedin).toContain('domínio raiz');
+    expect(errors.twitter).toContain('domínio raiz');
+    expect(errors.facebook).toContain('domínio raiz');
+  });
+
+  it('deve rejeitar caracteres de controle ASCII nas URLs', () => {
+    const withControl = {
+      linkedin: 'https://www.linkedin.com/in/sandro\n-dev',
+      twitter: 'https://x.com/sandro\u0000dev',
+    };
+
+    const { errors } = normalizeSocialLinks(withControl);
+    expect(errors.linkedin).toContain('controle');
+    expect(errors.twitter).toContain('controle');
+  });
+
   it('deve rejeitar URLs com tamanho maior que 2.048 caracteres', () => {
     const oversized = {
       linkedin: `https://www.linkedin.com/in/${'a'.repeat(MAX_URL_LENGTH)}`,
@@ -89,9 +118,9 @@ describe('AccountSocials — Validação e Normalização de Presença Digital',
 
   it('deve rejeitar valores que não sejam strings em tempo de execução', () => {
     const invalidTypes = {
-      linkedin: 123456 as any,
-      twitter: { url: 'https://x.com/sandro' } as any,
-      facebook: true as any,
+      linkedin: 123456,
+      twitter: { url: 'https://x.com/sandro' },
+      facebook: true,
     };
 
     const { errors } = normalizeSocialLinks(invalidTypes);
@@ -111,7 +140,7 @@ describe('AccountSocials — Validação e Normalização de Presença Digital',
   });
 
   it('deve contabilizar o tamanho em bytes UTF-8 para caracteres multibyte', () => {
-    // 1000 caracteres de emoji (4 bytes cada = 4000 bytes > 2048)
+    // 600 emojis (4 bytes cada = 2400 bytes > 2048)
     const multibyteOversized = {
       linkedin: `https://www.linkedin.com/in/${'🌐'.repeat(600)}`,
     };
@@ -120,11 +149,34 @@ describe('AccountSocials — Validação e Normalização de Presença Digital',
     expect(errors.linkedin).toContain('ultrapassa o tamanho permitido');
   });
 
+  it('getSafeExternalSocialUrl deve retornar apenas URL HTTPS válida e com perfil', () => {
+    expect(getSafeExternalSocialUrl('linkedin', 'https://www.linkedin.com/in/sandro-dev')).toBe(
+      'https://www.linkedin.com/in/sandro-dev'
+    );
+    expect(getSafeExternalSocialUrl('instagram', 'https://www.instagram.com/')).toBeNull();
+    expect(getSafeExternalSocialUrl('twitter', 'http://x.com/sandro')).toBeNull();
+    expect(getSafeExternalSocialUrl('facebook', 'javascript:alert(1)')).toBeNull();
+    expect(getSafeExternalSocialUrl('linkedin', '')).toBeNull();
+    expect(getSafeExternalSocialUrl('linkedin', null)).toBeNull();
+  });
+
   it('ALLOWED_HOSTS deve conter domínios legítimos de cada plataforma', () => {
     expect(ALLOWED_HOSTS.linkedin).toContain('linkedin.com');
     expect(ALLOWED_HOSTS.twitter).toContain('x.com');
     expect(ALLOWED_HOSTS.twitter).toContain('twitter.com');
     expect(ALLOWED_HOSTS.instagram).toContain('instagram.com');
     expect(ALLOWED_HOSTS.facebook).toContain('facebook.com');
+  });
+
+  it('guarda estática em account-socials.tsx deve garantir zero @edition, zero hex, zero palette.mode e rel noopener noreferrer', () => {
+    const source = fs.readFileSync(
+      path.join(process.cwd(), 'src/sections/account/account-socials.tsx'),
+      'utf-8'
+    );
+
+    expect(source).not.toContain('@edition');
+    expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(source).not.toContain('palette.mode');
+    expect(source).toContain("rel: 'noopener noreferrer'");
   });
 });

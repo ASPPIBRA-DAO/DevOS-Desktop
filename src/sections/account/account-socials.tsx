@@ -1,10 +1,20 @@
+import type {
+  SocialField,
+  SocialLinks,
+  SaveSocialLinks,
+  SocialFormValues,
+  SocialFieldConfig,
+} from './account-socials-helpers';
+
 import React, { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 
 import Card from '@mui/material/Card';
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
+import Tooltip from '@mui/material/Tooltip';
+import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import InputAdornment from '@mui/material/InputAdornment';
 
@@ -12,157 +22,44 @@ import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
 import { Form, Field } from 'src/shared/components/hook-form';
 
+import {
+  ALLOWED_HOSTS,
+  SOCIAL_FIELDS,
+  MAX_URL_LENGTH,
+  createDefaultValues,
+  normalizeSocialLinks,
+  getSafeExternalSocialUrl,
+} from './account-socials-helpers';
+
+export type { SocialField, SocialLinks, SaveSocialLinks, SocialFormValues, SocialFieldConfig };
+export {
+  ALLOWED_HOSTS,
+  SOCIAL_FIELDS,
+  MAX_URL_LENGTH,
+  createDefaultValues,
+  normalizeSocialLinks,
+  getSafeExternalSocialUrl,
+};
+
 // ----------------------------------------------------------------------
-
-export type SocialField = 'facebook' | 'instagram' | 'linkedin' | 'twitter';
-
-export type SocialLinks = Partial<Record<SocialField, string | null>>;
-
-export type SocialFormValues = Record<SocialField, string>;
-
-export type SaveSocialLinks = (links: SocialFormValues) => Promise<void> | void;
 
 type Props = {
   socialLinks?: SocialLinks | null;
   onSave?: SaveSocialLinks;
   canSave?: boolean;
-};
-
-type SocialFieldConfig = {
-  name: SocialField;
-  label: string;
-  icon: string;
-  color: string;
+  isVaultLocked?: boolean;
+  isActive?: boolean;
 };
 
 // ----------------------------------------------------------------------
 
-export const SOCIAL_FIELDS = [
-  {
-    name: 'linkedin',
-    label: 'LinkedIn',
-    icon: 'socials:linkedin',
-    color: 'var(--palette-info-main)',
-  },
-  {
-    name: 'twitter',
-    label: 'X / Twitter',
-    icon: 'socials:twitter',
-    color: 'text.primary',
-  },
-  {
-    name: 'instagram',
-    label: 'Instagram',
-    icon: 'socials:instagram',
-    color: 'var(--palette-error-main)',
-  },
-  {
-    name: 'facebook',
-    label: 'Facebook',
-    icon: 'socials:facebook',
-    color: 'var(--palette-info-dark)',
-  },
-] as const satisfies readonly SocialFieldConfig[];
-
-// ----------------------------------------------------------------------
-
-export const ALLOWED_HOSTS: Record<SocialField, readonly string[]> = {
-  facebook: ['facebook.com', 'www.facebook.com', 'm.facebook.com', 'fb.com', 'www.fb.com'],
-  instagram: ['instagram.com', 'www.instagram.com'],
-  linkedin: ['linkedin.com', 'www.linkedin.com'],
-  twitter: ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com'],
-};
-
-export const MAX_URL_LENGTH = 2048;
-
-// ----------------------------------------------------------------------
-
-function safeString(value: unknown): string {
-  return typeof value === 'string' ? value : '';
-}
-
-// ----------------------------------------------------------------------
-
-export function createDefaultValues(socialLinks?: SocialLinks | null): SocialFormValues {
-  return {
-    facebook: safeString(socialLinks?.facebook),
-    instagram: safeString(socialLinks?.instagram),
-    linkedin: safeString(socialLinks?.linkedin),
-    twitter: safeString(socialLinks?.twitter),
-  };
-}
-
-// ----------------------------------------------------------------------
-
-export function normalizeSocialLinks(
-  input: Partial<Record<SocialField, unknown>>
-): {
-  values: SocialFormValues;
-  errors: Partial<Record<SocialField, string>>;
-} {
-  const values: SocialFormValues = {
-    facebook: '',
-    instagram: '',
-    linkedin: '',
-    twitter: '',
-  };
-  const errors: Partial<Record<SocialField, string>> = {};
-
-  for (const field of SOCIAL_FIELDS) {
-    const { name } = field;
-    const candidate = input[name];
-
-    if (candidate === undefined || candidate === null) {
-      values[name] = '';
-      continue;
-    }
-
-    if (typeof candidate !== 'string') {
-      errors[name] = 'O valor informado deve ser um texto válido.';
-      continue;
-    }
-
-    const rawValue = candidate.trim();
-
-    // Campos opcionais podem permanecer vazios
-    if (!rawValue) {
-      values[name] = '';
-      continue;
-    }
-
-    const urlByteLength = new TextEncoder().encode(rawValue).byteLength;
-    if (urlByteLength > MAX_URL_LENGTH) {
-      errors[name] = 'A URL ultrapassa o tamanho permitido de 2.048 bytes.';
-      continue;
-    }
-
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(rawValue);
-    } catch {
-      errors[name] = 'Informe uma URL válida, incluindo https://.';
-      continue;
-    }
-
-    const validProtocol = parsedUrl.protocol === 'https:';
-    const validHost = ALLOWED_HOSTS[name].includes(parsedUrl.hostname.toLowerCase());
-    const hasCredentials = Boolean(parsedUrl.username) || Boolean(parsedUrl.password);
-    const hasCustomPort = Boolean(parsedUrl.port);
-
-    if (!validProtocol || !validHost || hasCredentials || hasCustomPort) {
-      errors[name] = 'Informe uma URL HTTPS válida da plataforma correspondente.';
-      continue;
-    }
-
-    values[name] = parsedUrl.href;
-  }
-
-  return { values, errors };
-}
-
-// ----------------------------------------------------------------------
-
-export function AccountSocials({ socialLinks, onSave, canSave = true }: Props) {
+export function AccountSocials({
+  socialLinks,
+  onSave,
+  canSave = true,
+  isVaultLocked = false,
+  isActive = true,
+}: Props) {
   const methods = useForm<SocialFormValues>({
     defaultValues: createDefaultValues(socialLinks),
     mode: 'onBlur',
@@ -171,6 +68,8 @@ export function AccountSocials({ socialLinks, onSave, canSave = true }: Props) {
   const {
     handleSubmit,
     reset,
+    control,
+    setValue,
     clearErrors,
     setError,
     formState: { isSubmitting, dirtyFields },
@@ -181,7 +80,9 @@ export function AccountSocials({ socialLinks, onSave, canSave = true }: Props) {
   const linkedin = socialLinks?.linkedin;
   const twitter = socialLinks?.twitter;
 
+  const watchedValues = useWatch({ control });
   const hasUnsavedChanges = Object.keys(dirtyFields).length > 0;
+  const isEditable = canSave && !isVaultLocked && !isSubmitting;
 
   // Sincroniza os valores quando as propriedades externas mudarem, preservando campos modificados
   useEffect(() => {
@@ -198,7 +99,46 @@ export function AccountSocials({ socialLinks, onSave, canSave = true }: Props) {
     );
   }, [reset, facebook, instagram, linkedin, twitter]);
 
+  // Limpa erros e descarta alterações não salvas ao trancar o cofre ou sair da aba
+  useEffect(() => {
+    if (isVaultLocked || !isActive) {
+      clearErrors();
+      reset(
+        createDefaultValues({
+          facebook,
+          instagram,
+          linkedin,
+          twitter,
+        })
+      );
+    }
+  }, [isVaultLocked, isActive, clearErrors, reset, facebook, instagram, linkedin, twitter]);
+
+  const handleClearField = (fieldName: SocialField) => {
+    if (!isEditable) return;
+    setValue(fieldName, '', { shouldDirty: true, shouldTouch: true });
+    clearErrors(fieldName);
+  };
+
+  const handleDiscard = () => {
+    clearErrors();
+    reset(
+      createDefaultValues({
+        facebook,
+        instagram,
+        linkedin,
+        twitter,
+      })
+    );
+    toast.info('Alterações não salvas descartadas.');
+  };
+
   const onSubmit = handleSubmit(async (submittedValues) => {
+    if (isVaultLocked) {
+      toast.error('O cofre está bloqueado. Desbloqueie a sessão antes de salvar.');
+      return;
+    }
+
     clearErrors();
 
     const { values, errors } = normalizeSocialLinks(submittedValues);
@@ -241,49 +181,133 @@ export function AccountSocials({ socialLinks, onSave, canSave = true }: Props) {
           Presença Digital
         </Typography>
         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
-          Conecte seus perfis profissionais para exibição no diretório institucional.
+          Conecte seus perfis profissionais (apenas URLs HTTPS oficiais com caminho de perfil) para
+          exibição no diretório institucional.
         </Typography>
 
-        {!onSave && (
+        {isVaultLocked && (
+          <Alert severity="warning" sx={{ mb: 3 }}>
+            O cofre criptográfico está bloqueado. Desbloqueie sua sessão com a chave mestre para
+            editar ou remover seus links de redes sociais.
+          </Alert>
+        )}
+
+        {!onSave && !isVaultLocked && (
           <Alert severity="warning" sx={{ mb: 3 }}>
             O serviço de salvamento ainda não está conectado. Os dados não poderão ser persistidos até
             que a integração com a API seja configurada.
           </Alert>
         )}
 
-        {hasUnsavedChanges && (
+        {hasUnsavedChanges && !isVaultLocked && (
           <Alert severity="info" sx={{ mb: 3 }}>
             Existem alterações ainda não salvas no formulário.
           </Alert>
         )}
 
         <Stack spacing={3}>
-          {SOCIAL_FIELDS.map((field) => (
-            <Field.Text
-              key={field.name}
-              name={field.name}
-              label={field.label}
-              type="url"
-              autoComplete="url"
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <Iconify width={22} icon={field.icon} sx={{ color: field.color }} />
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
-          ))}
+          {SOCIAL_FIELDS.map((field) => {
+            const currentValue = watchedValues[field.name] ?? '';
+            const safeExternalUrl = getSafeExternalSocialUrl(field.name, currentValue);
+
+            return (
+              <Field.Text
+                key={field.name}
+                name={field.name}
+                label={field.label}
+                placeholder={field.placeholder}
+                type="url"
+                autoComplete="url"
+                disabled={!isEditable}
+                slotProps={{
+                  htmlInput: {
+                    spellCheck: false,
+                    autoCorrect: 'off',
+                    autoCapitalize: 'none',
+                  },
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Iconify width={22} icon={field.icon} sx={{ color: field.color }} />
+                      </InputAdornment>
+                    ),
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <Stack direction="row" spacing={0.25}>
+                          {currentValue.trim().length > 0 && (
+                            <Tooltip title={`Limpar ${field.label}`} arrow>
+                              <span>
+                                <IconButton
+                                  type="button"
+                                  size="small"
+                                  disabled={!isEditable}
+                                  aria-label={`Limpar ${field.label}`}
+                                  onClick={() => handleClearField(field.name)}
+                                >
+                                  <Iconify icon="solar:close-circle-bold-duotone" width={18} />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                          )}
+
+                          <Tooltip
+                            title={
+                              safeExternalUrl
+                                ? `Abrir ${field.label} em nova aba`
+                                : `Informe uma URL HTTPS válida de ${field.label}`
+                            }
+                            arrow
+                          >
+                            <span>
+                              <IconButton
+                                component={safeExternalUrl ? 'a' : 'button'}
+                                {...(safeExternalUrl
+                                  ? {
+                                      href: safeExternalUrl,
+                                      target: '_blank',
+                                      rel: 'noopener noreferrer',
+                                    }
+                                  : { type: 'button', disabled: true })}
+                                edge="end"
+                                size="small"
+                                aria-label={`Abrir ${field.label}`}
+                              >
+                                <Iconify icon="solar:link-bold-duotone" width={18} />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        </Stack>
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+              />
+            );
+          })}
         </Stack>
 
-        <Stack direction="row" sx={{ justifyContent: 'flex-end', mt: 4 }}>
+        <Stack direction="row" spacing={2} sx={{ justifyContent: 'flex-end', mt: 4 }}>
+          {hasUnsavedChanges && !isVaultLocked && (
+            <Button
+              type="button"
+              variant="outlined"
+              color="inherit"
+              size="large"
+              disabled={isSubmitting}
+              startIcon={<Iconify icon="solar:restart-bold-duotone" />}
+              onClick={handleDiscard}
+              sx={{ fontWeight: 700 }}
+            >
+              Descartar
+            </Button>
+          )}
+
           <Button
             type="submit"
             variant="contained"
-            disabled={isSubmitting || !onSave || !canSave}
+            disabled={!isEditable || !onSave || !hasUnsavedChanges}
             size="large"
+            startIcon={<Iconify icon="solar:diskette-bold-duotone" />}
             sx={{ px: 4, fontWeight: 800 }}
           >
             {isSubmitting ? 'Salvando...' : 'Salvar Redes'}

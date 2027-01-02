@@ -130,6 +130,7 @@ export function UserProfileView() {
         avatarUrl={accountUser.photoURL || undefined}
         coverUrl={accountUser.coverURL || undefined}
         currentTab={currentTab}
+        canEditMedia={canSaveProfile}
         onChangeTab={handleChangeTab}
         onUpdateAvatar={handleUpdateAvatar}
         onUpdateCover={handleUpdateCover}
@@ -154,6 +155,8 @@ export function UserProfileView() {
             socialLinks={accountUser.socialLinks}
             onSave={handleSaveSocials}
             canSave={canSaveProfile}
+            isVaultLocked={isVaultLocked}
+            isActive={currentTab === 'socials'}
           />
         )}
       </Box>

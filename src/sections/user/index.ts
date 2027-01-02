@@ -7,4 +7,5 @@ export * from './profile-post-item';
 export * from './profile-post-input';
 export * from './profile-follow-info';
 export * from './profile-social-info';
+export * from './profile-media-helpers';
 export * from './view/user-profile-view';

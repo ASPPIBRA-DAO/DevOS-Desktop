@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Tab from '@mui/material/Tab';
@@ -13,10 +13,16 @@ import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
 import { UserAvatar } from 'src/shared/components/user-avatar';
 
+import { getNativeLiquidGlassStyle, getNativeLiquidGlassClassName } from 'src/theme/native';
+
 import {
-  getNativeLiquidGlassStyle,
-  getNativeLiquidGlassClassName,
-} from 'src/theme/native';
+  MAX_COVER_DIMENSION,
+  MAX_AVATAR_DIMENSION,
+  isSanitizedRasterDataUrl,
+  validateProfileImageFile,
+  sanitizeCoverBackgroundUrl,
+  ALLOWED_PROFILE_IMAGE_ACCEPT,
+} from './profile-media-helpers';
 
 // ----------------------------------------------------------------------
 
@@ -30,29 +36,17 @@ type Props = {
   avatarUrl?: string;
   coverUrl?: string;
   currentTab: string;
+  canEditMedia?: boolean;
   onChangeTab: (event: React.SyntheticEvent, newValue: string) => void;
   onUpdateAvatar?: (url: string) => Promise<void> | void;
   onUpdateCover?: (url: string) => Promise<void> | void;
 };
 
-const MAX_UPLOAD_IMAGE_BYTES = 25 * 1024 * 1024;
-
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result);
-      } else {
-        reject(new Error('Falha ao converter imagem.'));
-      }
-    };
-    reader.onerror = () => reject(new Error('Falha ao ler arquivo de imagem.'));
-    reader.readAsDataURL(file);
-  });
-}
-
-async function fileToDurableImageDataUrl(
+/**
+ * Re-encoda imagens raster via `<canvas>` para remover 100% de metadados EXIF/GPS/XMP/ICC.
+ * Fail-closed: nunca retorna os bytes originais do arquivo se qualquer etapa falhar.
+ */
+async function fileToExifStrippedDataUrl(
   file: File,
   maxDimension: number,
   quality = 0.86
@@ -63,14 +57,14 @@ async function fileToDurableImageDataUrl(
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const element = new Image();
       element.onload = () => resolve(element);
-      element.onerror = () => reject(new Error('Imagem inválida.'));
+      element.onerror = () => reject(new Error('Não foi possível decodificar a imagem selecionada.'));
       element.src = objectUrl;
     });
 
     const naturalW = img.naturalWidth || img.width;
     const naturalH = img.naturalHeight || img.height;
-    if (!naturalW || !naturalH) {
-      return await readFileAsDataUrl(file);
+    if (!Number.isFinite(naturalW) || !Number.isFinite(naturalH) || naturalW <= 0 || naturalH <= 0) {
+      throw new Error('As dimensões da imagem selecionada são inválidas.');
     }
 
     const scale = Math.min(1, maxDimension / Math.max(naturalW, naturalH));
@@ -83,15 +77,22 @@ async function fileToDurableImageDataUrl(
 
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      return await readFileAsDataUrl(file);
+      throw new Error('Não foi possível inicializar o canvas para higienizar a imagem.');
     }
 
     ctx.drawImage(img, 0, 0, targetW, targetH);
+
     const webpUrl = canvas.toDataURL('image/webp', quality);
-    if (webpUrl.startsWith('data:image/')) {
+    if (isSanitizedRasterDataUrl(webpUrl)) {
       return webpUrl;
     }
-    return canvas.toDataURL('image/png');
+
+    const pngUrl = canvas.toDataURL('image/png');
+    if (isSanitizedRasterDataUrl(pngUrl)) {
+      return pngUrl;
+    }
+
+    throw new Error('Falha ao gerar imagem raster sanitizada sem metadados EXIF.');
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
@@ -112,65 +113,83 @@ export function ProfileCover({
   avatarUrl,
   coverUrl,
   currentTab,
+  canEditMedia = true,
   onChangeTab,
   onUpdateAvatar,
   onUpdateCover,
 }: Props) {
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  const safeCoverUrl = sanitizeCoverBackgroundUrl(coverUrl);
+  const isCoverDisabled = !canEditMedia || uploadingCover;
+  const isAvatarDisabled = !canEditMedia || uploadingAvatar;
+
   const handleCoverChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file) {
-      return;
-    }
-    if (!file.type.startsWith('image/')) {
-      toast.error('Selecione um arquivo de imagem válido.');
-      return;
-    }
-    if (file.size > MAX_UPLOAD_IMAGE_BYTES) {
-      toast.error('A imagem excede o limite de 25 MB.');
+    if (!file || isCoverDisabled) {
       return;
     }
 
+    const validation = validateProfileImageFile(file);
+    if (!validation.ok) {
+      toast.error(validation.error);
+      return;
+    }
+
+    setUploadingCover(true);
     try {
-      const durableUrl = await fileToDurableImageDataUrl(file, 1600, 0.86);
-      await onUpdateCover?.(durableUrl);
-      toast.success('Foto de capa atualizada!');
+      const sanitizedUrl = await fileToExifStrippedDataUrl(file, MAX_COVER_DIMENSION, 0.86);
+      await onUpdateCover?.(sanitizedUrl);
+      toast.success('Foto de capa atualizada sem metadados EXIF!');
     } catch (err: unknown) {
       const message =
         err instanceof Error && err.message
           ? err.message
           : 'Não foi possível processar a imagem selecionada.';
       toast.error(message);
+    } finally {
+      setUploadingCover(false);
     }
   };
 
   const handleAvatarChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file) {
-      return;
-    }
-    if (!file.type.startsWith('image/')) {
-      toast.error('Selecione um arquivo de imagem válido.');
-      return;
-    }
-    if (file.size > MAX_UPLOAD_IMAGE_BYTES) {
-      toast.error('A imagem excede o limite de 25 MB.');
+    if (!file || isAvatarDisabled) {
       return;
     }
 
+    const validation = validateProfileImageFile(file);
+    if (!validation.ok) {
+      toast.error(validation.error);
+      return;
+    }
+
+    setUploadingAvatar(true);
     try {
-      const durableUrl = await fileToDurableImageDataUrl(file, 512, 0.88);
-      await onUpdateAvatar?.(durableUrl);
-      toast.success('Foto de perfil atualizada!');
+      const sanitizedUrl = await fileToExifStrippedDataUrl(file, MAX_AVATAR_DIMENSION, 0.88);
+      await onUpdateAvatar?.(sanitizedUrl);
+      toast.success('Foto de perfil atualizada sem metadados EXIF!');
     } catch (err: unknown) {
       const message =
         err instanceof Error && err.message
           ? err.message
           : 'Não foi possível processar a foto selecionada.';
       toast.error(message);
+    } finally {
+      setUploadingAvatar(false);
     }
   };
+
+  const coverTooltipTitle = !canEditMedia
+    ? 'Desbloqueie o cofre para alterar a foto de capa'
+    : 'Trocar capa (EXIF/GPS removidos automaticamente; SVG bloqueado)';
+
+  const avatarTooltipTitle = !canEditMedia
+    ? 'Desbloqueie o cofre para alterar a foto de perfil'
+    : 'Alterar foto de perfil (EXIF/GPS removidos automaticamente; SVG bloqueado)';
 
   return (
     <Card
@@ -188,7 +207,7 @@ export function ProfileCover({
         },
       }}
     >
-      {/* Imagem de Capa Panorâmica com Fallback Padrão */}
+      {/* Imagem de Capa Panorâmica Sanitizada com Fallback Padrão */}
       <Box
         sx={{
           position: 'absolute',
@@ -196,7 +215,7 @@ export function ProfileCover({
           left: 0,
           right: 0,
           bottom: 0,
-          background: `url(${coverUrl || '/banner-falback.jpeg'}) center center / cover no-repeat`,
+          background: `url("${safeCoverUrl}") center center / cover no-repeat`,
           '&::after': {
             content: '""',
             position: 'absolute',
@@ -211,39 +230,56 @@ export function ProfileCover({
       />
 
       {/* Botão de Trocar Capa Diretamente no Banner (Obsidiana V1) */}
-      <IconButton
-        component="label"
-        size="small"
-        className={getNativeLiquidGlassClassName({
-          variant: 'obsidian',
-          relief: 'elevated',
-          polished: true,
-        })}
-        style={getNativeLiquidGlassStyle({
-          variant: 'obsidian',
-          relief: 'elevated',
-          polished: true,
-          borderRadius: 10,
-          borderWidth: 1.25,
-          rimGap: 3,
-        })}
-        sx={{
-          position: 'absolute',
-          top: { xs: 14, md: 20 },
-          right: { xs: 20, md: 24 },
-          zIndex: 10,
-          color: 'var(--palette-grey-200)',
-          px: 1.5,
-          py: 0.65,
-          gap: 0.8,
-        }}
-      >
-        <Iconify icon="solar:camera-add-bold-duotone" width={17} />
-        <Typography variant="caption" sx={{ fontWeight: 700, color: 'inherit' }}>
-          Trocar Capa
-        </Typography>
-        <input type="file" hidden accept="image/*" onChange={handleCoverChange} />
-      </IconButton>
+      <Tooltip title={coverTooltipTitle} arrow placement="left">
+        <Box
+          component="span"
+          sx={{
+            position: 'absolute',
+            top: { xs: 14, md: 20 },
+            right: { xs: 20, md: 24 },
+            zIndex: 10,
+          }}
+        >
+          <IconButton
+            component="label"
+            size="small"
+            disabled={isCoverDisabled}
+            className={getNativeLiquidGlassClassName({
+              variant: 'obsidian',
+              relief: 'elevated',
+              polished: true,
+            })}
+            style={getNativeLiquidGlassStyle({
+              variant: 'obsidian',
+              relief: 'elevated',
+              polished: true,
+              borderRadius: 10,
+              borderWidth: 1.25,
+              rimGap: 3,
+            })}
+            sx={{
+              color: 'var(--palette-grey-200)',
+              px: 1.5,
+              py: 0.65,
+              gap: 0.8,
+            }}
+          >
+            <Iconify icon="solar:camera-add-bold-duotone" width={17} />
+            <Typography variant="caption" sx={{ fontWeight: 700, color: 'inherit' }}>
+              {uploadingCover ? 'Processando...' : 'Trocar Capa'}
+            </Typography>
+            <input
+              type="file"
+              hidden
+              disabled={isCoverDisabled}
+              accept={ALLOWED_PROFILE_IMAGE_ACCEPT}
+              onChange={(event) => {
+                void handleCoverChange(event);
+              }}
+            />
+          </IconButton>
+        </Box>
+      </Tooltip>
 
       {/* Conteúdo Sobreposto: Avatar + Nome + Tabs */}
       <Stack
@@ -269,30 +305,41 @@ export function ProfileCover({
           <Box sx={{ position: 'relative' }}>
             <UserAvatar src={avatarUrl} name={name} size="hero" ring="glass" />
 
-            <Tooltip title="Alterar foto de perfil" arrow>
-              <IconButton
-                component="label"
-                size="small"
-                sx={{
-                  position: 'absolute',
-                  bottom: 0,
-                  right: 0,
-                  bgcolor: 'var(--palette-grey-800)',
-                  color: 'var(--palette-primary-light)',
-                  boxShadow: '0 4px 14px rgba(var(--palette-common-blackChannel) / 0.55)',
-                  border: '1.5px solid rgba(var(--palette-primary-mainChannel) / 0.55)',
-                  '&:hover': {
-                    bgcolor: 'var(--palette-primary-light)',
-                    color: 'var(--palette-grey-800)',
-                    borderColor: 'var(--palette-primary-light)',
-                  },
-                  width: 30,
-                  height: 30,
-                }}
-              >
-                <Iconify icon="solar:camera-bold-duotone" width={15} />
-                <input type="file" hidden accept="image/*" onChange={handleAvatarChange} />
-              </IconButton>
+            <Tooltip title={avatarTooltipTitle} arrow>
+              <Box component="span">
+                <IconButton
+                  component="label"
+                  size="small"
+                  disabled={isAvatarDisabled}
+                  sx={{
+                    position: 'absolute',
+                    bottom: 0,
+                    right: 0,
+                    bgcolor: 'var(--palette-grey-800)',
+                    color: 'var(--palette-primary-light)',
+                    boxShadow: '0 4px 14px rgba(var(--palette-common-blackChannel) / 0.55)',
+                    border: '1.5px solid rgba(var(--palette-primary-mainChannel) / 0.55)',
+                    '&:hover': {
+                      bgcolor: 'var(--palette-primary-light)',
+                      color: 'var(--palette-grey-800)',
+                      borderColor: 'var(--palette-primary-light)',
+                    },
+                    width: 30,
+                    height: 30,
+                  }}
+                >
+                  <Iconify icon="solar:camera-bold-duotone" width={15} />
+                  <input
+                    type="file"
+                    hidden
+                    disabled={isAvatarDisabled}
+                    accept={ALLOWED_PROFILE_IMAGE_ACCEPT}
+                    onChange={(event) => {
+                      void handleAvatarChange(event);
+                    }}
+                  />
+                </IconButton>
+              </Box>
             </Tooltip>
           </Box>
 
