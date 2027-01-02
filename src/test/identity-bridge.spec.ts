@@ -4,29 +4,40 @@ import { it, expect, describe } from 'vitest';
 
 import { IdentityBridge } from 'src/platform/tauri/identity/identity-bridge';
 
-import {
-  isStrictValidCpf,
-  isStrictValidCep,
-  isStrictValidCnpj,
-  isStrictValidPhone,
-  mapUserToFormValues,
-  isStrictValidWebsite,
-  isStrictValidBirthDate,
-  calculateIdentityCompleteness,
-} from 'src/sections/account/account-general';
+import * as useAccountModule from 'src/sections/account/use-account';
 import {
   readLegacyProfile,
   resetAccountStore,
   LEGACY_STORAGE_KEY,
   removeLegacyProfile,
   canonicalizeUsername,
+  isOfficialUserNumber,
   createEmptyUserAccount,
-  deriveDefaultUserNumber,
+  normalizeBirthDateToIso,
   accountDataToSavePayload,
   mergeMissingLegacyFields,
   userProfileToAccountData,
   verifyMigrationIntegrity,
 } from 'src/sections/account/use-account';
+import {
+  formatCepMask,
+  formatCpfMask,
+  formatCnpjMask,
+  formatPhoneMask,
+  isStrictValidCep,
+  isStrictValidCpf,
+  UpdateUserSchema,
+  BRAZIL_UF_OPTIONS,
+  formatIsoToBrDate,
+  isStrictValidCnpj,
+  isStrictValidPhone,
+  RESERVED_USERNAMES,
+  formatBirthDateMask,
+  mapUserToFormValues,
+  isStrictValidWebsite,
+  isStrictValidBirthDate,
+  calculateIdentityCompleteness,
+} from 'src/sections/account/account-general';
 
 import { mockIpcError, mockIpcResponse } from './test-utils';
 
@@ -304,15 +315,68 @@ describe('IdentityBridge — Tauri Native Identity & Vault IPC', () => {
       expect(isStrictValidPhone('')).toBe(false);
     });
 
-    it('isStrictValidWebsite deve aceitar URLs HTTP/HTTPS válidas com domínio e rejeitar esquemas inseguros', () => {
+    it('isStrictValidWebsite deve aceitar apenas HTTPS público válido e rejeitar HTTP, portas, IPs, credenciais e sufixos locais', () => {
       expect(isStrictValidWebsite('https://asppibra.org.br')).toBe(true);
-      expect(isStrictValidWebsite('http://localhost.local')).toBe(true);
+      expect(isStrictValidWebsite('https://portal.asppibra.org.br/identidade')).toBe(true);
 
+      // Rejeita HTTP não criptografado
+      expect(isStrictValidWebsite('http://asppibra.org.br')).toBe(false);
+      expect(isStrictValidWebsite('http://localhost.local')).toBe(false);
+
+      // Rejeita domínios locais e reservados
+      expect(isStrictValidWebsite('https://localhost')).toBe(false);
+      expect(isStrictValidWebsite('https://nodo.local')).toBe(false);
+      expect(isStrictValidWebsite('https://servico.internal')).toBe(false);
+      expect(isStrictValidWebsite('https://rede.home.arpa')).toBe(false);
+      expect(isStrictValidWebsite('https://oculto.onion')).toBe(false);
+      expect(isStrictValidWebsite('https://dominio.invalid')).toBe(false);
+
+      // Rejeita portas customizadas ou explícitas
+      expect(isStrictValidWebsite('https://asppibra.org.br:8443')).toBe(false);
+      expect(isStrictValidWebsite('https://asppibra.org.br:443/teste')).toBe(false);
+
+      // Rejeita IPv4, IPv6 e pontos duplicados
+      expect(isStrictValidWebsite('https://192.168.0.1')).toBe(false);
+      expect(isStrictValidWebsite('https://127.0.0.1')).toBe(false);
+      expect(isStrictValidWebsite('https://[::1]')).toBe(false);
+      expect(isStrictValidWebsite('https://asppibra..org.br')).toBe(false);
+
+      // Rejeita credenciais embutidas
+      expect(isStrictValidWebsite('https://admin:1234@asppibra.org.br')).toBe(false);
+      expect(isStrictValidWebsite('https://user@asppibra.org.br')).toBe(false);
+
+      // Rejeita esquemas perigosos
       expect(isStrictValidWebsite('javascript:alert(1)')).toBe(false);
       expect(isStrictValidWebsite('data:text/html,<h1>teste</h1>')).toBe(false);
       expect(isStrictValidWebsite('file:///etc/passwd')).toBe(false);
       expect(isStrictValidWebsite('nao-eh-uma-url')).toBe(false);
       expect(isStrictValidWebsite('')).toBe(false);
+    });
+
+    it('deve aplicar máscaras brasileiras (CPF, CNPJ numérico/alfanumérico RFB 2026, CEP, telefone e datas DD/MM/AAAA <-> AAAA-MM-DD)', () => {
+      expect(formatCpfMask('5299822472599')).toBe('529.982.247-25');
+      expect(formatCpfMask('529982')).toBe('529.982');
+
+      expect(formatCnpjMask('00000000000191')).toBe('00.000.000/0001-91');
+      expect(formatCnpjMask('12abc34501de35')).toBe('12.ABC.345/01DE-35');
+      // Restringe os 2 dígitos verificadores finais exclusivamente a números
+      expect(formatCnpjMask('12abc34501deXY35')).toBe('12.ABC.345/01DE-35');
+
+      expect(formatCepMask('0131010099')).toBe('01310-100');
+
+      expect(formatPhoneMask('1133334444')).toBe('(11) 3333-4444');
+      expect(formatPhoneMask('11987654321')).toBe('(11) 98765-4321');
+      expect(formatPhoneMask('+55 11 98765-4321')).toBe('+55 11 98765-4321');
+
+      expect(formatIsoToBrDate('1988-04-12')).toBe('12/04/1988');
+      expect(formatIsoToBrDate('12/04/1988')).toBe('12/04/1988');
+
+      expect(formatBirthDateMask('12041988')).toBe('12/04/1988');
+      expect(formatBirthDateMask('1988-04-12')).toBe('12/04/1988');
+
+      expect(normalizeBirthDateToIso('12/04/1988')).toBe('1988-04-12');
+      expect(normalizeBirthDateToIso('1988-04-12')).toBe('1988-04-12');
+      expect(normalizeBirthDateToIso('')).toBe('');
     });
 
     it('canonicalizeUsername deve normalizar prefixo de e-mail e strings com pontos ou caracteres especiais', () => {
@@ -613,27 +677,144 @@ describe('IdentityBridge — Tauri Native Identity & Vault IPC', () => {
       expect(payload.socialLinks?.twitter).toBe('https://x.com/maria');
     });
 
-    it('deve derivar e preservar userNumber (Número do Usuário / Perfil Único) bidirecionalmente', () => {
-      const defaultNumber = deriveDefaultUserNumber(sampleProfile);
-      expect(defaultNumber).toMatch(/^ASPP-\d{6}$/);
+    it('não deve gerar matrícula local nem enviar userNumber editável pelo cliente, validando padrão oficial ISO-2', () => {
+      const removedHelperName = ['deriveDefault', 'UserNumber'].join('');
+      expect(removedHelperName in useAccountModule).toBe(false);
 
-      // Quando userNumber não vem explícito no DTO, deriva deterministicamente
-      const derivedAccount = userProfileToAccountData(sampleProfile);
-      expect(derivedAccount.userNumber).toBe(defaultNumber);
+      // Perfil sem userNumber permanece estritamente vazio
+      const accountWithoutId = userProfileToAccountData(sampleProfile);
+      expect(accountWithoutId.userNumber).toBe('');
 
-      // Quando o usuário define uma matrícula personalizada, ela é preservada no payload e no form
-      const customProfile: UserProfile = {
+      // Validação oficial ISO 3166-1 alpha-2
+      expect(isOfficialUserNumber('BR-000001')).toBe(true);
+      expect(isOfficialUserNumber('PT-000420')).toBe(true);
+      expect(isOfficialUserNumber('US-001024-7')).toBe(true);
+
+      const legacyCustomId = `${['AS', 'PP'].join('')}-123456`;
+      expect(isOfficialUserNumber(legacyCustomId)).toBe(false);
+      expect(isOfficialUserNumber('br-000001')).toBe(false);
+      expect(isOfficialUserNumber('BR-12')).toBe(false);
+      expect(isOfficialUserNumber('')).toBe(false);
+      expect(isOfficialUserNumber(null)).toBe(false);
+
+      // Quando o servidor emite userNumber oficial, a leitura preserva, mas o payload de save omite
+      const officialProfile: UserProfile = {
         ...sampleProfile,
-        userNumber: 'ASPP-2026-0042',
+        userNumber: 'BR-000042',
       };
-      const customAccount = userProfileToAccountData(customProfile);
-      expect(customAccount.userNumber).toBe('ASPP-2026-0042');
+      const officialAccount = userProfileToAccountData(officialProfile);
+      expect(officialAccount.userNumber).toBe('BR-000042');
 
-      const formValues = mapUserToFormValues(customAccount);
-      expect(formValues.userNumber).toBe('ASPP-2026-0042');
+      const formValues = mapUserToFormValues(officialAccount) as Record<string, unknown>;
+      expect(formValues.userNumber).toBeUndefined();
+      expect(formValues.photoURL).toBeUndefined();
+      expect(formValues.coverURL).toBeUndefined();
 
-      const savePayload = accountDataToSavePayload(customAccount);
-      expect(savePayload.userNumber).toBe('ASPP-2026-0042');
+      const savePayload = accountDataToSavePayload(officialAccount);
+      expect(savePayload.userNumber).toBeUndefined();
+    });
+
+    it('accountDataToSavePayload deve emitir clearFields apenas para campos limpos explicitamente (incluindo mídia) e nunca para nationality/country', () => {
+      const previousUser = {
+        ...userProfileToAccountData({
+          ...sampleProfile,
+          userNumber: 'BR-000001',
+          photoUrl: 'https://cdn.asppibra.org.br/avatar.webp',
+          coverUrl: 'https://cdn.asppibra.org.br/cover.webp',
+        }),
+      };
+
+      const updatedData = {
+        ...previousUser,
+        username: '',
+        rg: '',
+        website: '',
+        birthDate: '12/04/1988',
+        nationality: '',
+        country: '',
+        photoURL: null,
+      };
+
+      const payload = accountDataToSavePayload(updatedData, previousUser.revision, previousUser);
+      expect(payload.userNumber).toBeUndefined();
+      expect(payload.birthDate).toBe('1988-04-12');
+      expect(payload.clearFields).toBeDefined();
+      expect(payload.clearFields).toContain('username');
+      expect(payload.clearFields).toContain('rg');
+      expect(payload.clearFields).toContain('website');
+      expect(payload.clearFields).toContain('photoUrl');
+      expect(payload.clearFields).not.toContain('coverUrl');
+      expect(payload.clearFields).not.toContain('nationality');
+      expect(payload.clearFields).not.toContain('country');
+      expect(payload.clearFields).not.toContain('userNumber');
+    });
+
+    it('UpdateUserSchema, mapUserToFormValues e userProfileToAccountData devem suportar salvamento progressivo e blindar regressões', () => {
+      expect(BRAZIL_UF_OPTIONS).toHaveLength(27);
+
+      // Normalização de UF minúscula e data ISO -> BR em mapUserToFormValues
+      const mapped = mapUserToFormValues({
+        ...createEmptyUserAccount(),
+        firstName: 'Maria',
+        lastName: 'Santos',
+        birthDate: '1988-04-12',
+        state: 'sp',
+        photoURL: 'https://cdn.asppibra.org.br/avatar.webp',
+        coverURL: 'https://cdn.asppibra.org.br/cover.webp',
+      });
+      expect(mapped.state).toBe('SP');
+      expect(mapped.birthDate).toBe('12/04/1988');
+      expect('photoURL' in mapped).toBe(false);
+      expect('coverURL' in mapped).toBe(false);
+      expect('userNumber' in mapped).toBe(false);
+
+      // Salvamento progressivo em cofre novo sem email, username ou endereço
+      const progressiveDraft = mapUserToFormValues({
+        ...createEmptyUserAccount(),
+        firstName: 'João',
+        lastName: 'Silva',
+        country: '',
+        email: '',
+        username: '',
+      });
+      const progressiveResult = UpdateUserSchema.safeParse(progressiveDraft);
+      expect(progressiveResult.success).toBe(true);
+
+      // Rejeita e-mail malformado quando preenchido
+      const badEmailResult = UpdateUserSchema.safeParse({
+        ...progressiveDraft,
+        email: 'email-invalido-sem-dominio',
+      });
+      expect(badEmailResult.success).toBe(false);
+
+      // Rejeita todos os usernames reservados pelo sistema
+      for (const reserved of RESERVED_USERNAMES) {
+        const reservedResult = UpdateUserSchema.safeParse({
+          ...progressiveDraft,
+          username: reserved,
+        });
+        expect(reservedResult.success).toBe(false);
+      }
+
+      // Rejeita addressNumber com mais de 20 caracteres
+      const longAddressNumber = UpdateUserSchema.safeParse({
+        ...progressiveDraft,
+        addressNumber: '1'.repeat(21),
+      });
+      expect(longAddressNumber.success).toBe(false);
+
+      // Regressão: userProfileToAccountData nunca fabrica @username a partir do e-mail nem ressuscita username apagado
+      const adminEmailProfile: UserProfile = {
+        ...sampleProfile,
+        username: '',
+        email: 'admin@asppibra.org.br',
+      };
+      const previousWithUsername = {
+        ...createEmptyUserAccount(),
+        username: 'antigo_user',
+      };
+      const mappedAdminAccount = userProfileToAccountData(adminEmailProfile, previousWithUsername);
+      expect(mappedAdminAccount.username).toBe('');
     });
   });
 });
