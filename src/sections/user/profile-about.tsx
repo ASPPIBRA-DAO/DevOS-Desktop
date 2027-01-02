@@ -185,7 +185,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
           </div>
 
           <footer className="pf-vault__footer" data-zone="footer-slot">
-            <span>COFRE LOCAL • ED25519</span>
+            <span>COFRE LOCAL • AES-256-GCM</span>
             <span>SOBERANIA DIGITAL</span>
           </footer>
         </div>

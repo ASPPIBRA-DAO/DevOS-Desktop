@@ -1,9 +1,11 @@
 import './postfeed-native.css';
 
 import type { UserProfileSocials } from './types';
+import type { SocialField } from 'src/platform/tauri/contracts/identity-contracts';
 
 import React from 'react';
 
+import { isSafeSocialUrl } from './profile-feed-storage';
 import { PostfeedIcon, POSTFEED_SURFACE_VARS } from './postfeed-diamond';
 
 // ----------------------------------------------------------------------
@@ -13,35 +15,46 @@ type Props = {
   onConfigure?: () => void;
 };
 
+type SocialChannelItem = {
+  key: SocialField;
+  name: string;
+  shortLabel: string;
+  url?: string;
+};
+
 function formatDisplayUrl(rawUrl: string): string {
-  return rawUrl.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
+  return rawUrl.trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
 }
 
 export function ProfileSocialInfo({ socials, onConfigure }: Props) {
-  const socialList = [
+  const socialList: SocialChannelItem[] = [
     {
+      key: 'facebook',
       name: 'Facebook',
       shortLabel: 'f',
       url: socials.facebook,
     },
     {
+      key: 'instagram',
       name: 'Instagram',
       shortLabel: 'ig',
       url: socials.instagram,
     },
     {
+      key: 'linkedin',
       name: 'LinkedIn',
       shortLabel: 'in',
       url: socials.linkedin,
     },
     {
+      key: 'twitter',
       name: 'X',
       shortLabel: '𝕏',
       url: socials.twitter,
     },
   ];
 
-  const activeSocials = socialList.filter((item) => Boolean(item.url && item.url.trim()));
+  const activeSocials = socialList.filter((item) => isSafeSocialUrl(item.key, item.url));
 
   return (
     <article
@@ -75,11 +88,7 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
               <div className="pf-social-empty">
                 <div className="pf-social-card__icons" aria-label="Redes disponíveis">
                   {socialList.map((social) => (
-                    <span
-                      key={social.name}
-                      className="pf-social-icon"
-                      aria-label={social.name}
-                    >
+                    <span key={social.key} className="pf-social-icon" aria-label={social.name}>
                       {social.shortLabel}
                     </span>
                   ))}
@@ -102,9 +111,9 @@ export function ProfileSocialInfo({ socials, onConfigure }: Props) {
               <div className="pf-social-list">
                 {activeSocials.map((social) => (
                   <a
-                    key={social.name}
+                    key={social.key}
                     className="pf-social-link"
-                    href={social.url}
+                    href={social.url?.trim()}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
