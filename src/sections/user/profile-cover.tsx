@@ -31,8 +31,8 @@ type Props = {
   coverUrl?: string;
   currentTab: string;
   onChangeTab: (event: React.SyntheticEvent, newValue: string) => void;
-  onUpdateAvatar?: (url: string) => void;
-  onUpdateCover?: (url: string) => void;
+  onUpdateAvatar?: (url: string) => Promise<void> | void;
+  onUpdateCover?: (url: string) => Promise<void> | void;
 };
 
 const MAX_UPLOAD_IMAGE_BYTES = 25 * 1024 * 1024;
@@ -133,10 +133,14 @@ export function ProfileCover({
 
     try {
       const durableUrl = await fileToDurableImageDataUrl(file, 1600, 0.86);
-      onUpdateCover?.(durableUrl);
+      await onUpdateCover?.(durableUrl);
       toast.success('Foto de capa atualizada!');
-    } catch {
-      toast.error('Não foi possível processar a imagem selecionada.');
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Não foi possível processar a imagem selecionada.';
+      toast.error(message);
     }
   };
 
@@ -157,10 +161,14 @@ export function ProfileCover({
 
     try {
       const durableUrl = await fileToDurableImageDataUrl(file, 512, 0.88);
-      onUpdateAvatar?.(durableUrl);
+      await onUpdateAvatar?.(durableUrl);
       toast.success('Foto de perfil atualizada!');
-    } catch {
-      toast.error('Não foi possível processar a foto selecionada.');
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Não foi possível processar a foto selecionada.';
+      toast.error(message);
     }
   };
 
@@ -307,8 +315,8 @@ export function ProfileCover({
               <Tooltip
                 title={
                   isVerified
-                    ? 'Identidade Soberana Verificada'
-                    : 'Identidade pendente de configuração no cofre local'
+                    ? 'Identidade Oficial Emitida (padrão ISO-2)'
+                    : 'Cadastro local — aguardando emissão institucional'
                 }
                 arrow
                 placement="top"

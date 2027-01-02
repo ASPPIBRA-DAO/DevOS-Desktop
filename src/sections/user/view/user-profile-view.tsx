@@ -9,15 +9,17 @@ import Box from '@mui/material/Box';
 import { VaultBridge } from 'src/platform/tauri/vault/vault-bridge';
 
 import { ProfileHome } from '../profile-home';
-import { ProfileCover } from '../profile-cover';
+import { TABS, ProfileCover } from '../profile-cover';
 import { AccountTwoFA } from '../../account/account-2fa';
-import { useAccountFacade } from '../../account/use-account';
-import { AccountSocials } from '../../account/account-socials';
 import { AccountGeneral } from '../../account/account-general';
+import { AccountSocials } from '../../account/account-socials';
 import { AccountNotifications } from '../../account/account-notifications';
 import { AccountChangePassword } from '../../account/account-change-password';
+import { useAccountFacade, isOfficialUserNumber } from '../../account/use-account';
 
 // ----------------------------------------------------------------------
+
+const VALID_TAB_VALUES = new Set<string>(TABS.map((tab) => tab.value));
 
 export function UserProfileView() {
   const {
@@ -41,14 +43,11 @@ export function UserProfileView() {
   const displayRole =
     accountUser.occupation?.trim() || 'Não configurado';
 
-  const isVerified =
-    Boolean(rawConfiguredName) &&
-    ((accountUser.completenessScore ?? 0) >= 80 ||
-      Boolean(accountUser.cpf?.trim()) ||
-      Boolean(accountUser.cnpj?.trim()));
+  const isVerified = isOfficialUserNumber(accountUser.userNumber);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const currentTab = searchParams.get('tab') || 'profile';
+  const rawTab = searchParams.get('tab');
+  const currentTab = rawTab && VALID_TAB_VALUES.has(rawTab) ? rawTab : 'profile';
   const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({ [currentTab]: true });
 
   useEffect(() => {
@@ -58,29 +57,14 @@ export function UserProfileView() {
   }, [currentTab, visitedTabs]);
 
   const handleNavigateTab = (tab: string) => {
-    if (tab === currentTab) return;
-    setVisitedTabs((prev) => ({ ...prev, [tab]: true }));
-    setSearchParams({ tab }, { replace: true });
+    const safeTab = VALID_TAB_VALUES.has(tab) ? tab : 'profile';
+    if (safeTab === currentTab) return;
+    setVisitedTabs((prev) => ({ ...prev, [safeTab]: true }));
+    setSearchParams({ tab: safeTab }, { replace: true });
   };
 
   const handleChangeTab = (_event: React.SyntheticEvent, newValue: string) => {
     handleNavigateTab(newValue);
-  };
-
-  const handleUpdateAvatar = async (photoURL: string) => {
-    try {
-      await updateProfile({ photoURL });
-    } catch {
-      // Estado de erro já sincronizado pela store do cofre
-    }
-  };
-
-  const handleUpdateCover = async (coverURL: string) => {
-    try {
-      await updateProfile({ coverURL });
-    } catch {
-      // Estado de erro já sincronizado pela store do cofre
-    }
   };
 
   const canSaveProfile =
@@ -90,6 +74,20 @@ export function UserProfileView() {
     !isSaving &&
     migrationStatus !== 'conflict' &&
     migrationStatus !== 'error';
+
+  const handleUpdateAvatar = async (photoURL: string) => {
+    if (!canSaveProfile) {
+      throw new Error('A identidade civil não está pronta para gravação no cofre seguro.');
+    }
+    await updateProfile({ photoURL });
+  };
+
+  const handleUpdateCover = async (coverURL: string) => {
+    if (!canSaveProfile) {
+      throw new Error('A identidade civil não está pronta para gravação no cofre seguro.');
+    }
+    await updateProfile({ coverURL });
+  };
 
   const handleSaveSocials: SaveSocialLinks = async (links) => {
     await updateProfile({ socialLinks: links });

@@ -205,8 +205,8 @@ export function DevOSAccountDrawer({
   }) as CSSProperties;
 
   const verifiedTitle = isVerified
-    ? 'Identidade Soberana Verificada'
-    : 'Identidade pendente de configuração no cofre local';
+    ? 'Identidade Oficial Emitida (padrão ISO-2)'
+    : 'Cadastro local — aguardando emissão institucional';
 
   const vaultStatusText = resolvedCredentialActive ? walletNetwork?.trim() || 'Ativo' : 'Pendente';
 
@@ -319,7 +319,7 @@ export function DevOSAccountDrawer({
                       <span className="devos-account-vault__code">{trimmedUserNumber}</span>
                     ) : (
                       <span className="devos-account-vault__placeholder">
-                        ID aguardando configuração
+                        ID aguardando emissão (BR-...)
                       </span>
                     )}
                   </span>

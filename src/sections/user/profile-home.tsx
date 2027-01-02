@@ -17,7 +17,7 @@ import { ProfilePostItem } from './profile-post-item';
 import { PostfeedFacetDefs } from './postfeed-diamond';
 import { ProfilePostInput } from './profile-post-input';
 import { ProfileSocialInfo } from './profile-social-info';
-import { useAccountFacade, deriveDefaultUserNumber } from '../account/use-account';
+import { useAccountFacade } from '../account/use-account';
 
 // ----------------------------------------------------------------------
 
@@ -141,18 +141,6 @@ export function ProfileHome({ onNavigateTab }: Props) {
 
   const displayName = rawConfiguredName || user.username?.trim() || 'Perfil Não Configurado';
 
-  const hasConfiguredIdentity = Boolean(
-    rawConfiguredName ||
-      user.username?.trim() ||
-      user.cpf?.trim() ||
-      user.cnpj?.trim() ||
-      user.email?.trim() ||
-      user.userNumber?.trim()
-  );
-
-  const resolvedUserNumber =
-    user.userNumber?.trim() || (hasConfiguredIdentity ? deriveDefaultUserNumber(user) : '');
-
   const aboutData: UserProfileAbout = useMemo(
     () => ({
       quote: user.about?.trim() || '',
@@ -163,7 +151,7 @@ export function ProfileHome({ onNavigateTab }: Props) {
       role: user.occupation?.trim() || '',
       company: user.company?.trim() || user.companyName?.trim() || undefined,
       website: user.website?.trim() || undefined,
-      userNumber: resolvedUserNumber || undefined,
+      userNumber: user.userNumber?.trim() || undefined,
       walletAddress: publicWalletAddress || undefined,
       walletNetwork: publicWalletNetwork || undefined,
       walletLabel: publicWalletLabel || undefined,
@@ -178,7 +166,7 @@ export function ProfileHome({ onNavigateTab }: Props) {
       user.company,
       user.companyName,
       user.website,
-      resolvedUserNumber,
+      user.userNumber,
       publicWalletAddress,
       publicWalletNetwork,
       publicWalletLabel,

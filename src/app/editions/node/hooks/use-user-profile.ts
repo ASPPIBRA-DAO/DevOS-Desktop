@@ -1,4 +1,4 @@
-import { useAccountFacade, deriveDefaultUserNumber } from 'src/sections/account/use-account';
+import { useAccountFacade } from 'src/sections/account/use-account';
 
 export type UserProfile = {
   id: string;
@@ -21,10 +21,10 @@ export function useUserProfile(): UserProfile {
       ? user.companyName?.trim()
       : `${user.firstName} ${user.lastName}`.trim();
 
-  const userNumber = user.userNumber || deriveDefaultUserNumber(user) || 'node-operator-01';
+  const userNumber = user.userNumber?.trim() || '';
 
   return {
-    id: userNumber,
+    id: userNumber || 'pending-id',
     userNumber,
     walletAddress: publicWalletAddress || undefined,
     name: fullName || user.username || 'Operador de Nó Holder',

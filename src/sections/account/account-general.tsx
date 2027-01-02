@@ -1,6 +1,7 @@
 import type { UserAccountData } from './use-account';
 
 import * as z from 'zod';
+import currentEdition from '@edition';
 import React, { useMemo, useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -23,7 +24,75 @@ import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
 import { Form, Field } from 'src/shared/components/hook-form';
 
-import { useAccountFacade, deriveDefaultUserNumber } from './use-account';
+import { useAccountFacade, isOfficialUserNumber } from './use-account';
+
+// ----------------------------------------------------------------------
+// Constantes Canônicas Alinhadas 1:1 com o Backend Rust (service.rs)
+// ----------------------------------------------------------------------
+
+export const RESERVED_USERNAMES: readonly string[] = [
+  'admin',
+  'administrator',
+  'root',
+  'devos',
+  'system',
+  'support',
+  'dao',
+  'asppibra',
+  'moderator',
+];
+
+export const BRAZIL_UF_OPTIONS = [
+  { value: 'AC', label: 'AC — Acre' },
+  { value: 'AL', label: 'AL — Alagoas' },
+  { value: 'AM', label: 'AM — Amazonas' },
+  { value: 'AP', label: 'AP — Amapá' },
+  { value: 'BA', label: 'BA — Bahia' },
+  { value: 'CE', label: 'CE — Ceará' },
+  { value: 'DF', label: 'DF — Distrito Federal' },
+  { value: 'ES', label: 'ES — Espírito Santo' },
+  { value: 'GO', label: 'GO — Goiás' },
+  { value: 'MA', label: 'MA — Maranhão' },
+  { value: 'MG', label: 'MG — Minas Gerais' },
+  { value: 'MS', label: 'MS — Mato Grosso do Sul' },
+  { value: 'MT', label: 'MT — Mato Grosso' },
+  { value: 'PA', label: 'PA — Pará' },
+  { value: 'PB', label: 'PB — Paraíba' },
+  { value: 'PE', label: 'PE — Pernambuco' },
+  { value: 'PI', label: 'PI — Piauí' },
+  { value: 'PR', label: 'PR — Paraná' },
+  { value: 'RJ', label: 'RJ — Rio de Janeiro' },
+  { value: 'RN', label: 'RN — Rio Grande do Norte' },
+  { value: 'RO', label: 'RO — Rondônia' },
+  { value: 'RR', label: 'RR — Roraima' },
+  { value: 'RS', label: 'RS — Rio Grande do Sul' },
+  { value: 'SC', label: 'SC — Santa Catarina' },
+  { value: 'SE', label: 'SE — Sergipe' },
+  { value: 'SP', label: 'SP — São Paulo' },
+  { value: 'TO', label: 'TO — Tocantins' },
+] as const;
+
+const BRAZIL_UF_SET = new Set<string>(BRAZIL_UF_OPTIONS.map((uf) => uf.value));
+
+const BLOCKED_WEBSITE_SUFFIXES = [
+  '.local',
+  '.localhost',
+  '.localdomain',
+  '.internal',
+  '.intranet',
+  '.home.arpa',
+  '.arpa',
+  '.lan',
+  '.home',
+  '.corp',
+  '.onion',
+  '.test',
+  '.example',
+  '.invalid',
+] as const;
+
+const STRICT_EMAIL_REGEX =
+  /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z0-9-]{2,63}$/;
 
 // ----------------------------------------------------------------------
 // Funções de Validação Documental Oficial e Estrita
@@ -162,99 +231,277 @@ export function isStrictValidPhone(phone: string | undefined | null): boolean {
   return /^[+]?[0-9\s().-]{10,25}$/.test(trimmed) && !/[a-zA-Z]/.test(trimmed);
 }
 
+function hasAsciiControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Validação de URL de website com construtor nativo URL.
- * Exige HTTP/HTTPS e hostname válido com domínio (bloqueia credenciais embutidas).
+ * Validação estrita de URL de website alinhada 1:1 com `parse_safe_https_url` do backend Rust.
+ * Exige HTTPS estrito, FQDN público válido, ausência de credenciais, portas customizadas, IPs e domínios locais/reservados.
  */
 export function isStrictValidWebsite(url: string | undefined | null): boolean {
-  if (!url) return false;
+  if (!url || typeof url !== 'string') return false;
+  if (hasAsciiControlChars(url)) return false;
+
   const trimmed = url.trim();
-  if (!trimmed) return false;
+  if (!trimmed || trimmed.length > 2048) return false;
+
+  // Bloqueia portas explícitas (inclusive :443) na autoridade da URL
+  if (/^https:\/\/[^/?#]+:\d+(?:[/?#]|$)/i.test(trimmed)) {
+    return false;
+  }
+
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    if (parsed.protocol !== 'https:') {
       return false;
     }
     if (parsed.username || parsed.password) {
-      return false; // Rejeita credenciais embutidas na URL
-    }
-    if (!parsed.hostname || !parsed.hostname.includes('.') || parsed.hostname.endsWith('.')) {
       return false;
     }
+    if (parsed.port) {
+      return false;
+    }
+
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      !hostname ||
+      hostname === 'localhost' ||
+      hostname.startsWith('[') ||
+      hostname.endsWith(']') ||
+      hostname.includes(':')
+    ) {
+      return false;
+    }
+
+    const labels = hostname.split('.');
+    if (labels.length < 2) {
+      return false;
+    }
+
+    for (const label of labels) {
+      if (
+        !label ||
+        label.length > 63 ||
+        label.startsWith('-') ||
+        label.endsWith('-') ||
+        !/^[a-z0-9-]+$/.test(label)
+      ) {
+        return false;
+      }
+    }
+
+    const lastLabel = labels[labels.length - 1];
+    if (lastLabel.length < 2 || !/[a-z]/.test(lastLabel)) {
+      return false;
+    }
+
+    if (BLOCKED_WEBSITE_SUFFIXES.some((suffix) => hostname.endsWith(suffix))) {
+      return false;
+    }
+
     return true;
   } catch {
     return false;
   }
 }
 
+function isStrictValidEmail(email: string): boolean {
+  const trimmed = email.trim();
+  if (!trimmed || trimmed.length > 160) return false;
+  if (!STRICT_EMAIL_REGEX.test(trimmed)) return false;
+
+  const [localPart = '', domainPart = ''] = trimmed.split('@');
+  if (!localPart || localPart.length > 64 || domainPart.length > 253) {
+    return false;
+  }
+  const tld = domainPart.split('.').pop() || '';
+  return tld.length >= 2 && /[A-Za-z]/.test(tld);
+}
+
 // ----------------------------------------------------------------------
-// Schema de Validação Zod com Sanitização Trim
+// Funções Puras de Máscara e Formatação Brasileira
+// ----------------------------------------------------------------------
+
+export function formatCpfMask(raw: string | undefined | null): string {
+  if (!raw) return '';
+  const digits = raw.replace(/\D/g, '').slice(0, 11);
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+  if (digits.length <= 9) {
+    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+  }
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9, 11)}`;
+}
+
+export function formatCnpjMask(raw: string | undefined | null): string {
+  if (!raw) return '';
+  const cleaned = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const base = cleaned.slice(0, 12);
+  const dv = cleaned.slice(12).replace(/\D/g, '').slice(0, 2);
+  const chars = `${base}${dv}`;
+
+  if (chars.length <= 2) return chars;
+  if (chars.length <= 5) return `${chars.slice(0, 2)}.${chars.slice(2)}`;
+  if (chars.length <= 8) return `${chars.slice(0, 2)}.${chars.slice(2, 5)}.${chars.slice(5)}`;
+  if (chars.length <= 12) {
+    return `${chars.slice(0, 2)}.${chars.slice(2, 5)}.${chars.slice(5, 8)}/${chars.slice(8)}`;
+  }
+  return `${chars.slice(0, 2)}.${chars.slice(2, 5)}.${chars.slice(5, 8)}/${chars.slice(8, 12)}-${chars.slice(12, 14)}`;
+}
+
+export function formatCepMask(raw: string | undefined | null): string {
+  if (!raw) return '';
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 5) return digits;
+  return `${digits.slice(0, 5)}-${digits.slice(5, 8)}`;
+}
+
+export function formatPhoneMask(raw: string | undefined | null): string {
+  if (!raw) return '';
+  const trimmedStart = raw.trimStart();
+  if (trimmedStart.startsWith('+')) {
+    const body = trimmedStart.slice(1).replace(/[^0-9\s()-]/g, '').slice(0, 22);
+    return `+${body}`;
+  }
+
+  const digits = raw.replace(/\D/g, '').slice(0, 11);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  if (digits.length <= 10) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  }
+  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
+}
+
+export function formatIsoToBrDate(raw: string | undefined | null): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  return trimmed;
+}
+
+export function formatBirthDateMask(raw: string | undefined | null): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`;
+}
+
+async function copyToClipboard(value: string, successMessage: string): Promise<void> {
+  if (!value) return;
+  try {
+    if (!navigator.clipboard?.writeText) {
+      throw new Error('Clipboard API indisponível');
+    }
+    await navigator.clipboard.writeText(value);
+    toast.success(successMessage);
+  } catch {
+    toast.error('Não foi possível copiar para a área de transferência.');
+  }
+}
+
+// ----------------------------------------------------------------------
+// Schema de Validação Zod com Sanitização Trim e Salvamento Progressivo
 // ----------------------------------------------------------------------
 
 export const UpdateUserSchema = z
   .object({
     personType: z.enum(['PF', 'PJ']),
-    userNumber: z
-      .string()
-      .trim()
-      .max(32, 'Máximo de 32 caracteres')
-      .regex(/^[A-Za-z0-9_./-]*$/, {
-        message: 'Use apenas letras, números, hífen (-), ponto (.), barra (/) ou sublinhado (_)',
-      }),
     firstName: z.string().trim().max(100, 'Máximo de 100 caracteres'),
     lastName: z.string().trim().max(100, 'Máximo de 100 caracteres'),
     companyName: z.string().trim().max(150, 'Máximo de 150 caracteres'),
     cnpj: z.string().trim().max(20, 'Máximo de 20 caracteres'),
     legalRepresentative: z.string().trim().max(100, 'Máximo de 100 caracteres'),
     legalRepresentativeCpf: z.string().trim().max(20, 'Máximo de 20 caracteres'),
-    username: z
-      .string()
-      .trim()
-      .min(3, { message: 'Username deve ter pelo menos 3 caracteres' })
-      .max(30, { message: 'Username deve ter no máximo 30 caracteres' })
-      .regex(/^[a-z0-9_]+$/, {
-        message: 'Apenas letras minúsculas, números e sublinhados são permitidos',
-      }),
-    email: z.string().trim().email({ message: 'E-mail inválido!' }),
-    photoURL: z.string().nullable().optional(),
-    coverURL: z.string().nullable().optional(),
+    username: z.string().trim().max(30, 'Username deve ter no máximo 30 caracteres'),
+    email: z.string().trim().max(160, 'Máximo de 160 caracteres'),
     phoneNumber: z.string().trim().max(30, 'Telefone inválido'),
     cpf: z.string().trim().max(20, 'CPF inválido'),
-    birthDate: z.string().trim(),
-    nationality: z.string().trim().max(50),
-    maritalStatus: z.string().trim(),
-    rg: z.string().trim().max(30),
-    rgIssuer: z.string().trim().max(30),
-    cnh: z.string().trim().max(30),
-    cnhCategory: z.string().trim().max(10),
-    motherName: z.string().trim().max(100),
-    fatherName: z.string().trim().max(100),
-    country: z.string().trim().min(1, { message: 'País obrigatório!' }),
-    address: z.string().trim().min(1, { message: 'Endereço obrigatório!' }),
-    addressNumber: z.string().trim().max(30),
-    complement: z.string().trim().max(100),
-    neighborhood: z.string().trim().max(100),
-    state: z.string().trim().min(1, { message: 'Estado obrigatório!' }),
-    city: z.string().trim().min(1, { message: 'Cidade obrigatória!' }),
-    zipCode: z.string().trim().min(1, { message: 'CEP obrigatório!' }),
-    occupation: z.string().trim().max(100),
-    company: z.string().trim().max(100),
-    website: z.string().trim().max(200),
+    birthDate: z.string().trim().max(20, 'Máximo de 20 caracteres'),
+    nationality: z.string().trim().max(50, 'Máximo de 50 caracteres'),
+    maritalStatus: z.string().trim().max(40, 'Máximo de 40 caracteres'),
+    rg: z.string().trim().max(30, 'Máximo de 30 caracteres'),
+    rgIssuer: z.string().trim().max(30, 'Máximo de 30 caracteres'),
+    cnh: z.string().trim().max(30, 'Máximo de 30 caracteres'),
+    cnhCategory: z.string().trim().max(10, 'Máximo de 10 caracteres'),
+    motherName: z.string().trim().max(100, 'Máximo de 100 caracteres'),
+    fatherName: z.string().trim().max(100, 'Máximo de 100 caracteres'),
+    country: z.string().trim().max(60, 'Máximo de 60 caracteres'),
+    address: z.string().trim().max(180, 'Máximo de 180 caracteres'),
+    addressNumber: z.string().trim().max(20, 'Máximo de 20 caracteres'),
+    complement: z.string().trim().max(100, 'Máximo de 100 caracteres'),
+    neighborhood: z.string().trim().max(100, 'Máximo de 100 caracteres'),
+    state: z.string().trim().max(40, 'Máximo de 40 caracteres'),
+    city: z.string().trim().max(100, 'Máximo de 100 caracteres'),
+    zipCode: z.string().trim().max(20, 'Máximo de 20 caracteres'),
+    occupation: z.string().trim().max(100, 'Máximo de 100 caracteres'),
+    company: z.string().trim().max(100, 'Máximo de 100 caracteres'),
+    website: z.string().trim().max(200, 'Máximo de 200 caracteres'),
     about: z.string().trim().max(2000, 'Máximo de 2.000 caracteres'),
     isPublic: z.boolean(),
   })
   .superRefine((data, ctx) => {
-    // Website seguro
-    if (data.website && data.website.length > 0 && !isStrictValidWebsite(data.website)) {
+    // Email quando preenchido
+    if (data.email.length > 0 && !isStrictValidEmail(data.email)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['email'],
+        message: 'E-mail inválido!',
+      });
+    }
+
+    // Username quando preenchido
+    if (data.username.length > 0) {
+      if (data.username.length < 3) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['username'],
+          message: 'Username deve ter pelo menos 3 caracteres',
+        });
+      } else if (!/^[a-z0-9_]+$/.test(data.username)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['username'],
+          message: 'Apenas letras minúsculas, números e sublinhados são permitidos',
+        });
+      } else if (RESERVED_USERNAMES.includes(data.username.toLowerCase())) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['username'],
+          message: 'Este @username é reservado pelo sistema e não pode ser utilizado.',
+        });
+      }
+    }
+
+    // Website seguro (HTTPS estrito)
+    if (data.website.length > 0 && !isStrictValidWebsite(data.website)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['website'],
-        message: 'Website deve ser uma URL absoluta válida com http:// ou https:// e domínio completo',
+        message: 'Website deve ser uma URL absoluta segura com https:// e domínio público válido.',
       });
     }
 
     // Telefone
-    if (data.phoneNumber && data.phoneNumber.length > 0 && !isStrictValidPhone(data.phoneNumber)) {
+    if (data.phoneNumber.length > 0 && !isStrictValidPhone(data.phoneNumber)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['phoneNumber'],
@@ -263,7 +510,7 @@ export const UpdateUserSchema = z
     }
 
     // CEP
-    if (data.zipCode && data.zipCode.length > 0 && !isStrictValidCep(data.zipCode)) {
+    if (data.zipCode.length > 0 && !isStrictValidCep(data.zipCode)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['zipCode'],
@@ -271,59 +518,63 @@ export const UpdateUserSchema = z
       });
     }
 
+    // Documentos civis validados estritamente sempre que preenchidos
+    if (data.cpf.length > 0 && !isStrictValidCpf(data.cpf)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['cpf'],
+        message: 'CPF inválido. Verifique os dígitos verificadores e o formato.',
+      });
+    }
+
+    if (data.birthDate.length > 0 && !isStrictValidBirthDate(data.birthDate)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['birthDate'],
+        message: 'Data de nascimento inválida, inexistente no calendário ou no futuro.',
+      });
+    }
+
+    if (data.cnpj.length > 0 && !isStrictValidCnpj(data.cnpj)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['cnpj'],
+        message: 'CNPJ inválido (suporta formato numérico e alfanumérico RFB 2026).',
+      });
+    }
+
+    if (
+      data.legalRepresentativeCpf.length > 0 &&
+      !isStrictValidCpf(data.legalRepresentativeCpf)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['legalRepresentativeCpf'],
+        message: 'CPF do representante legal inválido.',
+      });
+    }
+
     if (data.personType === 'PF') {
-      if (!data.firstName || data.firstName.length === 0) {
+      if (data.firstName.length === 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['firstName'],
           message: 'Nome é obrigatório para Pessoa Física!',
         });
       }
-      if (!data.lastName || data.lastName.length === 0) {
+      if (data.lastName.length === 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['lastName'],
           message: 'Sobrenome é obrigatório para Pessoa Física!',
         });
       }
-      if (data.cpf && data.cpf.length > 0 && !isStrictValidCpf(data.cpf)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['cpf'],
-          message: 'CPF inválido. Verifique os dígitos verificadores e o formato.',
-        });
-      }
-      if (data.birthDate && data.birthDate.length > 0 && !isStrictValidBirthDate(data.birthDate)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['birthDate'],
-          message: 'Data de nascimento inválida, inexistente no calendário ou no futuro.',
-        });
-      }
     } else if (data.personType === 'PJ') {
-      if (!data.companyName || data.companyName.length === 0) {
+      if (data.companyName.length === 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['companyName'],
           message: 'Razão Social / Nome da Empresa é obrigatório para Pessoa Jurídica!',
-        });
-      }
-      if (data.cnpj && data.cnpj.length > 0 && !isStrictValidCnpj(data.cnpj)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['cnpj'],
-          message: 'CNPJ inválido (suporta formato numérico e alfanumérico RFB 2026).',
-        });
-      }
-      if (
-        data.legalRepresentativeCpf &&
-        data.legalRepresentativeCpf.length > 0 &&
-        !isStrictValidCpf(data.legalRepresentativeCpf)
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['legalRepresentativeCpf'],
-          message: 'CPF do representante legal inválido.',
         });
       }
     }
@@ -333,20 +584,16 @@ export type UpdateUserSchemaType = z.infer<typeof UpdateUserSchema>;
 
 /**
  * Mapeador canônico único entre entidade UserAccountData e valores do formulário.
- * Elimina duplicidade de código entre defaultValues e reset pós-salvamento.
+ * Exclui `userNumber` (somente leitura) e `photoURL`/`coverURL` (gerenciados pelo ProfileCover).
  */
 export function mapUserToFormValues(user: UserAccountData): UpdateUserSchemaType {
-  const hasIdentitySeed = Boolean(
-    user.cpf?.trim() ||
-    user.cnpj?.trim() ||
-    user.username?.trim() ||
-    user.email?.trim()
-  );
+  const rawState = (user.state || '').trim();
+  const upperState = rawState.toUpperCase();
+  const normalizedState =
+    rawState.length === 2 && BRAZIL_UF_SET.has(upperState) ? upperState : rawState;
+
   return {
     personType: user.personType === 'PJ' ? 'PJ' : 'PF',
-    userNumber:
-      user.userNumber?.trim() ||
-      (hasIdentitySeed ? deriveDefaultUserNumber(user) : ''),
     firstName: user.firstName || '',
     lastName: user.lastName || '',
     companyName: user.companyName || '',
@@ -355,11 +602,9 @@ export function mapUserToFormValues(user: UserAccountData): UpdateUserSchemaType
     legalRepresentativeCpf: user.legalRepresentativeCpf || '',
     username: user.username || '',
     email: user.email || '',
-    photoURL: user.photoURL ?? null,
-    coverURL: user.coverURL ?? null,
     phoneNumber: user.phoneNumber || '',
     cpf: user.cpf || '',
-    birthDate: user.birthDate || '',
+    birthDate: formatIsoToBrDate(user.birthDate),
     nationality: user.nationality || 'Brasileira',
     maritalStatus: user.maritalStatus || '',
     rg: user.rg || '',
@@ -373,7 +618,7 @@ export function mapUserToFormValues(user: UserAccountData): UpdateUserSchemaType
     addressNumber: user.addressNumber || '',
     complement: user.complement || '',
     neighborhood: user.neighborhood || '',
-    state: user.state || '',
+    state: normalizedState,
     city: user.city || '',
     zipCode: user.zipCode || '',
     occupation: user.occupation || '',
@@ -459,9 +704,20 @@ export function AccountGeneral() {
   const {
     reset,
     control,
+    setValue,
     handleSubmit,
-    formState: { isSubmitting, isDirty },
+    formState: { isSubmitting, isDirty, touchedFields },
   } = methods;
+
+  const handleMaskedChange = (
+    field: Exclude<keyof UpdateUserSchemaType, 'isPublic' | 'personType'>,
+    formattedValue: string
+  ) => {
+    setValue(field, formattedValue, {
+      shouldDirty: true,
+      shouldValidate: Boolean(touchedFields[field]),
+    });
+  };
 
   // Proteção contra perda de digitação: Só sincroniza os defaults externos se o formulário não estiver em edição
   useEffect(() => {
@@ -483,6 +739,7 @@ export function AccountGeneral() {
     watchedEmail,
     watchedPhone,
     watchedZip,
+    watchedCountry,
     watchedCity,
     watchedState,
     watchedAddress,
@@ -506,6 +763,7 @@ export function AccountGeneral() {
       'email',
       'phoneNumber',
       'zipCode',
+      'country',
       'city',
       'state',
       'address',
@@ -575,16 +833,49 @@ export function AccountGeneral() {
     migrationStatus !== 'error' &&
     isDirty;
 
-  const onSubmit = handleSubmit(async (data) => {
-    try {
-      const updatedUser = await updateProfile(data);
-      // Sincroniza formulário com a entidade persistida e zera isDirty de forma centralizada
-      reset(mapUserToFormValues(updatedUser));
-      toast.success('Identidade civil sincronizada e protegida no cofre local!');
-    } catch (err: any) {
-      toast.error(err?.message || 'Falha ao salvar dados no cofre seguro.');
+  const issuedUserNumber = user.userNumber?.trim() || '';
+  const hasOfficialId = isOfficialUserNumber(issuedUserNumber);
+  const isEmailLockedByAuth = Boolean(user.email?.trim());
+  const walletModuleLabel =
+    currentEdition.editionId === 'cockpit' ? 'Carteiras & Banco Digital' : 'Carteira';
+
+  const normalizedCountry = (watchedCountry || '').trim().toLowerCase();
+  const isBrazilCountry =
+    normalizedCountry === '' ||
+    normalizedCountry === 'brasil' ||
+    normalizedCountry === 'brazil' ||
+    normalizedCountry === 'br';
+  const normalizedWatchedState = (watchedState || '').trim();
+  const useBrazilUfSelect =
+    isBrazilCountry &&
+    (normalizedWatchedState === '' || BRAZIL_UF_SET.has(normalizedWatchedState));
+
+  const onSubmit = handleSubmit(
+    async (data) => {
+      try {
+        const updatedUser = await updateProfile(data);
+        // Sincroniza formulário com a entidade persistida e zera isDirty de forma centralizada
+        reset(mapUserToFormValues(updatedUser));
+        toast.success('Identidade civil sincronizada e protegida no cofre local!');
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Falha ao salvar dados no cofre seguro.';
+        toast.error(message);
+      }
+    },
+    () => {
+      toast.error('Revise os campos destacados antes de salvar.');
+      if (typeof document !== 'undefined') {
+        const firstInvalid = document.querySelector<HTMLElement>('[aria-invalid="true"]');
+        if (firstInvalid) {
+          firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          firstInvalid.focus({ preventScroll: true });
+        }
+      }
     }
-  });
+  );
 
   if (isVaultLocked) {
     return (
@@ -731,7 +1022,15 @@ export function AccountGeneral() {
           </Box>
 
           <Stack direction="row" spacing={2.5} sx={{ alignItems: 'center' }}>
-            <Field.Switch name="isPublic" label="Perfil Público" />
+            <Tooltip
+              arrow
+              placement="top"
+              title="Dados civis sensíveis (CPF, RG, CNH, filiação, nascimento, telefone e endereço) nunca são exibidos publicamente — apenas nome de exibição, @username, profissão, bio, site e redes."
+            >
+              <Box component="span" sx={{ display: 'inline-flex' }}>
+                <Field.Switch name="isPublic" label="Perfil Público" />
+              </Box>
+            </Tooltip>
             <Typography
               variant="subtitle2"
               sx={(theme) => ({
@@ -865,6 +1164,9 @@ export function AccountGeneral() {
                   name="cnpj"
                   label="CNPJ (Numérico ou Alfanumérico RFB)"
                   placeholder="00.000.000/0001-00 ou 12.ABC.345/01DE-35"
+                  onChange={(event) =>
+                    handleMaskedChange('cnpj', formatCnpjMask(event.target.value))
+                  }
                 />
                 <Field.Text
                   name="legalRepresentative"
@@ -875,6 +1177,9 @@ export function AccountGeneral() {
                   name="legalRepresentativeCpf"
                   label="CPF do Representante Legal"
                   placeholder="000.000.000-00"
+                  onChange={(event) =>
+                    handleMaskedChange('legalRepresentativeCpf', formatCpfMask(event.target.value))
+                  }
                 />
               </>
             ) : (
@@ -885,11 +1190,15 @@ export function AccountGeneral() {
                   name="cpf"
                   label="CPF (Identificador Civil)"
                   placeholder="000.000.000-00"
+                  onChange={(event) => handleMaskedChange('cpf', formatCpfMask(event.target.value))}
                 />
                 <Field.Text
                   name="birthDate"
-                  label="Data de Nascimento (AAAA-MM-DD)"
-                  placeholder="Ex: 1985-05-15"
+                  label="Data de Nascimento (DD/MM/AAAA)"
+                  placeholder="Ex: 15/05/1985"
+                  onChange={(event) =>
+                    handleMaskedChange('birthDate', formatBirthDateMask(event.target.value))
+                  }
                 />
                 <Field.Select name="maritalStatus" label="Estado Civil">
                   {[
@@ -926,36 +1235,53 @@ export function AccountGeneral() {
             )}
 
             <Box sx={{ gridColumn: '1 / -1' }}>
-              <Field.Text
-                name="userNumber"
-                label="Número do Usuário / Matrícula (Perfil Único)"
-                placeholder="Ex: ASPP-0001 ou matrícula oficial"
-                helperText="Identificador único do seu perfil soberano. Se deixado em branco, o cofre gera automaticamente."
+              <TextField
+                fullWidth
+                label="Identificador Único do Associado (Automático — Somente Leitura)"
+                value={
+                  issuedUserNumber || 'Aguardando emissão automática (padrão BR-XXXXXX)'
+                }
+                helperText="Emitido automaticamente pelo servidor no padrão internacional ISO-2 (ex.: BR-000001) e não pode ser editado manualmente."
                 slotProps={{
                   input: {
+                    readOnly: true,
+                    sx: {
+                      fontFamily: issuedUserNumber ? 'var(--font-monospace)' : 'inherit',
+                      bgcolor: (theme) => theme.palette.action.hover,
+                    },
                     startAdornment: (
                       <InputAdornment position="start">
-                        <Iconify icon="solar:hashtag-square-bold-duotone" width={20} sx={{ color: 'primary.main' }} />
+                        <Iconify
+                          icon="solar:hashtag-square-bold-duotone"
+                          width={20}
+                          sx={{
+                            color: hasOfficialId
+                              ? 'success.main'
+                              : issuedUserNumber
+                                ? 'primary.main'
+                                : 'text.disabled',
+                          }}
+                        />
                       </InputAdornment>
                     ),
-                    endAdornment: (
+                    endAdornment: issuedUserNumber ? (
                       <InputAdornment position="end">
-                        <Tooltip title="Copiar Número do Usuário" arrow>
+                        <Tooltip title="Copiar Identificador Único" arrow>
                           <IconButton
                             edge="end"
                             size="small"
                             onClick={() => {
-                              const currentVal = methods.getValues('userNumber') || user.userNumber || '';
-                              if (!currentVal) return;
-                              navigator.clipboard?.writeText(currentVal);
-                              toast.success('Número do usuário copiado!');
+                              void copyToClipboard(
+                                issuedUserNumber,
+                                'Identificador do associado copiado!'
+                              );
                             }}
                           >
                             <Iconify icon="solar:copy-bold-duotone" width={18} />
                           </IconButton>
                         </Tooltip>
                       </InputAdornment>
-                    ),
+                    ) : undefined,
                   },
                 }}
               />
@@ -967,12 +1293,12 @@ export function AccountGeneral() {
                 label="Endereço Público da Carteira (Cofre Local — Somente Leitura)"
                 value={
                   publicWalletAddress ||
-                  'Nenhuma carteira criada no módulo Carteiras do cofre local'
+                  `Nenhuma carteira criada no módulo ${walletModuleLabel} do cofre local`
                 }
                 helperText={
                   publicWalletAddress
                     ? `Vinculada automaticamente do cofre local (${[publicWalletLabel, publicWalletNetwork].filter(Boolean).join(' • ') || 'Rede EVM'})`
-                    : 'Crie ou importe sua carteira no módulo Carteiras & Banco Digital para vincular automaticamente ao perfil.'
+                    : `Crie ou importe sua carteira no módulo ${walletModuleLabel} para vincular automaticamente ao perfil.`
                 }
                 slotProps={{
                   input: {
@@ -997,8 +1323,10 @@ export function AccountGeneral() {
                             edge="end"
                             size="small"
                             onClick={() => {
-                              navigator.clipboard?.writeText(publicWalletAddress);
-                              toast.success('Endereço público da carteira copiado!');
+                              void copyToClipboard(
+                                publicWalletAddress,
+                                'Endereço público da carteira copiado!'
+                              );
                             }}
                           >
                             <Iconify icon="solar:copy-bold-duotone" width={18} />
@@ -1014,16 +1342,49 @@ export function AccountGeneral() {
             <Box sx={{ gridColumn: '1 / -1' }}>
               <Field.Text
                 name="email"
-                label="Email de Acesso (Gerenciado pela Autenticação)"
-                disabled
-                helperText="O email é a credencial mestre de autenticação da conta e não pode ser alterado por este formulário civil."
+                label={
+                  isEmailLockedByAuth
+                    ? 'Email de Acesso (Gerenciado pela Autenticação)'
+                    : 'Email de Acesso'
+                }
+                placeholder={isEmailLockedByAuth ? undefined : 'Ex: titular@dominio.com.br'}
+                helperText={
+                  isEmailLockedByAuth
+                    ? 'O email é a credencial mestre de autenticação da conta e não pode ser alterado por este formulário civil.'
+                    : 'Informe o e-mail principal da sua conta institucional.'
+                }
+                slotProps={
+                  isEmailLockedByAuth
+                    ? {
+                        input: {
+                          readOnly: true,
+                          sx: {
+                            bgcolor: (theme) => theme.palette.action.hover,
+                          },
+                        },
+                      }
+                    : undefined
+                }
               />
             </Box>
-            <Field.Text name="username" label="@username (Identificador do Nó)" />
+            <Field.Text
+              name="username"
+              label="@username (Identificador do Nó)"
+              placeholder="ex: maria_santos"
+              onChange={(event) =>
+                handleMaskedChange(
+                  'username',
+                  event.target.value.toLowerCase().replace(/\s+/g, '')
+                )
+              }
+            />
             <Field.Text
               name="phoneNumber"
               label="Telefone / WhatsApp"
               placeholder="(00) 00000-0000"
+              onChange={(event) =>
+                handleMaskedChange('phoneNumber', formatPhoneMask(event.target.value))
+              }
             />
           </Box>
         </Card>
@@ -1047,8 +1408,30 @@ export function AccountGeneral() {
             }}
           >
             <Field.Text name="country" label="País" />
-            <Field.Text name="zipCode" label="CEP" placeholder="00000-000" />
-            <Field.Text name="state" label="Estado (UF)" placeholder="Ex: SP" />
+            <Field.Text
+              name="zipCode"
+              label="CEP"
+              placeholder="00000-000"
+              onChange={(event) =>
+                handleMaskedChange('zipCode', formatCepMask(event.target.value))
+              }
+            />
+            {useBrazilUfSelect ? (
+              <Field.Select
+                name="state"
+                label="Estado (UF)"
+                slotProps={{ select: { sx: { textTransform: 'none' } } }}
+              >
+                <MenuItem value="">Não informado</MenuItem>
+                {BRAZIL_UF_OPTIONS.map((uf) => (
+                  <MenuItem key={uf.value} value={uf.value}>
+                    {uf.label}
+                  </MenuItem>
+                ))}
+              </Field.Select>
+            ) : (
+              <Field.Text name="state" label="Estado / Província" placeholder="Ex: Lisboa" />
+            )}
             <Field.Text name="city" label="Cidade" />
             <Field.Text name="neighborhood" label="Bairro" />
             <Field.Text

@@ -6,6 +6,7 @@ import React from 'react';
 
 import { toast } from 'src/shared/components/snackbar';
 
+import { isStrictValidWebsite } from '../account/account-general';
 import { PostfeedIcon, POSTFEED_SURFACE_VARS } from './postfeed-diamond';
 
 // ----------------------------------------------------------------------
@@ -27,10 +28,17 @@ export function ProfileAbout({ about, onConfigure }: Props) {
   const hasEmail = Boolean(about.email && about.email.trim().length > 0);
   const hasWebsite = Boolean(about.website && about.website.trim().length > 0);
 
-  const handleCopy = (value: string, label: string) => {
+  const handleCopy = async (value: string, label: string) => {
     if (!value) return;
-    navigator.clipboard?.writeText(value);
-    toast.success(`${label} copiado!`);
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API indisponível');
+      }
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copiado!`);
+    } catch {
+      toast.error(`Não foi possível copiar ${label.toLowerCase()}.`);
+    }
   };
 
   const isCredentialConfigured = Boolean(hasUserNumber || about.walletAddress);
@@ -63,7 +71,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
       label: 'WEBSITE',
       value: hasWebsite ? about.website : 'Não configurado',
       configured: hasWebsite,
-      href: hasWebsite ? about.website : undefined,
+      href: hasWebsite && isStrictValidWebsite(about.website) ? about.website : undefined,
     },
   ];
 
@@ -125,7 +133,7 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                   <div className="pf-data-row__main">
                     <span className="pf-data-row__icon">ID</span>
                     <span className="pf-slot-value pf-mono">
-                      {hasUserNumber ? about.userNumber : 'Aguardando configuração'}
+                      {hasUserNumber ? about.userNumber : 'Aguardando emissão (BR-...)'}
                     </span>
                   </div>
 
@@ -135,7 +143,9 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                       className="pf-copy-btn"
                       title="Copiar Número do Usuário"
                       aria-label="Copiar Número do Usuário"
-                      onClick={() => handleCopy(about.userNumber || '', 'Número do usuário')}
+                      onClick={() => {
+                        void handleCopy(about.userNumber || '', 'Número do usuário');
+                      }}
                     >
                       COPIAR
                     </button>
@@ -159,9 +169,12 @@ export function ProfileAbout({ about, onConfigure }: Props) {
                       className="pf-copy-btn"
                       title="Copiar Endereço Público da Carteira"
                       aria-label="Copiar Endereço Público da Carteira"
-                      onClick={() =>
-                        handleCopy(about.walletAddress || '', 'Endereço público da carteira')
-                      }
+                      onClick={() => {
+                        void handleCopy(
+                          about.walletAddress || '',
+                          'Endereço público da carteira'
+                        );
+                      }}
                     >
                       COPIAR
                     </button>

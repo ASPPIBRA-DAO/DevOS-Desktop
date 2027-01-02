@@ -8,7 +8,7 @@ import { useBootstrap } from 'src/app/bootstrap';
 
 import { toast } from 'src/shared/components/snackbar';
 
-import { useAccountFacade, deriveDefaultUserNumber } from 'src/sections/account/use-account';
+import { useAccountFacade, isOfficialUserNumber } from 'src/sections/account/use-account';
 
 import { DevOSAccountDrawer } from '../core';
 import { AccountButton } from './account-button';
@@ -117,34 +117,26 @@ export function AccountDrawer({
   const displayName = rawConfiguredName || user.username?.trim() || 'Perfil Não Configurado';
   const displayEmail = user.email?.trim() || 'Identidade pendente de configuração';
 
-  const hasConfiguredIdentity = Boolean(
-    rawConfiguredName ||
-      user.username?.trim() ||
-      user.cpf?.trim() ||
-      user.cnpj?.trim() ||
-      user.email?.trim() ||
-      user.userNumber?.trim()
-  );
-
-  const isVerified =
-    Boolean(rawConfiguredName) &&
-    ((user.completenessScore ?? 0) >= 80 ||
-      Boolean(user.cpf?.trim()) ||
-      Boolean(user.cnpj?.trim()));
-
-  const resolvedUserNumber =
-    user.userNumber?.trim() || (hasConfiguredIdentity ? deriveDefaultUserNumber(user) : '');
+  const resolvedUserNumber = user.userNumber?.trim() || '';
+  const isVerified = isOfficialUserNumber(resolvedUserNumber);
 
   const isCredentialActive = Boolean(resolvedUserNumber || publicWalletAddress);
 
   const activeTab = new URLSearchParams(location.search).get('tab') || 'profile';
 
-  const handleCopy = useCallback((value: string, label: string) => {
+  const handleCopy = useCallback(async (value: string, label: string) => {
     if (!value) {
       return;
     }
-    navigator.clipboard?.writeText(value);
-    toast.success(`${label} copiado!`);
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API indisponível');
+      }
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copiado!`);
+    } catch {
+      toast.error(`Não foi possível copiar ${label.toLowerCase()}.`);
+    }
   }, []);
 
   const handleLockVault = useCallback(async () => {
@@ -183,8 +175,12 @@ export function AccountDrawer({
         items={items}
         pathname={location.pathname}
         activeTab={activeTab}
-        onCopyUserNumber={(val) => handleCopy(val, 'Número do usuário')}
-        onCopyWalletAddress={(val) => handleCopy(val, 'Endereço da carteira')}
+        onCopyUserNumber={(val) => {
+          void handleCopy(val, 'Número do usuário');
+        }}
+        onCopyWalletAddress={(val) => {
+          void handleCopy(val, 'Endereço da carteira');
+        }}
         onLockVault={() => void handleLockVault()}
       />
     </>

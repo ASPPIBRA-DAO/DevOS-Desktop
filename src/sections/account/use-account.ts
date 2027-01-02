@@ -76,7 +76,6 @@ export const LEGACY_STORAGE_KEY = 'devos_user_account_profile';
 const MAX_LEGACY_LENGTH = 64 * 1024; // Limite de 64 KB para evitar DoS de memória
 
 export const LEGACY_STRING_FIELDS = [
-  'userNumber',
   'firstName',
   'lastName',
   'username',
@@ -151,10 +150,11 @@ export function readLegacyProfile(): LegacyReadResult {
   let raw: string | null = null;
   try {
     raw = storage.getItem(LEGACY_STORAGE_KEY);
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : '';
     return {
       status: 'unavailable',
-      reason: err?.message || 'Acesso ao localStorage bloqueado ou indisponível.',
+      reason: message || 'Acesso ao localStorage bloqueado ou indisponível.',
     };
   }
 
@@ -280,37 +280,27 @@ export function canonicalizeUsername(raw: string | undefined | null): string {
 }
 
 /**
- * Gera deterministicamente o número único do perfil (formato ASPP-XXXXXX)
- * quando o titular ainda não definiu uma matrícula personalizada.
+ * Valida se o identificador único do associado segue o padrão oficial internacional
+ * ISO 3166-1 alpha-2 emitido pelo servidor/D1 (ex.: `BR-000001`, `PT-000420`, `US-001024-7`).
  */
-export function deriveDefaultUserNumber(data?: {
-  personType?: string;
-  cpf?: string;
-  cnpj?: string;
-  username?: string;
-  email?: string;
-}): string {
-  const seed =
-    data?.personType === 'PJ' && data?.cnpj?.trim()
-      ? data.cnpj.trim()
-      : data?.cpf?.trim()
-        ? data.cpf.trim()
-        : data?.username?.trim()
-          ? data.username.trim()
-          : data?.email?.trim()
-            ? data.email.trim()
-            : '';
+export function isOfficialUserNumber(value?: string | null): boolean {
+  if (!value || typeof value !== 'string') return false;
+  return /^[A-Z]{2}-[A-Z0-9]{4,16}(?:-[A-Z0-9])?$/.test(value.trim());
+}
 
-  if (!seed) {
-    return 'ASPP-0001';
+/**
+ * Converte data no formato brasileiro (`DD/MM/AAAA`) para ISO (`AAAA-MM-DD`),
+ * preservando strings já em formato ISO.
+ */
+export function normalizeBirthDateToIso(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const brMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed);
+  if (brMatch) {
+    return `${brMatch[3]}-${brMatch[2].padStart(2, '0')}-${brMatch[1].padStart(2, '0')}`;
   }
-
-  let hash = 7;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash = (hash * 31 + seed.charCodeAt(i)) % 900000;
-  }
-  const code = hash + 100000;
-  return `ASPP-${code}`;
+  return trimmed;
 }
 
 /**
@@ -372,23 +362,8 @@ export function createEmptyUserAccount(): UserAccountData {
 }
 
 export function userProfileToAccountData(profile: UserProfile, current?: UserAccountData): UserAccountData {
-  const fallbackUsername = profile.email ? profile.email.split('@')[0] : '';
-  const resolvedUsername = profile.username
-    ? canonicalizeUsername(profile.username)
-    : current?.username
-      ? canonicalizeUsername(current.username)
-      : canonicalizeUsername(fallbackUsername);
-
-  const resolvedUserNumber =
-    profile.userNumber?.trim() ||
-    current?.userNumber?.trim() ||
-    deriveDefaultUserNumber({
-      personType: profile.personType,
-      cpf: profile.cpf,
-      cnpj: profile.cnpj,
-      username: resolvedUsername,
-      email: profile.email,
-    });
+  const resolvedUsername = profile.username ? canonicalizeUsername(profile.username) : '';
+  const resolvedUserNumber = profile.userNumber?.trim() || '';
 
   return {
     userNumber: resolvedUserNumber,
@@ -474,9 +449,55 @@ export function normalizePersistedMediaUrl(
   return trimmed;
 }
 
+const CLEARABLE_STRING_FIELDS = [
+  'username',
+  'firstName',
+  'lastName',
+  'cpf',
+  'rg',
+  'rgIssuer',
+  'cnh',
+  'cnhCategory',
+  'motherName',
+  'fatherName',
+  'birthDate',
+  'maritalStatus',
+  'companyName',
+  'cnpj',
+  'legalRepresentative',
+  'legalRepresentativeCpf',
+  'email',
+  'phoneNumber',
+  'zipCode',
+  'state',
+  'city',
+  'neighborhood',
+  'address',
+  'addressNumber',
+  'complement',
+  'occupation',
+  'company',
+  'website',
+  'about',
+] as const;
+
+function normalizeClearableFieldValue(
+  field: (typeof CLEARABLE_STRING_FIELDS)[number],
+  value: string | null | undefined
+): string {
+  if (field === 'username') {
+    return canonicalizeUsername(value);
+  }
+  if (field === 'birthDate') {
+    return normalizeBirthDateToIso(value);
+  }
+  return normalizeText(value);
+}
+
 export function accountDataToSavePayload(
   data: Partial<UserAccountData>,
-  currentRevision = data.revision
+  currentRevision = data.revision,
+  previousUser?: Partial<UserAccountData>
 ): SaveUserProfilePayload {
   const isPj = data.personType === 'PJ';
   const firstName = normalizeText(data.firstName);
@@ -487,9 +508,40 @@ export function accountDataToSavePayload(
     ? companyName || 'Pessoa Jurídica'
     : [firstName, lastName].filter(Boolean).join(' ') || normalizeText(data.username);
 
+  const clearFields: string[] = [];
+
+  if (previousUser) {
+    for (const field of CLEARABLE_STRING_FIELDS) {
+      const prevVal = normalizeClearableFieldValue(field, previousUser[field]);
+      if (prevVal.length > 0 && Object.prototype.hasOwnProperty.call(data, field)) {
+        const nextVal = normalizeClearableFieldValue(field, data[field]);
+        if (nextVal.length === 0) {
+          clearFields.push(field);
+        }
+      }
+    }
+
+    const prevPhoto = normalizePersistedMediaUrl(previousUser.photoURL, DEFAULT_USER_AVATAR_URL);
+    if (
+      prevPhoto &&
+      Object.prototype.hasOwnProperty.call(data, 'photoURL') &&
+      !normalizePersistedMediaUrl(data.photoURL, DEFAULT_USER_AVATAR_URL)
+    ) {
+      clearFields.push('photoUrl');
+    }
+
+    const prevCover = normalizePersistedMediaUrl(previousUser.coverURL, '/banner-falback.jpeg');
+    if (
+      prevCover &&
+      Object.prototype.hasOwnProperty.call(data, 'coverURL') &&
+      !normalizePersistedMediaUrl(data.coverURL, '/banner-falback.jpeg')
+    ) {
+      clearFields.push('coverUrl');
+    }
+  }
+
   return {
     personType: isPj ? 'PJ' : 'PF',
-    userNumber: normalizeText(data.userNumber),
     username: canonicalizeUsername(data.username),
     displayName: resolvedDisplayName,
     // Preservação estrita de todos os campos cadastrais PF e PJ (sem exclusão de dados inativos)
@@ -504,7 +556,7 @@ export function accountDataToSavePayload(
     cnhCategory: normalizeText(data.cnhCategory),
     motherName: normalizeText(data.motherName),
     fatherName: normalizeText(data.fatherName),
-    birthDate: normalizeText(data.birthDate),
+    birthDate: normalizeBirthDateToIso(data.birthDate),
     nationality: normalizeText(data.nationality) || 'Brasileira',
     maritalStatus: normalizeText(data.maritalStatus),
     legalRepresentative: normalizeText(data.legalRepresentative),
@@ -528,6 +580,7 @@ export function accountDataToSavePayload(
     coverUrl: normalizePersistedMediaUrl(data.coverURL, '/banner-falback.jpeg'),
     socialLinks: data.socialLinks,
     expectedRevision: currentRevision !== undefined && currentRevision > 0 ? currentRevision : undefined,
+    ...(clearFields.length > 0 ? { clearFields } : {}),
   };
 }
 
@@ -1072,16 +1125,21 @@ export function useAccountFacade() {
     notify();
 
     try {
+      const previousUser = storeState.user;
       const merged: UserAccountData = {
-        ...storeState.user,
+        ...previousUser,
         ...data,
+        userNumber: previousUser.userNumber,
+        ...(data.birthDate !== undefined
+          ? { birthDate: normalizeBirthDateToIso(data.birthDate) }
+          : {}),
       };
 
       if (!isTauriDesktop()) {
         const nextUser: UserAccountData = {
           ...merged,
-          userNumber: merged.userNumber?.trim() || deriveDefaultUserNumber(merged),
-          revision: (storeState.user.revision ?? 0) + 1,
+          userNumber: previousUser.userNumber,
+          revision: (previousUser.revision ?? 0) + 1,
           updatedAt: new Date().toISOString(),
         };
         webPreviewUserCache = nextUser;
@@ -1096,14 +1154,18 @@ export function useAccountFacade() {
         return nextUser;
       }
 
-      const payload = accountDataToSavePayload(merged, storeState.user.revision);
+      const payload = accountDataToSavePayload(merged, previousUser.revision, previousUser);
       const saved = await IdentityBridge.saveUserProfile(payload);
 
       if (sessionGenAtStart !== currentSessionGeneration) {
         throw new Error('A sessão do cofre foi alterada durante a gravação.');
       }
 
-      const finalUser = userProfileToAccountData(saved, merged);
+      const mappedSaved = userProfileToAccountData(saved, merged);
+      const finalUser: UserAccountData = {
+        ...mappedSaved,
+        userNumber: mappedSaved.userNumber || previousUser.userNumber,
+      };
 
       storeState = {
         ...storeState,
