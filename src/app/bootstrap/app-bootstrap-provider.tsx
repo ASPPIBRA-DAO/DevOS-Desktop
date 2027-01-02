@@ -25,6 +25,7 @@ import { WindowBridge } from 'src/platform/tauri/window/window-bridge';
 import { SplashScreen } from 'src/shared/components/loading-screen';
 
 import { resetAccountStore } from 'src/sections/account/use-account';
+import { resetNotificationPreferencesStore } from 'src/sections/account/use-notification-preferences';
 
 // ----------------------------------------------------------------------
 // Estados e contratos públicos
@@ -625,6 +626,7 @@ export function AppBootstrapProvider({
   useEffect(() => {
     if (state === 'READY_LOCKED' || state === 'UNINITIALIZED') {
       resetAccountStore();
+      resetNotificationPreferencesStore();
     }
   }, [state]);
 
@@ -788,6 +790,7 @@ export function AppBootstrapProvider({
 
         setErrorMessage(null);
         resetAccountStore();
+        resetNotificationPreferencesStore();
         setState('READY_LOCKED');
       } catch {
         // Não registrar o objeto de erro nativo bruto.

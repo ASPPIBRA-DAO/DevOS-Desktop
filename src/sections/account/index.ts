@@ -6,3 +6,4 @@ export * from './account-general';
 export * from './account-socials';
 export * from './account-notifications';
 export * from './account-change-password';
+export * from './use-notification-preferences';
