@@ -111,3 +111,19 @@ export interface SaveUserProfilePayload {
   /** Campos (camelCase) limpos explicitamente pelo titular para remoção no cofre (LGPD). */
   clearFields?: string[];
 }
+
+/**
+ * Preferências de canais e eventos de notificação do titular.
+ * Contém exclusivamente flags booleanas (zero PII), pronto para sincronização futura no cofre/D1.
+ */
+export interface NotificationPreferences {
+  email_notifications: boolean;
+  sms_notifications: boolean;
+  whatsapp_notifications: boolean;
+  push_notifications: boolean;
+  activity_comments: boolean;
+  activity_transactions: boolean;
+  security_alerts: boolean;
+}
+
+export type NotificationPreferenceKey = keyof NotificationPreferences;
