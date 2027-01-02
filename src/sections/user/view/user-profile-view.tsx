@@ -18,14 +18,19 @@ import { AccountGeneral } from '../../account/account-general';
 import { AccountSocials } from '../../account/account-socials';
 import { AccountNotifications } from '../../account/account-notifications';
 import { AccountChangePassword } from '../../account/account-change-password';
-import { useAccountFacade, isOfficialUserNumber } from '../../account/use-account';
+import { resetNotificationPreferencesStore } from '../../account/use-notification-preferences';
+import {
+  useAccountFacade,
+  resetAccountStore,
+  isOfficialUserNumber,
+} from '../../account/use-account';
 
 // ----------------------------------------------------------------------
 
 const VALID_TAB_VALUES = new Set<string>(TABS.map((tab) => tab.value));
 
 export function UserProfileView() {
-  const { lock: lockVault } = useBootstrap();
+  const { lock: lockVault, refreshStatus } = useBootstrap();
   const isDesktopRuntime = isTauriDesktop();
 
   const {
@@ -103,6 +108,18 @@ export function UserProfileView() {
     await VaultBridge.rotatePassword(currentPassword, newPassword);
   };
 
+  const handleExportBackup = async (masterPassword: string) =>
+    VaultBridge.exportBackup(masterPassword);
+
+  const handleRestoreBackup = async (masterPassword: string, backupPassword?: string) =>
+    VaultBridge.restoreBackup(masterPassword, backupPassword);
+
+  const handleAfterRestore = async () => {
+    resetAccountStore();
+    resetNotificationPreferencesStore();
+    await refreshStatus();
+  };
+
   return (
     <Box sx={{ width: '100%', maxWidth: 1400, mx: 'auto', p: { xs: 2, md: 3 } }}>
       {/* Banner Panorâmico com Avatar e Roteador de Abas Integrado */}
@@ -146,6 +163,9 @@ export function UserProfileView() {
           <AccountChangePassword
             onChangePassword={handleRotatePassword}
             onLockVault={lockVault}
+            onExportBackup={handleExportBackup}
+            onRestoreBackup={handleRestoreBackup}
+            onAfterRestore={handleAfterRestore}
             isVaultLocked={isVaultLocked}
             isDesktopRuntime={isDesktopRuntime}
             isActive={currentTab === 'security'}

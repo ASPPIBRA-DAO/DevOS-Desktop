@@ -8,7 +8,9 @@ import { isTauriDesktop } from 'src/platform/tauri/core/invoke';
 import { VaultBridge } from 'src/platform/tauri/vault/vault-bridge';
 
 import { AccountLayout } from '../account-layout';
+import { resetAccountStore } from '../use-account';
 import { AccountChangePassword } from '../account-change-password';
+import { resetNotificationPreferencesStore } from '../use-notification-preferences';
 
 // ----------------------------------------------------------------------
 
@@ -20,7 +22,7 @@ type Props = {
 };
 
 export function AccountChangePasswordView({ onChangePassword, ...other }: Props) {
-  const { state: bootstrapState, lock: lockVault } = useBootstrap();
+  const { state: bootstrapState, lock: lockVault, refreshStatus } = useBootstrap();
   const isDesktopRuntime = isTauriDesktop();
   const isVaultLocked =
     bootstrapState === 'READY_LOCKED' || bootstrapState === 'UNINITIALIZED';
@@ -31,11 +33,26 @@ export function AccountChangePasswordView({ onChangePassword, ...other }: Props)
       await VaultBridge.rotatePassword(currentPassword, newPassword);
     });
 
+  const handleExportBackup = async (masterPassword: string) =>
+    VaultBridge.exportBackup(masterPassword);
+
+  const handleRestoreBackup = async (masterPassword: string, backupPassword?: string) =>
+    VaultBridge.restoreBackup(masterPassword, backupPassword);
+
+  const handleAfterRestore = async () => {
+    resetAccountStore();
+    resetNotificationPreferencesStore();
+    await refreshStatus();
+  };
+
   return (
     <AccountLayout>
       <AccountChangePassword
         onChangePassword={handleChangePassword}
         onLockVault={lockVault}
+        onExportBackup={handleExportBackup}
+        onRestoreBackup={handleRestoreBackup}
+        onAfterRestore={handleAfterRestore}
         isVaultLocked={isVaultLocked}
         isDesktopRuntime={isDesktopRuntime}
         {...other}

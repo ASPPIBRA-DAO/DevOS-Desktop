@@ -1,3 +1,8 @@
+import type {
+  ExportVaultBackupHandler,
+  RestoreVaultBackupHandler,
+} from './account-vault-backup';
+
 import * as z from 'zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -20,6 +25,8 @@ import { NativeIpcTimeoutError } from 'src/platform/tauri/core/invoke';
 import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
 import { Form, Field } from 'src/shared/components/hook-form';
+
+import { AccountVaultBackup } from './account-vault-backup';
 
 // ----------------------------------------------------------------------
 // Constantes e Helpers Puros (Paridade 1:1 com vault_commands.rs & step_up.rs)
@@ -460,6 +467,9 @@ type Props = {
   onRevokeSession?: (sessionId: string) => Promise<void>;
   onConfigureBiometrics?: () => Promise<void>;
   onLockVault?: () => Promise<void>;
+  onExportBackup?: ExportVaultBackupHandler;
+  onRestoreBackup?: RestoreVaultBackupHandler;
+  onAfterRestore?: () => Promise<void> | void;
   isVaultLocked?: boolean;
   isDesktopRuntime?: boolean;
   isActive?: boolean;
@@ -550,6 +560,9 @@ export function AccountChangePassword({
   onRevokeSession,
   onConfigureBiometrics,
   onLockVault,
+  onExportBackup,
+  onRestoreBackup,
+  onAfterRestore,
   isVaultLocked = false,
   isDesktopRuntime = true,
   isActive = true,
@@ -927,7 +940,17 @@ export function AccountChangePassword({
         </Card>
       </Form>
 
-      {/* CARD 2: AUTENTICAÇÃO BIOMÉTRICA */}
+      {/* CARD 2: BACKUP E RESTAURAÇÃO DO COFRE */}
+      <AccountVaultBackup
+        isVaultLocked={isVaultLocked}
+        isDesktopRuntime={isDesktopRuntime}
+        isActive={isActive}
+        onExportBackup={onExportBackup}
+        onRestoreBackup={onRestoreBackup}
+        onAfterRestore={onAfterRestore}
+      />
+
+      {/* CARD 3: AUTENTICAÇÃO BIOMÉTRICA */}
       <Card sx={{ p: 4, borderRadius: 2 }}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}

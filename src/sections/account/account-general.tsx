@@ -23,6 +23,7 @@ import { toast } from 'src/shared/components/snackbar';
 import { Iconify } from 'src/shared/components/iconify';
 import { Form, Field } from 'src/shared/components/hook-form';
 
+import { AccountSsiIdentityCard } from './account-ssi-identity-card';
 import { useAccountFacade, isOfficialUserNumber } from './use-account';
 
 // ----------------------------------------------------------------------
@@ -1120,6 +1121,16 @@ export function AccountGeneral() {
         </Stack>
       </Card>
 
+      {/* IDENTIDADE DIGITAL SOBERANA (SSI / DID · ASP-ID · VCs) */}
+      <AccountSsiIdentityCard
+        userNumber={user.userNumber}
+        personType={watchedPersonType}
+        publicWalletAddress={publicWalletAddress}
+        publicWalletNetwork={publicWalletNetwork}
+        completenessScore={completenessScore}
+        isVaultLocked={isVaultLocked}
+      />
+
       {/* FORMULÁRIO DE IDENTIDADE CIVIL */}
       <Stack spacing={3.5} sx={{ width: 1 }}>
         {/* Bloco 1: Sua Identidade */}
@@ -1236,7 +1247,7 @@ export function AccountGeneral() {
             <Box sx={{ gridColumn: '1 / -1' }}>
               <TextField
                 fullWidth
-                label="Identificador Único do Associado (Automático — Somente Leitura)"
+                label="ASP-ID — Identificador Único do Associado (Automático — Somente Leitura)"
                 value={
                   issuedUserNumber || 'Aguardando emissão automática (padrão BR-XXXXXX)'
                 }
