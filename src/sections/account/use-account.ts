@@ -356,7 +356,7 @@ export function createEmptyUserAccount(): UserAccountData {
       googleVerified: false,
       githubUsername: undefined,
       githubVerified: false,
-      strictAuthEnabled: true,
+      strictAuthEnabled: false,
     },
   };
 }
@@ -1008,7 +1008,10 @@ async function fetchAndSyncProfile(): Promise<void> {
       }
 
       const primaryWallet =
-        storedWallets.find((w) => w.status === 'ACTIVE') ?? storedWallets[0] ?? null;
+        storedWallets.find((w) => w.status === 'ACTIVE' && w.custody_type === 'CUSTODIAL_LOCAL') ??
+        storedWallets.find((w) => w.status === 'ACTIVE') ??
+        storedWallets[0] ??
+        null;
 
       if (reconciliation.profile) {
         const mappedUser = userProfileToAccountData(reconciliation.profile, storeState.user);
@@ -1017,7 +1020,7 @@ async function fetchAndSyncProfile(): Promise<void> {
             ...mappedUser.linkedProviders,
             walletAddress: primaryWallet.address,
             walletNetwork: primaryWallet.network,
-            walletVerified: true,
+            walletVerified: primaryWallet.custody_type === 'CUSTODIAL_LOCAL',
           };
         }
         storeState = {
@@ -1048,7 +1051,7 @@ async function fetchAndSyncProfile(): Promise<void> {
             ...emptyUser.linkedProviders,
             walletAddress: primaryWallet.address,
             walletNetwork: primaryWallet.network,
-            walletVerified: true,
+            walletVerified: primaryWallet.custody_type === 'CUSTODIAL_LOCAL',
           };
         }
         storeState = {
@@ -1319,7 +1322,12 @@ export function useAccountFacade() {
   };
 
   const primaryWallet =
-    state.storedWallets.find((w) => w.status === 'ACTIVE') ?? state.storedWallets[0] ?? null;
+    state.storedWallets.find(
+      (w) => w.status === 'ACTIVE' && w.custody_type === 'CUSTODIAL_LOCAL'
+    ) ??
+    state.storedWallets.find((w) => w.status === 'ACTIVE') ??
+    state.storedWallets[0] ??
+    null;
 
   return {
     user: state.user,
