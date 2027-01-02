@@ -914,7 +914,7 @@ export function AccountChangePassword({
               variant="contained"
               disabled={!canRotatePassword || isSubmitting}
               size="large"
-              startIcon={<Iconify icon="solar:key-minimalistic-square-bold-duotone" />}
+              startIcon={<Iconify icon="solar:key-bold-duotone" />}
               sx={{ px: 4, fontWeight: 800 }}
             >
               {isSubmitting
