@@ -24,6 +24,8 @@ import { WindowBridge } from 'src/platform/tauri/window/window-bridge';
 
 import { SplashScreen } from 'src/shared/components/loading-screen';
 
+import { resetAccountStore } from 'src/sections/account/use-account';
+
 // ----------------------------------------------------------------------
 // Estados e contratos públicos
 // ----------------------------------------------------------------------
@@ -617,6 +619,16 @@ export function AppBootstrapProvider({
   }, [runBootstrap]);
 
   // ------------------------------------------------------------
+  // Higienização de PII em memória quando o cofre não está desbloqueado
+  // ------------------------------------------------------------
+
+  useEffect(() => {
+    if (state === 'READY_LOCKED' || state === 'UNINITIALIZED') {
+      resetAccountStore();
+    }
+  }, [state]);
+
+  // ------------------------------------------------------------
   // Restauração e dimensionamento da janela
   // ------------------------------------------------------------
 
@@ -775,6 +787,7 @@ export function AppBootstrapProvider({
         );
 
         setErrorMessage(null);
+        resetAccountStore();
         setState('READY_LOCKED');
       } catch {
         // Não registrar o objeto de erro nativo bruto.
