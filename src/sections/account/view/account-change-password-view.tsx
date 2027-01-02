@@ -1,13 +1,14 @@
+import type { SecuritySession, ChangePasswordHandler } from '../account-change-password';
+
 import React from 'react';
 
+import { useBootstrap } from 'src/app/bootstrap';
+
+import { isTauriDesktop } from 'src/platform/tauri/core/invoke';
 import { VaultBridge } from 'src/platform/tauri/vault/vault-bridge';
 
 import { AccountLayout } from '../account-layout';
-import {
-  type SecuritySession,
-  AccountChangePassword,
-  type ChangePasswordHandler,
-} from '../account-change-password';
+import { AccountChangePassword } from '../account-change-password';
 
 // ----------------------------------------------------------------------
 
@@ -19,6 +20,11 @@ type Props = {
 };
 
 export function AccountChangePasswordView({ onChangePassword, ...other }: Props) {
+  const { state: bootstrapState, lock: lockVault } = useBootstrap();
+  const isDesktopRuntime = isTauriDesktop();
+  const isVaultLocked =
+    bootstrapState === 'READY_LOCKED' || bootstrapState === 'UNINITIALIZED';
+
   const handleChangePassword: ChangePasswordHandler =
     onChangePassword ??
     (async ({ currentPassword, newPassword }) => {
@@ -27,7 +33,13 @@ export function AccountChangePasswordView({ onChangePassword, ...other }: Props)
 
   return (
     <AccountLayout>
-      <AccountChangePassword onChangePassword={handleChangePassword} {...other} />
+      <AccountChangePassword
+        onChangePassword={handleChangePassword}
+        onLockVault={lockVault}
+        isVaultLocked={isVaultLocked}
+        isDesktopRuntime={isDesktopRuntime}
+        {...other}
+      />
     </AccountLayout>
   );
 }

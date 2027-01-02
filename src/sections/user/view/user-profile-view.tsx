@@ -6,6 +6,9 @@ import React, { useState, useEffect } from 'react';
 
 import Box from '@mui/material/Box';
 
+import { useBootstrap } from 'src/app/bootstrap';
+
+import { isTauriDesktop } from 'src/platform/tauri/core/invoke';
 import { VaultBridge } from 'src/platform/tauri/vault/vault-bridge';
 
 import { ProfileHome } from '../profile-home';
@@ -22,6 +25,9 @@ import { useAccountFacade, isOfficialUserNumber } from '../../account/use-accoun
 const VALID_TAB_VALUES = new Set<string>(TABS.map((tab) => tab.value));
 
 export function UserProfileView() {
+  const { lock: lockVault } = useBootstrap();
+  const isDesktopRuntime = isTauriDesktop();
+
   const {
     user: accountUser,
     loadStatus,
@@ -137,7 +143,13 @@ export function UserProfileView() {
 
       <Box sx={{ display: currentTab === 'security' ? 'block' : 'none' }}>
         {visitedTabs.security && (
-          <AccountChangePassword onChangePassword={handleRotatePassword} />
+          <AccountChangePassword
+            onChangePassword={handleRotatePassword}
+            onLockVault={lockVault}
+            isVaultLocked={isVaultLocked}
+            isDesktopRuntime={isDesktopRuntime}
+            isActive={currentTab === 'security'}
+          />
         )}
       </Box>
 
