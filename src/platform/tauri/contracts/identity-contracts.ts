@@ -65,6 +65,10 @@ export interface UserProfile {
  */
 export interface SaveUserProfilePayload {
   personType?: PersonType;
+  /**
+   * Identificador único emitido exclusivamente pelo servidor/D1 no padrão internacional
+   * `<ISO2>-XXXXXX` (ex.: `BR-000001`). Campo somente leitura, não editável pelo cliente.
+   */
   userNumber?: string;
   username?: string;
   firstName?: string;
@@ -104,4 +108,6 @@ export interface SaveUserProfilePayload {
   linkedProviders?: string[];
   socialLinks?: SocialLinks | null;
   expectedRevision?: number | null;
+  /** Campos (camelCase) limpos explicitamente pelo titular para remoção no cofre (LGPD). */
+  clearFields?: string[];
 }
