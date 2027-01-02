@@ -8,6 +8,7 @@ import { toast } from 'src/shared/components/snackbar';
 import { UserAvatar } from 'src/shared/components/user-avatar';
 
 import { PostfeedIcon, POSTFEED_SURFACE_VARS } from './postfeed-diamond';
+import { sanitizeFeedText, isSafePostMediaUrl, MAX_COMMENT_LENGTH } from './profile-feed-storage';
 
 // ----------------------------------------------------------------------
 
@@ -15,6 +16,7 @@ type Props = {
   post: UserPostItem;
   currentUserName?: string;
   currentUserAvatar?: string;
+  disabled?: boolean;
   onToggleLike?: (postId: string) => void;
   onAddComment?: (postId: string, message: string) => void;
   onDelete?: (postId: string) => void;
@@ -41,34 +43,27 @@ function formatRelativeTime(createdAtMs: number | undefined, fallback: string): 
 }
 
 async function copyTextSafe(text: string): Promise<boolean> {
+  if (!text) {
+    return false;
+  }
+
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
       return true;
     }
   } catch {
-    // Fallback para ambientes restritos
+    return false;
   }
 
-  const helper = document.createElement('textarea');
-  helper.value = text;
-  helper.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-  document.body.append(helper);
-  helper.select();
-  let copied = false;
-  try {
-    copied = document.execCommand('copy');
-  } catch {
-    copied = false;
-  }
-  helper.remove();
-  return copied;
+  return false;
 }
 
 export function ProfilePostItem({
   post,
   currentUserName = 'Você',
   currentUserAvatar,
+  disabled = false,
   onToggleLike,
   onAddComment,
   onDelete,
@@ -91,6 +86,12 @@ export function ProfilePostItem({
   const likeCount = isControlledLikes ? post.likes : localLikes;
   const isLiked = isControlledLikes ? Boolean(post.liked) : localLiked;
   const comments = isControlledComments ? post.comments : localComments;
+
+  useEffect(() => {
+    if (disabled && menuOpen) {
+      setMenuOpen(false);
+    }
+  }, [disabled, menuOpen]);
 
   useEffect(() => {
     if (!menuOpen) {
@@ -127,6 +128,8 @@ export function ProfilePostItem({
   }, [menuOpen]);
 
   const handleLikeClick = () => {
+    if (disabled) return;
+
     if (onToggleLike) {
       onToggleLike(post.id);
       return;
@@ -137,15 +140,17 @@ export function ProfilePostItem({
   };
 
   const handleDeleteClick = () => {
+    if (disabled) return;
     setMenuOpen(false);
     onDelete?.(post.id);
   };
 
   const handleShareClick = async () => {
-    const shareText = post.message || 'Publicação na rede';
+    if (disabled) return;
+    const shareText = post.message || 'Nota do mural local';
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'Publicação na rede', text: shareText });
+        await navigator.share({ title: 'Nota do mural local', text: shareText });
         return;
       }
     } catch (err) {
@@ -158,19 +163,21 @@ export function ProfilePostItem({
     if (copied) {
       toast.success('Texto da publicação copiado.');
     } else {
-      toast.warning('Compartilhamento não disponível neste navegador.');
+      toast.warning('Compartilhamento não disponível neste ambiente.');
     }
   };
 
   const handleCommentSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const trimmed = commentText.trim();
-    if (!trimmed) {
+    if (disabled) return;
+
+    const sanitized = sanitizeFeedText(commentText, MAX_COMMENT_LENGTH, false);
+    if (!sanitized) {
       return;
     }
 
     if (onAddComment) {
-      onAddComment(post.id, trimmed);
+      onAddComment(post.id, sanitized);
     } else {
       setLocalComments((prev) => [
         ...prev,
@@ -178,7 +185,7 @@ export function ProfilePostItem({
           id: `c-${Date.now()}`,
           author: { name: currentUserName, avatarUrl: currentUserAvatar },
           createdAt: 'Agora',
-          message: trimmed,
+          message: sanitized,
         },
       ]);
     }
@@ -186,12 +193,14 @@ export function ProfilePostItem({
     setCommentText('');
   };
 
-  const resolvedMediaItems: UserPostMediaItem[] =
+  const rawMediaItems: UserPostMediaItem[] =
     post.mediaItems && post.mediaItems.length > 0
       ? post.mediaItems
       : post.media
         ? [{ id: `${post.id}-media`, url: post.media, type: 'image', name: 'Mídia da publicação' }]
         : [];
+
+  const resolvedMediaItems = rawMediaItems.filter((item) => isSafePostMediaUrl(item.url));
 
   const relativeTimeLabel = formatRelativeTime(post.createdAtMs, post.createdAt);
   const isoDateTime = post.createdAtMs ? new Date(post.createdAtMs).toISOString() : undefined;
@@ -230,6 +239,7 @@ export function ProfilePostItem({
               ref={menuTriggerRef}
               className="pf-btn pf-btn--carbon pf-btn--icon"
               type="button"
+              disabled={disabled}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               aria-controls={menuId}
@@ -240,13 +250,14 @@ export function ProfilePostItem({
               <PostfeedIcon name="dots" />
             </button>
 
-            {menuOpen && (
+            {menuOpen && !disabled && (
               <div id={menuId} className="pf-menu__panel" role="menu">
                 <button
                   ref={deleteItemRef}
                   className="pf-menu__item"
                   type="button"
                   role="menuitem"
+                  disabled={disabled}
                   onClick={handleDeleteClick}
                 >
                   Excluir publicação
@@ -265,15 +276,8 @@ export function ProfilePostItem({
             </div>
           )}
 
-          <div data-zone="field-slot">
-            {resolvedMediaItems.length === 0 ? (
-              <div className="media-empty">
-                <div className="media-empty__icon" aria-hidden="true">
-                  <PostfeedIcon name="image" />
-                </div>
-                <div className="media-empty__title">Área de mídia • 16:9</div>
-              </div>
-            ) : (
+          {resolvedMediaItems.length > 0 && (
+            <div data-zone="field-slot">
               <div
                 className={`media-grid${
                   resolvedMediaItems.length > 1 ? ' media-grid--multiple' : ''
@@ -299,8 +303,8 @@ export function ProfilePostItem({
                   </figure>
                 ))}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         <hr className="card__divider" />
@@ -310,6 +314,7 @@ export function ProfilePostItem({
             <button
               className={`pf-btn pf-btn--carbon pf-btn--like${isLiked ? ' is-liked' : ''}`}
               type="button"
+              disabled={disabled}
               aria-pressed={isLiked}
               aria-label={`Curtir (${likeCount} curtidas)`}
               onClick={handleLikeClick}
@@ -322,6 +327,7 @@ export function ProfilePostItem({
               <button
                 className="pf-btn pf-btn--carbon pf-btn--icon"
                 type="button"
+                disabled={disabled}
                 aria-label="Ir para comentários"
                 title="Comentar"
                 onClick={() => commentInputRef.current?.focus()}
@@ -332,9 +338,12 @@ export function ProfilePostItem({
               <button
                 className="pf-btn pf-btn--carbon pf-btn--icon"
                 type="button"
+                disabled={disabled}
                 aria-label="Compartilhar publicação"
                 title="Compartilhar"
-                onClick={handleShareClick}
+                onClick={() => {
+                  void handleShareClick();
+                }}
               >
                 <PostfeedIcon name="share" />
               </button>
@@ -380,8 +389,13 @@ export function ProfilePostItem({
                   ref={commentInputRef}
                   className="comments__input"
                   type="text"
-                  maxLength={240}
-                  placeholder="Escreva um comentário..."
+                  maxLength={MAX_COMMENT_LENGTH}
+                  disabled={disabled}
+                  placeholder={
+                    disabled
+                      ? 'Desbloqueie o cofre para comentar...'
+                      : 'Escreva um comentário...'
+                  }
                   aria-label="Escreva um comentário"
                   value={commentText}
                   onChange={(event) => setCommentText(event.target.value)}
@@ -389,6 +403,7 @@ export function ProfilePostItem({
                 <button
                   className="comments__submit"
                   type="submit"
+                  disabled={disabled}
                   aria-label="Enviar comentário"
                   title="Enviar"
                 >

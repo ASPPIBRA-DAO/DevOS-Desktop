@@ -18,109 +18,22 @@ import { PostfeedFacetDefs } from './postfeed-diamond';
 import { ProfilePostInput } from './profile-post-input';
 import { ProfileSocialInfo } from './profile-social-info';
 import { useAccountFacade } from '../account/use-account';
+import {
+  MAX_FEED_POSTS,
+  MAX_POST_LENGTH,
+  sanitizeFeedText,
+  createFeedEntityId,
+  loadLocalFeedPosts,
+  MAX_COMMENT_LENGTH,
+  saveLocalFeedPosts,
+  MAX_COMMENTS_PER_POST,
+} from './profile-feed-storage';
 
 // ----------------------------------------------------------------------
-
-const FEED_STORAGE_KEY = 'devos:profile-postfeed:v1';
-const WELCOME_POST_TEXT = 'Bem-vindo ao mural! Publique a primeira atualização da rede.';
 
 type Props = {
   onNavigateTab?: (tab: string) => void;
 };
-
-function createPostId(): string {
-  return (
-    globalThis.crypto?.randomUUID?.() ??
-    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-  );
-}
-
-function normalizeStoredComment(raw: unknown): UserPostComment | null {
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-  const record = raw as Record<string, unknown>;
-  const message = typeof record.message === 'string' ? record.message : '';
-  if (!message) {
-    return null;
-  }
-  const authorObj =
-    record.author && typeof record.author === 'object'
-      ? (record.author as Record<string, unknown>)
-      : {};
-
-  return {
-    id: typeof record.id === 'string' ? record.id : createPostId(),
-    author: {
-      name: typeof authorObj.name === 'string' ? authorObj.name : 'Você',
-      avatarUrl: typeof authorObj.avatarUrl === 'string' ? authorObj.avatarUrl : undefined,
-    },
-    createdAt: typeof record.createdAt === 'string' ? record.createdAt : 'Agora',
-    message,
-  };
-}
-
-function loadStoredFeedPosts(defaultAuthorName: string, defaultAvatarUrl: string): UserPostItem[] {
-  try {
-    const raw = localStorage.getItem(FEED_STORAGE_KEY);
-    if (raw !== null) {
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed
-          .filter((entry): entry is Record<string, unknown> =>
-            Boolean(entry && typeof entry === 'object' && typeof (entry as Record<string, unknown>).id === 'string')
-          )
-          .map((entry) => {
-            const rawMs = Number(entry.createdAtMs);
-            const validMs =
-              Number.isFinite(rawMs) && rawMs > 0 && rawMs <= 8640000000000000
-                ? rawMs
-                : Date.now();
-            const authorObj =
-              entry.author && typeof entry.author === 'object'
-                ? (entry.author as Record<string, unknown>)
-                : {};
-            const rawComments = Array.isArray(entry.comments) ? entry.comments : [];
-
-            return {
-              id: String(entry.id),
-              author: {
-                name: typeof authorObj.name === 'string' ? authorObj.name : defaultAuthorName,
-                avatarUrl:
-                  typeof authorObj.avatarUrl === 'string' ? authorObj.avatarUrl : defaultAvatarUrl,
-              },
-              createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : 'Agora',
-              createdAtMs: validMs,
-              message: typeof entry.message === 'string' ? entry.message : '',
-              likes: Math.max(0, Number(entry.likes) || 0),
-              liked: Boolean(entry.liked),
-              comments: rawComments
-                .map(normalizeStoredComment)
-                .filter((item): item is UserPostComment => item !== null),
-            };
-          });
-      }
-    }
-  } catch {
-    // Ignora falha de leitura do armazenamento local
-  }
-
-  return [
-    {
-      id: createPostId(),
-      author: {
-        name: defaultAuthorName,
-        avatarUrl: defaultAvatarUrl,
-      },
-      createdAt: 'Agora',
-      createdAtMs: Date.now(),
-      message: WELCOME_POST_TEXT,
-      likes: 0,
-      liked: false,
-      comments: [],
-    },
-  ];
-}
 
 function revokePostMediaUrls(post: UserPostItem): void {
   post.mediaItems?.forEach((item) => {
@@ -132,7 +45,8 @@ function revokePostMediaUrls(post: UserPostItem): void {
 
 export function ProfileHome({ onNavigateTab }: Props) {
   const postInputRef = useRef<HTMLTextAreaElement>(null);
-  const { user, publicWalletAddress, publicWalletNetwork, publicWalletLabel } = useAccountFacade();
+  const { user, isVaultLocked, publicWalletAddress, publicWalletNetwork, publicWalletLabel } =
+    useAccountFacade();
 
   const rawConfiguredName =
     user.personType === 'PJ'
@@ -140,6 +54,7 @@ export function ProfileHome({ onNavigateTab }: Props) {
       : `${user.firstName} ${user.lastName}`.trim();
 
   const displayName = rawConfiguredName || user.username?.trim() || 'Perfil Não Configurado';
+  const currentAvatarUrl = user.photoURL || '';
 
   const aboutData: UserProfileAbout = useMemo(
     () => ({
@@ -183,34 +98,40 @@ export function ProfileHome({ onNavigateTab }: Props) {
     [user.socialLinks]
   );
 
-  const [posts, setPosts] = useState<UserPostItem[]>(() =>
-    loadStoredFeedPosts(displayName, user.photoURL || '')
-  );
+  const [posts, setPosts] = useState<UserPostItem[]>([]);
+  const [isFeedHydrated, setIsFeedHydrated] = useState(false);
 
   const postsRef = useRef<UserPostItem[]>(posts);
   postsRef.current = posts;
 
+  // Isolamento do mural ao trancar o cofre e hidratação segura ao desbloquear
   useEffect(() => {
-    const serializable = posts.map(
-      ({ id, author, createdAt, createdAtMs, message, likes, liked, comments }) => ({
-        id,
-        author,
-        createdAt,
-        createdAtMs,
-        message,
-        likes,
-        liked,
-        comments,
-      })
-    );
-
-    try {
-      localStorage.setItem(FEED_STORAGE_KEY, JSON.stringify(serializable));
-    } catch {
-      // Falha silenciosa em ambientes sem cota de localStorage
+    if (isVaultLocked) {
+      postsRef.current.forEach(revokePostMediaUrls);
+      setPosts([]);
+      setIsFeedHydrated(false);
+      return;
     }
-  }, [posts]);
 
+    const { posts: hydratedPosts, recoveredFromCorruption } = loadLocalFeedPosts();
+    if (recoveredFromCorruption) {
+      toast.warning(
+        'Registros anteriores do mural local estavam corrompidos e foram redefinidos com segurança.'
+      );
+    }
+    setPosts(hydratedPosts);
+    setIsFeedHydrated(true);
+  }, [isVaultLocked]);
+
+  // Persistência zero-PII somente quando o cofre estiver desbloqueado e o mural já hidratado
+  useEffect(() => {
+    if (!isFeedHydrated || isVaultLocked) {
+      return;
+    }
+    saveLocalFeedPosts(posts);
+  }, [posts, isFeedHydrated, isVaultLocked]);
+
+  // Revogação de URLs blob: efêmeras no unmount
   useEffect(
     () => () => {
       postsRef.current.forEach(revokePostMediaUrls);
@@ -219,24 +140,41 @@ export function ProfileHome({ onNavigateTab }: Props) {
   );
 
   const handleAddPost = (content: string, mediaItems?: UserPostMediaItem[]) => {
+    if (isVaultLocked) return;
+
+    const sanitizedMessage = sanitizeFeedText(content, MAX_POST_LENGTH, true);
+    if (!sanitizedMessage && (!mediaItems || mediaItems.length === 0)) {
+      return;
+    }
+
     const newPost: UserPostItem = {
-      id: createPostId(),
+      id: createFeedEntityId(),
       author: {
-        name: displayName,
-        avatarUrl: user.photoURL || '',
+        name: '',
+        avatarUrl: '',
       },
       createdAt: 'Agora',
       createdAtMs: Date.now(),
-      message: content,
+      message: sanitizedMessage,
       mediaItems,
       likes: 0,
       liked: false,
       comments: [],
     };
-    setPosts((prev) => [newPost, ...prev]);
+
+    setPosts((prev) => {
+      const next = [newPost, ...prev];
+      if (next.length > MAX_FEED_POSTS) {
+        next.slice(MAX_FEED_POSTS).forEach(revokePostMediaUrls);
+        return next.slice(0, MAX_FEED_POSTS);
+      }
+      return next;
+    });
   };
 
   const handleToggleLike = (postId: string) => {
+    if (isVaultLocked) return;
+
     setPosts((prev) =>
       prev.map((item) => {
         if (item.id !== postId) {
@@ -253,24 +191,42 @@ export function ProfileHome({ onNavigateTab }: Props) {
   };
 
   const handleAddComment = (postId: string, commentMessage: string) => {
+    if (isVaultLocked) return;
+
+    const sanitizedComment = sanitizeFeedText(commentMessage, MAX_COMMENT_LENGTH, false);
+    if (!sanitizedComment) {
+      return;
+    }
+
+    const targetPost = postsRef.current.find((item) => item.id === postId);
+    if (targetPost && targetPost.comments.length >= MAX_COMMENTS_PER_POST) {
+      toast.warning(`Limite de ${MAX_COMMENTS_PER_POST} comentários atingido nesta publicação.`);
+      return;
+    }
+
     const newComment: UserPostComment = {
-      id: createPostId(),
+      id: createFeedEntityId(),
       author: {
-        name: 'Você',
-        avatarUrl: user.photoURL || undefined,
+        name: '',
+        avatarUrl: undefined,
       },
       createdAt: 'Agora',
-      message: commentMessage,
+      message: sanitizedComment,
     };
 
     setPosts((prev) =>
-      prev.map((item) =>
-        item.id === postId ? { ...item, comments: [...item.comments, newComment] } : item
-      )
+      prev.map((item) => {
+        if (item.id !== postId || item.comments.length >= MAX_COMMENTS_PER_POST) {
+          return item;
+        }
+        return { ...item, comments: [...item.comments, newComment] };
+      })
     );
   };
 
   const handleDeletePost = (postId: string) => {
+    if (isVaultLocked) return;
+
     setPosts((prev) => {
       const target = prev.find((item) => item.id === postId);
       if (target) {
@@ -278,7 +234,7 @@ export function ProfileHome({ onNavigateTab }: Props) {
       }
       return prev.filter((item) => item.id !== postId);
     });
-    toast.info('Publicação removida deste mural.');
+    toast.info('Publicação removida deste mural local.');
   };
 
   return (
@@ -298,23 +254,42 @@ export function ProfileHome({ onNavigateTab }: Props) {
           />
         </aside>
 
-        <div className="devos-profile-main" aria-label="Comunicados e mural de publicações">
-          <ProfilePostInput onPost={handleAddPost} inputRef={postInputRef} />
+        <div className="devos-profile-main" aria-label="Mural local do titular">
+          <ProfilePostInput
+            onPost={handleAddPost}
+            inputRef={postInputRef}
+            disabled={isVaultLocked}
+          />
 
-          {posts.length > 0 ? (
+          {isVaultLocked ? (
+            <div className="devos-postfeed-empty" role="status">
+              <div>
+                O cofre criptográfico está bloqueado. Desbloqueie sua sessão para consultar e
+                registrar notas no mural local.
+              </div>
+            </div>
+          ) : posts.length > 0 ? (
             <div className="devos-postfeed" aria-live="polite">
               {posts.map((post) => (
                 <ProfilePostItem
                   key={post.id}
+                  disabled={isVaultLocked}
                   post={{
                     ...post,
                     author: {
-                      name: post.author.name || displayName,
-                      avatarUrl: post.author.avatarUrl || user.photoURL || '',
+                      name: displayName,
+                      avatarUrl: currentAvatarUrl,
                     },
+                    comments: post.comments.map((comment) => ({
+                      ...comment,
+                      author: {
+                        name: displayName,
+                        avatarUrl: currentAvatarUrl || undefined,
+                      },
+                    })),
                   }}
                   currentUserName={displayName}
-                  currentUserAvatar={user.photoURL || undefined}
+                  currentUserAvatar={currentAvatarUrl || undefined}
                   onToggleLike={handleToggleLike}
                   onAddComment={handleAddComment}
                   onDelete={handleDeletePost}
@@ -323,13 +298,13 @@ export function ProfileHome({ onNavigateTab }: Props) {
             </div>
           ) : (
             <div className="devos-postfeed-empty">
-              <div>Ainda não há publicações no mural. Escreva a primeira atualização acima.</div>
+              <div>Ainda não há notas registradas no seu mural local.</div>
               <button
                 type="button"
                 className="devos-postfeed-empty__cta"
                 onClick={() => postInputRef.current?.focus()}
               >
-                Escrever primeira atualização
+                Escrever primeira nota
               </button>
             </div>
           )}

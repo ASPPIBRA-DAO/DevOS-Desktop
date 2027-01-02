@@ -2,38 +2,42 @@ import './postfeed-native.css';
 
 import type { UserPostMediaItem } from './types';
 
-import React, { useId, useRef, useState } from 'react';
+import React, { useId, useRef, useState, useEffect } from 'react';
 
 import { toast } from 'src/shared/components/snackbar';
 
 import { PostfeedIcon, POSTFEED_SURFACE_VARS } from './postfeed-diamond';
+import {
+  MAX_POST_LENGTH,
+  sanitizeFeedText,
+  createFeedEntityId,
+  MAX_FILES_PER_POST,
+  validatePostMediaFile,
+  MEDIA_ACCEPT_ATTRIBUTE,
+} from './profile-feed-storage';
 
 // ----------------------------------------------------------------------
-
-const MAX_POST_LENGTH = 280;
-const MAX_FILES = 4;
-const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 
 type Props = {
   onPost?: (content: string, mediaItems?: UserPostMediaItem[]) => void;
   inputRef?: React.Ref<HTMLTextAreaElement>;
+  disabled?: boolean;
 };
 
-function createAttachmentId(): string {
-  return (
-    globalThis.crypto?.randomUUID?.() ??
-    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-  );
-}
-
-export function ProfilePostInput({ onPost, inputRef }: Props) {
+export function ProfilePostInput({ onPost, inputRef, disabled = false }: Props) {
   const textareaId = useId();
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const localTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [content, setContent] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+
+  useEffect(() => {
+    if (disabled) {
+      setContent('');
+      setSelectedFiles([]);
+    }
+  }, [disabled]);
 
   const assignTextareaRef = (node: HTMLTextAreaElement | null) => {
     localTextareaRef.current = node;
@@ -45,21 +49,18 @@ export function ProfilePostInput({ onPost, inputRef }: Props) {
   };
 
   const handleFilesChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) {
+      event.target.value = '';
+      return;
+    }
+
     const incomingFiles = Array.from(event.target.files ?? []);
     const validFiles: File[] = [];
 
     incomingFiles.forEach((file) => {
-      const isImage = file.type.startsWith('image/');
-      const isVideo = file.type.startsWith('video/');
-
-      if (!isImage && !isVideo) {
-        toast.error(`"${file.name}": formato não suportado.`);
-        return;
-      }
-
-      const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
-      if (file.size > maxBytes) {
-        toast.error(`"${file.name}" excede ${maxBytes / (1024 * 1024)} MB.`);
+      const check = validatePostMediaFile(file);
+      if (!check.valid) {
+        toast.error(check.reason);
         return;
       }
 
@@ -67,9 +68,9 @@ export function ProfilePostInput({ onPost, inputRef }: Props) {
     });
 
     setSelectedFiles((prev) => {
-      const room = Math.max(0, MAX_FILES - prev.length);
+      const room = Math.max(0, MAX_FILES_PER_POST - prev.length);
       if (validFiles.length > room) {
-        toast.warning(`Limite de ${MAX_FILES} arquivos por publicação.`);
+        toast.warning(`Limite de ${MAX_FILES_PER_POST} arquivos por publicação.`);
       }
       return [...prev, ...validFiles.slice(0, room)];
     });
@@ -78,34 +79,40 @@ export function ProfilePostInput({ onPost, inputRef }: Props) {
   };
 
   const handleRemoveFile = (targetFile: File) => {
+    if (disabled) return;
     setSelectedFiles((prev) => prev.filter((item) => item !== targetFile));
-  };
-
-  const handleStartLive = () => {
-    toast.info('Para iniciar uma transmissão ao vivo, conecte um serviço de streaming ao projeto.');
   };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const trimmed = content.trim();
+    if (disabled) return;
 
-    if (!trimmed && selectedFiles.length === 0) {
+    const sanitized = sanitizeFeedText(content, MAX_POST_LENGTH, true);
+
+    if (!sanitized && selectedFiles.length === 0) {
       toast.warning('Escreva uma mensagem ou adicione uma imagem/vídeo.');
       localTextareaRef.current?.focus();
       return;
     }
 
     const mediaItems: UserPostMediaItem[] = selectedFiles.map((file) => ({
-      id: createAttachmentId(),
+      id: createFeedEntityId(),
       url: URL.createObjectURL(file),
-      type: file.type.startsWith('video/') ? 'video' : 'image',
+      type: file.type.toLowerCase().startsWith('video/') ? 'video' : 'image',
       name: file.name,
     }));
 
-    onPost?.(trimmed, mediaItems);
+    onPost?.(sanitized, mediaItems);
     setContent('');
     setSelectedFiles([]);
-    toast.success('Publicação adicionada ao mural.');
+
+    if (mediaItems.length > 0) {
+      toast.info(
+        'Publicação adicionada ao mural local. Os anexos de mídia ficam visíveis apenas nesta sessão.'
+      );
+    } else {
+      toast.success('Publicação adicionada ao mural local.');
+    }
   };
 
   const isCounterWarning = content.length > MAX_POST_LENGTH * 0.9;
@@ -126,14 +133,14 @@ export function ProfilePostInput({ onPost, inputRef }: Props) {
               <PostfeedIcon name="edit" />
             </div>
             <div>
-              <div className="pf-identity__title">Comunicado na Rede</div>
-              <div className="pf-identity__subtitle">ATUALIZAÇÕES DA REDE</div>
+              <div className="pf-identity__title">Mural do Titular</div>
+              <div className="pf-identity__subtitle">NOTAS E ATUALIZAÇÕES LOCAIS</div>
             </div>
           </div>
 
           <div className="pf-badge">
             <PostfeedIcon name="shield" />
-            <span>Público • DAO</span>
+            <span>Mural Local</span>
           </div>
         </header>
 
@@ -150,7 +157,12 @@ export function ProfilePostInput({ onPost, inputRef }: Props) {
                 id={textareaId}
                 className="composer__input"
                 maxLength={MAX_POST_LENGTH}
-                placeholder="Compartilhe uma atualização ou comunicado com a rede..."
+                disabled={disabled}
+                placeholder={
+                  disabled
+                    ? 'Desbloqueie o cofre para escrever no mural local...'
+                    : 'Registre uma nota ou atualização no seu mural local...'
+                }
                 value={content}
                 onChange={(event) => setContent(event.target.value)}
               />
@@ -159,7 +171,7 @@ export function ProfilePostInput({ onPost, inputRef }: Props) {
             {selectedFiles.length > 0 && (
               <div className="composer__attachments" aria-live="polite">
                 {selectedFiles.map((file, idx) => {
-                  const kind = file.type.startsWith('video/') ? 'Vídeo' : 'Imagem';
+                  const kind = file.type.toLowerCase().startsWith('video/') ? 'Vídeo' : 'Imagem';
                   return (
                     <span key={`${file.name}-${file.lastModified}-${idx}`} className="pf-chip">
                       <span>
@@ -168,6 +180,7 @@ export function ProfilePostInput({ onPost, inputRef }: Props) {
                       <button
                         type="button"
                         className="pf-chip__remove"
+                        disabled={disabled}
                         aria-label={`Remover ${file.name}`}
                         onClick={() => handleRemoveFile(file)}
                       >
@@ -185,6 +198,7 @@ export function ProfilePostInput({ onPost, inputRef }: Props) {
               <button
                 className="pf-btn pf-btn--carbon pf-btn--pill"
                 type="button"
+                disabled={disabled}
                 onClick={() => mediaInputRef.current?.click()}
               >
                 <span className="pf-btn__icon pf-btn__icon--image" aria-hidden="true">
@@ -196,21 +210,23 @@ export function ProfilePostInput({ onPost, inputRef }: Props) {
               <button
                 className="pf-btn pf-btn--carbon pf-btn--pill"
                 type="button"
-                title="Em breve: requer serviço de streaming"
-                onClick={handleStartLive}
+                disabled
+                title="Disponível em breve"
+                aria-label="Transmissão ao vivo disponível em breve"
               >
                 <span className="pf-btn__icon pf-btn__icon--live" aria-hidden="true">
                   <PostfeedIcon name="video" />
                 </span>
-                <span>Transmissão</span>
+                <span>Transmissão (Em breve)</span>
               </button>
 
               <input
                 ref={mediaInputRef}
                 type="file"
-                accept="image/*,video/*"
+                accept={MEDIA_ACCEPT_ATTRIBUTE}
                 multiple
                 hidden
+                disabled={disabled}
                 onChange={handleFilesChange}
               />
             </div>
@@ -223,7 +239,7 @@ export function ProfilePostInput({ onPost, inputRef }: Props) {
                 {content.length}/{MAX_POST_LENGTH}
               </span>
 
-              <button className="pf-btn pf-btn--primary" type="submit">
+              <button className="pf-btn pf-btn--primary" type="submit" disabled={disabled}>
                 <span>Publicar</span>
                 <PostfeedIcon name="send" />
               </button>
